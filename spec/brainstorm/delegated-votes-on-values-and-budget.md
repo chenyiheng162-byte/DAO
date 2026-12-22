@@ -105,7 +105,7 @@ way, the app shows which delegations an area's total opens before the member con
 
 | Check | Enforcer | App only |
 |---|---|---|
-| Claim shape (rule 5), domain is the area or the DAO on every link | yes | |
+| Claim shape (rule 5), domain is the area or the DAO on every link but the manager link | yes | |
 | Once per owner and claim, the wallet's total per area, owner holds neither side, quiet period | yes | |
 | Deposit only, receiver is the owner, default curve, cap (as today) | yes | |
 | Showing which delegations an area's total opens | | yes |
@@ -126,7 +126,7 @@ fungible, so count as own whatever it holds above what delegates deposited.
 - A `setAreaTotal(area, total)` call, for `msg.sender`'s own wallet, and three new mappings
   appended to the storage namespace (ADR 0114): totals and spent amounts by wallet and area,
   flags by wallet and claim. Quest votes keep `used` as today.
-- On this path, the root link's domain is not checked.
+- On this path, the manager link's domain is not checked.
 - An own vote takes the same path without the delegated rules, so the browser key can vote on
   values too. Today it cannot: the enforcer asks every vote for a quest's entries.
 
