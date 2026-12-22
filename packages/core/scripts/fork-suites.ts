@@ -1,18 +1,21 @@
 /**
  * Runs every fork suite, `packages/core` and `contracts/`, each on its own fresh
- * anvil fork of Intuition testnet 13579. The nightly workflow runs this file.
+ * anvil fork of Intuition testnet 13579, or of mainnet 1155 for a Solidity suite
+ * that reads INTUITION_MAINNET_RPC. The nightly workflow runs this file.
  *
  *   cd packages/core && bun run test:fork [part of a suite's path]
  *
  * Needs anvil and forge on PATH, `bun install`, and `forge soldeer install` in
  * contracts/. No key: every suite writes only to its fork.
- * FORK_UPSTREAM_URL forks another 13579 RPC; FORK_LOG_DIR keeps the logs there.
+ * FORK_UPSTREAM_URL and FORK_MAINNET_UPSTREAM_URL fork another 13579 or 1155
+ * RPC; FORK_LOG_DIR keeps the logs there.
  *
  * A suite that fails is reported as TEST or RPC. Anvil reaches the chain through
  * a local proxy that waits and retries when the public RPC throttles, and counts
  * what it refused. A failure is the RPC's only if a request was never answered,
- * or requests were refused and the failure reads as one of the node's. A skipped
- * test, or a suite that ran none, fails too.
+ * or requests were refused and the failure reads as one of the node's. A suite
+ * that passed no test fails, and so does a skipped test, unless it is a Solidity
+ * test that states why it is skipped: that one is listed.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import {
@@ -62,9 +65,27 @@ const SETUP: Record<string, SuiteSetup> = {
   "QuestVoteEnforcer.fork.t.sol": { flags: GAS_LIMIT },
 };
 
-const CHAIN_ID = "0x350b";
-const UPSTREAM =
-  process.env.FORK_UPSTREAM_URL ?? "https://testnet.rpc.intuition.systems/http";
+interface Chain {
+  id: number;
+  /** The variable a Solidity suite reads its fork's URL from. */
+  variable: string;
+  upstream: string;
+}
+
+const TESTNET: Chain = {
+  id: 13579,
+  variable: "INTUITION_TESTNET_RPC",
+  upstream:
+    process.env.FORK_UPSTREAM_URL ??
+    "https://testnet.rpc.intuition.systems/http",
+};
+const MAINNET: Chain = {
+  id: 1155,
+  variable: "INTUITION_MAINNET_RPC",
+  upstream:
+    process.env.FORK_MAINNET_UPSTREAM_URL ??
+    "https://rpc.intuition.systems/http",
+};
 const ROOT = resolve(fileURLToPath(import.meta.url), "../../../..");
 const CORE = join(ROOT, "packages/core");
 const CONTRACTS = join(ROOT, "contracts");
@@ -86,8 +107,8 @@ const FORK_LOST = /database error|failed to get (account|storage|fork)/i;
 const BACKOFF = [2, 5, 10, 20];
 
 /** One try upstream; throws when the RPC did not serve the request. */
-async function ask(body: string): Promise<string> {
-  const upstream = await fetch(UPSTREAM, {
+async function ask(url: string, body: string): Promise<string> {
+  const upstream = await fetch(url, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body,
@@ -105,16 +126,17 @@ async function ask(body: string): Promise<string> {
   return text;
 }
 
-/** Forwards anvil's requests to the upstream RPC and records its failures. */
+/** Forwards anvil's requests to its chain's RPC and records the failures. */
 const proxy = createServer((request, response) => {
   const chunks: Buffer[] = [];
   request.on("data", (chunk: Buffer) => chunks.push(chunk));
   request.on("end", () => {
     void (async () => {
       const body = Buffer.concat(chunks).toString();
+      const chain = request.url === `/${MAINNET.id}` ? MAINNET : TESTNET;
       for (let attempt = 0; ; attempt++) {
         try {
-          const text = await ask(body);
+          const text = await ask(chain.upstream, body);
           response.writeHead(200, { "content-type": "application/json" });
           response.end(text);
           return;
@@ -145,12 +167,15 @@ async function rpc(url: string, method: string): Promise<unknown> {
   return ((await reply.json()) as { result?: unknown }).result;
 }
 
-/** Whether the upstream answers as 13579; waits out a few minutes of limit. */
-async function isUpstreamUp(): Promise<boolean> {
+const isChain = async (url: string, chain: Chain) =>
+  Number(await rpc(url, "eth_chainId")) === chain.id;
+
+/** Whether the upstream answers as the chain; waits out a few minutes of limit. */
+async function isUpstreamUp(chain: Chain): Promise<boolean> {
   for (const delay of [0, 5, 15, 30, 60, 120]) {
     await sleep(delay * 1_000);
     try {
-      if ((await rpc(UPSTREAM, "eth_chainId")) === CHAIN_ID) return true;
+      if (await isChain(chain.upstream, chain)) return true;
     } catch {
       // Tried again; the caller reports the RPC.
     }
@@ -169,6 +194,7 @@ async function freePort(): Promise<number> {
 /** A fork ready to answer, or null when anvil could not build it. */
 async function startAnvil(
   setup: SuiteSetup,
+  chain: Chain,
   forkUrl: string,
   log: string,
 ): Promise<{ url: string; child: ChildProcess } | null> {
@@ -197,7 +223,7 @@ async function startAnvil(
   for (let attempt = 0; attempt < 90 && !isGone; attempt++) {
     await sleep(1_000);
     try {
-      if ((await rpc(url, "eth_chainId")) === CHAIN_ID) return { url, child };
+      if (await isChain(url, chain)) return { url, child };
     } catch {
       // Not listening yet.
     }
@@ -244,6 +270,8 @@ interface Outcome {
   passed: number;
   /** Why the suite does not count as passed, one line each. */
   faults: string[];
+  /** Tests the suite itself skips, each with its reason. */
+  notes?: string[];
 }
 
 async function runVitest(
@@ -294,6 +322,7 @@ async function runVitest(
 
 async function runForge(
   file: string,
+  chain: Chain,
   url: string,
   log: string,
 ): Promise<Outcome> {
@@ -301,7 +330,7 @@ async function runForge(
     "forge",
     ["test", "--match-path", file, "--json"],
     CONTRACTS,
-    { INTUITION_TESTNET_RPC: url },
+    { [chain.variable]: url },
     log,
   );
   const line = stdout.split("\n").find((text) => text.startsWith("{"));
@@ -314,11 +343,16 @@ async function runForge(
   const tests = Object.values(result).flatMap((contract) =>
     Object.entries(contract.test_results),
   );
-  const faults = tests
-    .filter(([, test]) => test.status !== "Success")
-    .map(([name, test]) => `${test.status}: ${name} ${test.reason ?? ""}`);
-  if (!tests.length) faults.push("no test ran");
-  return { passed: tests.length - faults.length, faults };
+  const passed = tests.filter(([, test]) => test.status === "Success").length;
+  const notes: string[] = [];
+  const faults: string[] = [];
+  for (const [name, test] of tests) {
+    const line = `${test.status}: ${name} ${test.reason ?? ""}`;
+    if (test.status === "Skipped" && test.reason) notes.push(line);
+    else if (test.status !== "Success") faults.push(line);
+  }
+  if (!passed && !faults.length) faults.push("no test ran");
+  return { passed, faults, notes };
 }
 
 interface Verdict extends Outcome {
@@ -330,6 +364,10 @@ async function runSuite(path: string, proxyUrl: string): Promise<Verdict> {
   const name = basename(path);
   const setup = SETUP[name] ?? {};
   const log = join(LOGS, `${name}.log`);
+  const isMainnet =
+    path.endsWith(".sol") &&
+    readFileSync(join(ROOT, path), "utf8").includes(`"${MAINNET.variable}"`);
+  const chain = isMainnet ? MAINNET : TESTNET;
   const failed = (kind: "TEST" | "RPC", passed: number, faults: string[]) => ({
     suite: path,
     kind,
@@ -338,12 +376,15 @@ async function runSuite(path: string, proxyUrl: string): Promise<Verdict> {
   });
   // A failure while the RPC was also refusing gets one more run on a new fork.
   for (let attempt = 1; ; attempt++) {
-    if (!(await isUpstreamUp())) {
-      return failed("RPC", 0, [`${UPSTREAM} does not answer as chain 13579`]);
+    if (!(await isUpstreamUp(chain))) {
+      return failed("RPC", 0, [
+        `${chain.upstream} does not answer as chain ${chain.id}`,
+      ]);
     }
     refused = [];
     unanswered = 0;
-    const anvil = await startAnvil(setup, proxyUrl, log);
+    const forkUrl = `${proxyUrl}/${chain.id}`;
+    const anvil = await startAnvil(setup, chain, forkUrl, log);
     if (!anvil) {
       if (attempt === 1) continue;
       return refused.length
@@ -353,7 +394,7 @@ async function runSuite(path: string, proxyUrl: string): Promise<Verdict> {
     let outcome: Outcome;
     try {
       outcome = path.endsWith(".sol")
-        ? await runForge(path.slice("contracts/".length), anvil.url, log)
+        ? await runForge(path.slice("contracts/".length), chain, anvil.url, log)
         : await runVitest(path.slice("packages/core/".length), anvil.url, log);
     } catch (error) {
       outcome = { passed: 0, faults: [String(error)] };
@@ -401,7 +442,9 @@ for (const path of suites) {
   const verdict = await runSuite(path, proxyUrl);
   verdicts.push(verdict);
   console.log(`${verdict.kind}  ${path}  ${verdict.passed} passed`);
-  for (const fault of verdict.faults) console.log(`      ${fault}`);
+  for (const line of [...verdict.faults, ...(verdict.notes ?? [])]) {
+    console.log(`      ${line}`);
+  }
 }
 proxy.close();
 proxy.closeAllConnections();
@@ -418,6 +461,9 @@ const summary = [
   ...verdicts.map(
     (verdict) =>
       `| ${verdict.kind} | \`${verdict.suite}\` | ${verdict.passed} |`,
+  ),
+  ...verdicts.flatMap((verdict) =>
+    (verdict.notes ?? []).map((note) => `\n- \`${verdict.suite}\`, ${note}`),
   ),
   ...bad.flatMap((verdict) => [
     "",

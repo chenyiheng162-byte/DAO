@@ -1,5 +1,5 @@
 # The fork suites CI skips, every night and on demand, on anvil forks of Intuition testnet
-# 13579. Public RPC, no secret. Each action is pinned to the commit of its release.
+# 13579 (mainnet 1155 for a suite that reads INTUITION_MAINNET_RPC). Public RPCs, no secret. Each action is pinned to the commit of its release.
 # GitHub runs a schedule from the default branch only, so this starts nightly once the file
 # reaches main; the night's run checks dev.
 name: Fork suites
