@@ -543,6 +543,18 @@ describe("runUserOp", () => {
       "FailedOp(0, AA96 invalid aggregator)",
     ],
     [
+      "a FailedOpWithRevert by its AA code",
+      encodeErrorResult({
+        abi: parseAbi([
+          "error FailedOpWithRevert(uint256 opIndex, string reason, bytes inner)",
+        ]),
+        errorName: "FailedOpWithRevert",
+        args: [0n, "AA23 reverted", "0xf645eedf"],
+      }),
+      "FailedOpWithRevert(0, AA23 reverted, 0xf645eedf)",
+      "The account refused this operation while validating it.",
+    ],
+    [
       "any other revert as a refusal",
       "0xdeadbeef",
       "The EntryPoint refused the operation",
