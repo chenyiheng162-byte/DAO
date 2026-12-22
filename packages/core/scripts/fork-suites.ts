@@ -78,11 +78,13 @@ const NODE_FAULT =
 /** A suite's fault that a refusing node explains. */
 const NODE_SYMPTOM =
   /429|bandwidth|rate.?limit|too long|timed? ?out|max retries|failed to get|http request failed|internal error/i;
+/** A test that could not read the fork: the node's, whatever the proxy saw. */
+const FORK_LOST = /database error|failed to get (account|storage|fork)/i;
 /** How long to wait before each new try of a refused request, in seconds. */
 const BACKOFF = [2, 5, 10, 20];
 
 /** One try upstream; throws when the RPC did not serve the request. */
-async function ask(body: Buffer): Promise<string> {
+async function ask(body: string): Promise<string> {
   const upstream = await fetch(UPSTREAM, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -107,7 +109,7 @@ const proxy = createServer((request, response) => {
   request.on("data", (chunk: Buffer) => chunks.push(chunk));
   request.on("end", () => {
     void (async () => {
-      const body = Buffer.concat(chunks);
+      const body = Buffer.concat(chunks).toString();
       for (let attempt = 0; ; attempt++) {
         try {
           const text = await ask(body);
@@ -202,14 +204,17 @@ async function startAnvil(
   return null;
 }
 
-/** Runs a command without blocking the proxy; its output goes to the log. */
+/**
+ * Runs a command without blocking the proxy; its output goes to the log.
+ * Gives back its standard output, and both streams together.
+ */
 function run(
   command: string,
   args: string[],
   cwd: string,
   env: Record<string, string>,
   log: string,
-): Promise<string> {
+): Promise<{ stdout: string; output: string }> {
   return new Promise((done) => {
     const child = spawn(command, args, {
       cwd,
@@ -218,13 +223,18 @@ function run(
       timeout: 45 * 60_000,
     });
     let stdout = "";
+    let output = "";
+    const keep = (chunk: Buffer) => {
+      output += chunk.toString();
+      appendFileSync(log, chunk);
+    };
     child.stdout.on("data", (chunk: Buffer) => {
       stdout += chunk.toString();
-      appendFileSync(log, chunk);
+      keep(chunk);
     });
-    child.stderr.on("data", (chunk: Buffer) => appendFileSync(log, chunk));
+    child.stderr.on("data", keep);
     child.on("error", (error) => appendFileSync(log, String(error)));
-    child.on("close", () => done(stdout));
+    child.on("close", () => done({ stdout, output }));
   });
 }
 
@@ -240,7 +250,7 @@ async function runVitest(
   log: string,
 ): Promise<Outcome> {
   const report = `${log}.json`;
-  await run(
+  const { output } = await run(
     "bunx",
     [
       "vitest",
@@ -263,12 +273,18 @@ async function runVitest(
       assertionResults: { fullName: string; status: string }[];
     }[];
   };
-  const faults = result.testResults.flatMap((suite) => [
-    ...suite.assertionResults
-      .filter((test) => test.status !== "passed")
-      .map((test) => `${test.status}: ${test.fullName}`),
-    ...(suite.message ? [suite.message.split("\n")[0] ?? ""] : []),
-  ]);
+  const tests = result.testResults.flatMap((suite) => suite.assertionResults);
+  const faults = tests
+    .filter((test) => test.status === "failed")
+    .map((test) => `failed: ${test.fullName}`);
+  const skipped = result.numTotalTests - result.numPassedTests - faults.length;
+  if (skipped) faults.push(`${skipped} tests did not run`);
+  // The report leaves out why a hook failed; the reporter's output has it.
+  if (!result.success) {
+    const errors = output.match(/^.*(Error|details):.*$/gm) ?? [];
+    faults.push(...new Set(errors.map((line) => line.trim().slice(0, 300))));
+    faults.splice(12);
+  }
   if (!result.success && !faults.length) faults.push("vitest failed");
   if (!result.numTotalTests) faults.push("no test ran");
   return { passed: result.numPassedTests, faults };
@@ -279,7 +295,7 @@ async function runForge(
   url: string,
   log: string,
 ): Promise<Outcome> {
-  const stdout = await run(
+  const { stdout } = await run(
     "forge",
     ["test", "--match-path", file, "--json"],
     CONTRACTS,
@@ -346,6 +362,7 @@ async function runSuite(path: string, proxyUrl: string): Promise<Verdict> {
       return { suite: path, kind: "PASS", ...outcome };
     const isRpc =
       unanswered > 0 ||
+      outcome.faults.some((fault) => FORK_LOST.test(fault)) ||
       (refused.length > 0 &&
         outcome.faults.some((fault) => NODE_SYMPTOM.test(fault)));
     if (!isRpc) return failed("TEST", outcome.passed, outcome.faults);
