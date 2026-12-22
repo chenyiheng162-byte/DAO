@@ -1,0 +1,417 @@
+/**
+ * Runs every fork suite, `packages/core` and `contracts/`, each on its own fresh
+ * anvil fork of Intuition testnet 13579. The nightly workflow runs this file.
+ *
+ *   cd packages/core && bun run test:fork [part of a suite's path]
+ *
+ * Needs anvil and forge on PATH, `bun install`, and `forge soldeer install` in
+ * contracts/. No key: every suite writes only to its fork.
+ * FORK_UPSTREAM_URL forks another 13579 RPC; FORK_LOG_DIR keeps the logs there.
+ *
+ * A suite that fails is reported as TEST or RPC. Anvil reaches the chain through
+ * a local proxy that waits and retries when the public RPC throttles, and counts
+ * what it refused. A failure is the RPC's only if a request was never answered,
+ * or requests were refused and the failure reads as one of the node's. A skipped
+ * test, or a suite that ran none, fails too.
+ */
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import {
+  appendFileSync,
+  globSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readFileSync,
+} from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { basename, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+interface SuiteSetup {
+  /** anvil flags beyond the fork itself, as the suite's header gives them. */
+  flags?: string[];
+  /** The testnet block to fork, for a suite that reads state later removed. */
+  block?: number;
+}
+
+const GAS_LIMIT = ["--gas-limit", "30000000"];
+/**
+ * The admin withdrew the E2E, Y and Z quests' schedules on 13579 at block
+ * 9953419 (2026-12-15); the scenarios set the fork's clock into their windows.
+ */
+const SCHEDULED = 9_950_000;
+/** Also inside those delegation windows, which delegation-account needs live. */
+const IN_WINDOW = 9_700_000;
+
+/** By file name. A suite not listed forks the latest block with no flag. */
+const SETUP: Record<string, SuiteSetup> = {
+  "agent-account.fork.test.ts": { flags: ["--hardfork", "prague"] },
+  "browser-key.fork.test.ts": { flags: GAS_LIMIT },
+  "delegation-account.fork.test.ts": { block: IN_WINDOW },
+  "delegation.fork.test.ts": { flags: GAS_LIMIT },
+  "scenarios-keys.fork.test.ts": { block: SCHEDULED },
+  "scenarios-loop.fork.test.ts": { block: SCHEDULED },
+  "scenarios-rules.fork.test.ts": { block: SCHEDULED },
+  "voting-account.fork.test.ts": { flags: GAS_LIMIT },
+  "DelegationManager.fork.t.sol": { flags: GAS_LIMIT },
+  "DeployQuestVoteEnforcer.fork.t.sol": { flags: GAS_LIMIT },
+  "QuestVoteEnforcer.fork.t.sol": { flags: GAS_LIMIT },
+};
+
+const CHAIN_ID = "0x350b";
+const UPSTREAM =
+  process.env.FORK_UPSTREAM_URL ?? "https://testnet.rpc.intuition.systems/http";
+const ROOT = resolve(fileURLToPath(import.meta.url), "../../../..");
+const CORE = join(ROOT, "packages/core");
+const CONTRACTS = join(ROOT, "contracts");
+const LOGS = process.env.FORK_LOG_DIR ?? mkdtempSync(join(tmpdir(), "fork-"));
+
+/** Upstream tries the RPC refused, and requests given up, since the reset. */
+let refused: string[] = [];
+let unanswered = 0;
+
+/** JSON-RPC errors that are the node's trouble, not a call's own revert. */
+const NODE_FAULT =
+  /rate.?limit|bandwidth limit|too many requests|internal error|missing trie node|header not found|unavailable/i;
+/** A suite's fault that a refusing node explains. */
+const NODE_SYMPTOM =
+  /429|bandwidth|rate.?limit|too long|timed? ?out|max retries|failed to get|http request failed|internal error/i;
+/** How long to wait before each new try of a refused request, in seconds. */
+const BACKOFF = [2, 5, 10, 20];
+
+/** One try upstream; throws when the RPC did not serve the request. */
+async function ask(body: Buffer): Promise<string> {
+  const upstream = await fetch(UPSTREAM, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body,
+    signal: AbortSignal.timeout(30_000),
+  });
+  const text = await upstream.text();
+  if (!upstream.ok) throw new Error(`HTTP ${upstream.status}`);
+  const replies = [JSON.parse(text)].flat() as {
+    error?: { message?: string };
+  }[];
+  for (const reply of replies) {
+    const message = reply.error?.message ?? "";
+    if (NODE_FAULT.test(message)) throw new Error(message);
+  }
+  return text;
+}
+
+/** Forwards anvil's requests to the upstream RPC and records its failures. */
+const proxy = createServer((request, response) => {
+  const chunks: Buffer[] = [];
+  request.on("data", (chunk: Buffer) => chunks.push(chunk));
+  request.on("end", () => {
+    void (async () => {
+      const body = Buffer.concat(chunks);
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const text = await ask(body);
+          response.writeHead(200, { "content-type": "application/json" });
+          response.end(text);
+          return;
+        } catch (error) {
+          refused.push(String(error));
+          const delay = BACKOFF[attempt];
+          if (delay === undefined) {
+            unanswered++;
+            response.writeHead(502).end();
+            return;
+          }
+          await sleep(delay * 1_000);
+        }
+      }
+    })();
+  });
+});
+
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+async function rpc(url: string, method: string): Promise<unknown> {
+  const reply = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params: [] }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  return ((await reply.json()) as { result?: unknown }).result;
+}
+
+/** Whether the upstream answers as 13579; waits out a few minutes of limit. */
+async function isUpstreamUp(): Promise<boolean> {
+  for (const delay of [0, 5, 15, 30, 60, 120]) {
+    await sleep(delay * 1_000);
+    try {
+      if ((await rpc(UPSTREAM, "eth_chainId")) === CHAIN_ID) return true;
+    } catch {
+      // Tried again; the caller reports the RPC.
+    }
+  }
+  return false;
+}
+
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
+  const { port } = server.address() as AddressInfo;
+  await new Promise((done) => server.close(done));
+  return port;
+}
+
+/** A fork ready to answer, or null when anvil could not build it. */
+async function startAnvil(
+  setup: SuiteSetup,
+  forkUrl: string,
+  log: string,
+): Promise<{ url: string; child: ChildProcess } | null> {
+  const port = await freePort();
+  const out = openSync(log, "a");
+  const block = setup.block ? ["--fork-block-number", `${setup.block}`] : [];
+  const child = spawn(
+    "anvil",
+    [
+      "--fork-url",
+      forkUrl,
+      "--port",
+      `${port}`,
+      // Longer than the proxy takes to give a request up.
+      "--timeout",
+      "200000",
+      ...block,
+      ...(setup.flags ?? []),
+    ],
+    { stdio: ["ignore", out, out] },
+  );
+  let isGone = false;
+  child.on("error", () => (isGone = true));
+  child.on("exit", () => (isGone = true));
+  const url = `http://127.0.0.1:${port}`;
+  for (let attempt = 0; attempt < 90 && !isGone; attempt++) {
+    await sleep(1_000);
+    try {
+      if ((await rpc(url, "eth_chainId")) === CHAIN_ID) return { url, child };
+    } catch {
+      // Not listening yet.
+    }
+  }
+  child.kill();
+  return null;
+}
+
+/** Runs a command without blocking the proxy; its output goes to the log. */
+function run(
+  command: string,
+  args: string[],
+  cwd: string,
+  env: Record<string, string>,
+  log: string,
+): Promise<string> {
+  return new Promise((done) => {
+    const child = spawn(command, args, {
+      cwd,
+      env: { ...process.env, ...env },
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: 45 * 60_000,
+    });
+    let stdout = "";
+    child.stdout.on("data", (chunk: Buffer) => {
+      stdout += chunk.toString();
+      appendFileSync(log, chunk);
+    });
+    child.stderr.on("data", (chunk: Buffer) => appendFileSync(log, chunk));
+    child.on("error", (error) => appendFileSync(log, String(error)));
+    child.on("close", () => done(stdout));
+  });
+}
+
+interface Outcome {
+  passed: number;
+  /** Why the suite does not count as passed, one line each. */
+  faults: string[];
+}
+
+async function runVitest(
+  file: string,
+  url: string,
+  log: string,
+): Promise<Outcome> {
+  const report = `${log}.json`;
+  await run(
+    "bunx",
+    [
+      "vitest",
+      "run",
+      file,
+      "--reporter=default",
+      "--reporter=json",
+      `--outputFile.json=${report}`,
+    ],
+    CORE,
+    { FORK_RPC_URL: url },
+    log,
+  );
+  const result = JSON.parse(readFileSync(report, "utf8")) as {
+    success: boolean;
+    numPassedTests: number;
+    numTotalTests: number;
+    testResults: {
+      message: string;
+      assertionResults: { fullName: string; status: string }[];
+    }[];
+  };
+  const faults = result.testResults.flatMap((suite) => [
+    ...suite.assertionResults
+      .filter((test) => test.status !== "passed")
+      .map((test) => `${test.status}: ${test.fullName}`),
+    ...(suite.message ? [suite.message.split("\n")[0] ?? ""] : []),
+  ]);
+  if (!result.success && !faults.length) faults.push("vitest failed");
+  if (!result.numTotalTests) faults.push("no test ran");
+  return { passed: result.numPassedTests, faults };
+}
+
+async function runForge(
+  file: string,
+  url: string,
+  log: string,
+): Promise<Outcome> {
+  const stdout = await run(
+    "forge",
+    ["test", "--match-path", file, "--json"],
+    CONTRACTS,
+    { INTUITION_TESTNET_RPC: url },
+    log,
+  );
+  const line = stdout.split("\n").find((text) => text.startsWith("{"));
+  if (!line)
+    return { passed: 0, faults: ["forge gave no result: see the log"] };
+  const result = JSON.parse(line) as Record<
+    string,
+    { test_results: Record<string, { status: string; reason?: string | null }> }
+  >;
+  const tests = Object.values(result).flatMap((contract) =>
+    Object.entries(contract.test_results),
+  );
+  const faults = tests
+    .filter(([, test]) => test.status !== "Success")
+    .map(([name, test]) => `${test.status}: ${name} ${test.reason ?? ""}`);
+  if (!tests.length) faults.push("no test ran");
+  return { passed: tests.length - faults.length, faults };
+}
+
+interface Verdict extends Outcome {
+  suite: string;
+  kind: "PASS" | "TEST" | "RPC";
+}
+
+async function runSuite(path: string, proxyUrl: string): Promise<Verdict> {
+  const name = basename(path);
+  const setup = SETUP[name] ?? {};
+  const log = join(LOGS, `${name}.log`);
+  const failed = (kind: "TEST" | "RPC", passed: number, faults: string[]) => ({
+    suite: path,
+    kind,
+    passed,
+    faults,
+  });
+  // A failure while the RPC was also refusing gets one more run on a new fork.
+  for (let attempt = 1; ; attempt++) {
+    if (!(await isUpstreamUp())) {
+      return failed("RPC", 0, [`${UPSTREAM} does not answer as chain 13579`]);
+    }
+    refused = [];
+    unanswered = 0;
+    const anvil = await startAnvil(setup, proxyUrl, log);
+    if (!anvil) {
+      if (attempt === 1) continue;
+      return refused.length
+        ? failed("RPC", 0, refused.slice(0, 5))
+        : failed("TEST", 0, ["anvil did not start: see the log"]);
+    }
+    let outcome: Outcome;
+    try {
+      outcome = path.endsWith(".sol")
+        ? await runForge(path.slice("contracts/".length), anvil.url, log)
+        : await runVitest(path.slice("packages/core/".length), anvil.url, log);
+    } catch (error) {
+      outcome = { passed: 0, faults: [String(error)] };
+    } finally {
+      anvil.child.kill();
+    }
+    if (!outcome.faults.length)
+      return { suite: path, kind: "PASS", ...outcome };
+    const isRpc =
+      unanswered > 0 ||
+      (refused.length > 0 &&
+        outcome.faults.some((fault) => NODE_SYMPTOM.test(fault)));
+    if (!isRpc) return failed("TEST", outcome.passed, outcome.faults);
+    if (attempt > 1) {
+      return failed("RPC", outcome.passed, [
+        `${refused.length} requests refused, first: ${refused[0]}`,
+        ...outcome.faults,
+      ]);
+    }
+  }
+}
+
+const found = [
+  ...globSync("packages/core/src/**/*.fork.test.ts", { cwd: ROOT }),
+  ...globSync("contracts/test/fork/*.fork.t.sol", { cwd: ROOT }),
+].sort();
+const filter = process.argv[2] ?? "";
+const suites = found.filter((path) => path.includes(filter));
+if (!suites.length) throw new Error(`no fork suite matches "${filter}"`);
+
+mkdirSync(LOGS, { recursive: true });
+console.log(`logs: ${LOGS}`);
+// delegation.fork deploys QuestVoteEnforcer from the Foundry build output.
+if (
+  spawnSync("forge", ["build"], { cwd: CONTRACTS, stdio: "inherit" }).status
+) {
+  throw new Error("forge build failed");
+}
+await new Promise<void>((done) => proxy.listen(0, "127.0.0.1", done));
+const proxyUrl = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
+
+const verdicts: Verdict[] = [];
+for (const path of suites) {
+  const verdict = await runSuite(path, proxyUrl);
+  verdicts.push(verdict);
+  console.log(`${verdict.kind}  ${path}  ${verdict.passed} passed`);
+  for (const fault of verdict.faults) console.log(`      ${fault}`);
+}
+proxy.close();
+proxy.closeAllConnections();
+
+const total = verdicts.reduce((sum, verdict) => sum + verdict.passed, 0);
+const bad = verdicts.filter((verdict) => verdict.kind !== "PASS");
+const summary = [
+  `## Fork suites: ${bad.length ? "failed" : "passed"}`,
+  "",
+  `${total} tests passed in ${verdicts.length - bad.length} of ${verdicts.length} suites.`,
+  "",
+  "| Result | Suite | Tests passed |",
+  "| --- | --- | --- |",
+  ...verdicts.map(
+    (verdict) =>
+      `| ${verdict.kind} | \`${verdict.suite}\` | ${verdict.passed} |`,
+  ),
+  ...bad.flatMap((verdict) => [
+    "",
+    `### ${verdict.kind}: ${verdict.suite}`,
+    "",
+    "```",
+    ...verdict.faults,
+    "```",
+  ]),
+  "",
+].join("\n");
+console.log(`\n${summary}`);
+if (process.env.GITHUB_STEP_SUMMARY) {
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+}
+process.exitCode = bad.length ? 1 : 0;
