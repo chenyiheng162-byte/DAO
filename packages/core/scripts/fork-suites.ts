@@ -57,6 +57,8 @@ const SETUP: Record<string, SuiteSetup> = {
   "voting-account.fork.test.ts": { flags: GAS_LIMIT },
   "DelegationManager.fork.t.sol": { flags: GAS_LIMIT },
   "DeployQuestVoteEnforcer.fork.t.sol": { flags: GAS_LIMIT },
+  // Arrives with #100; an entry for a suite not there yet changes nothing.
+  "MultiVault.fork.t.sol": { flags: GAS_LIMIT },
   "QuestVoteEnforcer.fork.t.sol": { flags: GAS_LIMIT },
 };
 
