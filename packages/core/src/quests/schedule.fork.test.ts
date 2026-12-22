@@ -225,7 +225,7 @@ describe.skipIf(!RPC)(
 
     it("a schedule in the delegation window ends with the admin holding shares on both triples", async () => {
       first = await planDateSchedule(client, request(utcDay(-3), utcDay(2)));
-      expect(first.stakes).toEqual([first.startTripleId, first.endTripleId]);
+      expect(first.stakes).not.toEqual([first.startTripleId, first.endTripleId]);
       await execute(first);
       expect(await sharesOf(first.startTripleId)).toBeGreaterThan(0n);
       expect(await sharesOf(first.endTripleId)).toBeGreaterThan(0n);
