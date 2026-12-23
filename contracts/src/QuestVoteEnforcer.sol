@@ -147,6 +147,7 @@ contract QuestVoteEnforcer is
             used;
         IDelegationManager delegationManager;
         bytes32 subdomainOfId;
+        mapping(address delegationManager => mapping(address delegator => bool checked)) checkedLink;
     }
 
     ////////////////////////////// Custom errors //////////////////////////////
@@ -220,6 +221,10 @@ contract QuestVoteEnforcer is
     error ManagerLinkNotFromVotingAccount(address delegator, address votingAccount);
     /// @notice The delegate's manager link this link names was disabled (spec ADR 0039).
     error DelegateLinkDisabled(bytes32 delegateLink);
+    /// @notice A delegated execution goes through a manager link while the delegation the
+    ///         delegation manager signed below it carries no enforcer, so no use would be flagged
+    ///         (finding I-1).
+    error DelegationWithoutEnforcer(address delegationManagerAccount);
     /// @notice Only the Timelock upgrades the enforcer (spec ADR 0110).
     error NotTheTimelock(address account);
     /// @notice Only the pauser pauses and unpauses the enforcer (spec ADR 0110).
@@ -543,7 +548,11 @@ contract QuestVoteEnforcer is
     ///      the one write follows them. A manager link redeemed by the delegation manager it names
     ///      is the owner's own vote: no window, cap or flag. Redeemed by anyone else, the wallet
     ///      included, it checks as a delegated link but sets no flag: the delegations the manager
-    ///      signs carry the once-per-quest rule.
+    ///      signs carry the once-per-quest rule, so the manager link requires that one of them ran
+    ///      this hook before it in the same redemption (finding I-1). The DelegationManager runs
+    ///      the hooks from the leaf to the root, so the link below the manager link runs first: it
+    ///      records its delegator, the manager link consumes the record, and `afterHook` clears a
+    ///      record no manager link consumed.
     /// @param _terms abi-encoded `Terms`, signed by the delegator.
     /// @param _args abi-encoded `Args` from the redeemer; untrusted.
     /// @param _mode The execution mode; only single call type, default exec type.
@@ -589,9 +598,23 @@ contract QuestVoteEnforcer is
         if (ownVote_) return;
 
         _validateWindow(args_, defaultCurveId_);
-        if (managerLink_) return;
+        if (managerLink_) {
+            _consumeCheckedLink(terms_.manager);
+            return;
+        }
         _useDelegation(_delegationHash, args_.questId);
+        _getStorage().checkedLink[msg.sender][_delegator] = true;
         emit DelegationUsed(msg.sender, _delegationHash, args_.questId, terms_.wallet, _redeemer);
+    }
+
+    /// @notice Clears what `beforeHook` recorded for this link, so no record outlives the
+    ///         redemption that made it (finding I-1). Writes only under `msg.sender`.
+    /// @param _delegator The delegator of the link carrying this caveat.
+    function afterHook(bytes calldata, bytes calldata, ModeCode, bytes calldata, bytes32, address _delegator, address)
+        public
+        override
+    {
+        delete _getStorage().checkedLink[msg.sender][_delegator];
     }
 
     /// @notice Decodes and length-checks caveat terms.
@@ -655,6 +678,14 @@ contract QuestVoteEnforcer is
         mapping(bytes32 questId => bool used) storage used_ = _getStorage().used[msg.sender][_delegationHash];
         if (used_[_questId]) revert DelegationAlreadyUsed(_delegationHash, _questId);
         used_[_questId] = true;
+    }
+
+    /// @dev The delegation `_account` signed ran `beforeHook` earlier in this redemption; its
+    ///      record is used up, so a second chain in the same call needs its own.
+    function _consumeCheckedLink(address _account) private {
+        mapping(address delegator => bool checked) storage checked_ = _getStorage().checkedLink[msg.sender];
+        if (!checked_[_account]) revert DelegationWithoutEnforcer(_account);
+        delete checked_[_account];
     }
 
     /// @dev Lists or delists one admin; refuses the zero address and no-op changes.

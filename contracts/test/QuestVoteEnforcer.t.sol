@@ -2226,11 +2226,62 @@ contract QuestVoteEnforcerTest is Test {
     function test_ManagerLink_DelegatedVotePassesTwiceOnAQuestWithNoFlagNorEvent() public {
         _toWindow();
         bytes memory terms = _managerTerms(collection, CAP);
+        _hookChild(keccak256("child 1"), dm);
         vm.recordLogs();
         _hookLink(terms, _args(quest, entryA), _deposit(wallet, tripleA, STAKE), va, delegate);
+        assertEq(vm.getRecordedLogs().length, 0, "manager link emitted");
+        _hookChild(keccak256("child 2"), dm);
+        vm.recordLogs();
         _hookLink(terms, _args(quest, entryA), _deposit(wallet, tripleA, STAKE), va, stranger);
         assertEq(vm.getRecordedLogs().length, 0, "manager link emitted");
         assertFalse(enforcer.isUsed(manager, HASH, quest));
+    }
+
+    /// Finding I-1: no link below the manager link ran the hook.
+    function test_RevertWhen_ManagerLinkDelegatedVoteHasNoEnforcedLinkBelow() public {
+        _toWindow();
+        _expectUnenforced();
+        _hookLink(_managerTerms(collection, CAP), _args(quest, entryA), _deposit(wallet, tripleA, STAKE), va, delegate);
+    }
+
+    /// Finding I-1: the record of one enforced link serves one manager link.
+    function test_RevertWhen_TheRecordOfAnEnforcedLinkIsUsedTwice() public {
+        _toWindow();
+        bytes memory terms = _managerTerms(collection, CAP);
+        _hookChild(HASH, dm);
+        _hookLink(terms, _args(quest, entryA), _deposit(wallet, tripleA, STAKE), va, delegate);
+        _expectUnenforced();
+        _hookLink(terms, _args(quest, entryA), _deposit(wallet, tripleA, STAKE), va, delegate);
+    }
+
+    /// Finding I-1: an enforced link of another account does not count.
+    function test_RevertWhen_TheEnforcedLinkIsNotTheDelegationManagersOwn() public {
+        _toWindow();
+        _hookChild(HASH, stranger);
+        _expectUnenforced();
+        _hookLink(_managerTerms(collection, CAP), _args(quest, entryA), _deposit(wallet, tripleA, STAKE), va, delegate);
+    }
+
+    /// Finding I-1: `afterHook` clears a record no manager link consumed, so it cannot serve a
+    /// later redemption.
+    function test_RevertWhen_TheRecordWasClearedByAfterHook() public {
+        _toWindow();
+        _hookChild(HASH, dm);
+        vm.prank(manager);
+        enforcer.afterHook(_terms(), "", singleMode, "", HASH, dm, delegate);
+        _expectUnenforced();
+        _hookLink(_managerTerms(collection, CAP), _args(quest, entryA), _deposit(wallet, tripleA, STAKE), va, delegate);
+    }
+
+    function _hookChild(bytes32 delegationHash, address delegator) internal {
+        bytes memory args = _args(quest, entryA);
+        bytes memory exec = _deposit(wallet, tripleA, STAKE);
+        vm.prank(manager);
+        enforcer.beforeHook(_terms(), args, singleMode, exec, delegationHash, delegator, delegate);
+    }
+
+    function _expectUnenforced() internal {
+        vm.expectRevert(abi.encodeWithSelector(QuestVoteEnforcer.DelegationWithoutEnforcer.selector, dm));
     }
 
     function test_RevertWhen_ManagerLinkDelegatedVoteExceedsTheCap() public {

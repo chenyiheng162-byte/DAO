@@ -23,12 +23,14 @@ uint256 constant LATER_END = START + 20 days;
 uint64 constant OPENS = 3 days;
 uint64 constant CLOSES = 1 days;
 uint256 constant CAP = 1 ether;
-// The enforcer's ERC-7201 namespace, its two mappings and its last member, `subdomainOfId`
+// The enforcer's ERC-7201 namespace, its two vote mappings and its last setting, `subdomainOfId`
 // (spec ADRs 0114, 0134).
 bytes32 constant NAMESPACE = 0x50f8e1063597247dabef0b58ece0d81fcb066aeac7bef7646176dc0d59b2ba00;
 uint256 constant ADMINS_SLOT = 9;
 uint256 constant USED_SLOT = 10;
 uint256 constant LAST_SLOT = 12;
+// The record a delegated link leaves for the manager link above it (spec ADR 0158).
+uint256 constant CHECKED_SLOT = 13;
 // The third quest the handler knows: a proposal, best of the quests but never filed as one of
 // them (spec ADR 0134).
 uint256 constant PROPOSAL = 2;
@@ -479,6 +481,11 @@ contract QuestVoteEnforcerFaultHandler is Test {
         bytes memory terms_ = _terms(_vote);
         bytes memory execution_ = _execution(_vote);
         bytes memory args_ = _args(_vote);
+        // A delegated vote through a manager link needs the record of the link below it (finding
+        // I-1). It is written directly, not through that link's hook, which would refuse most
+        // faults first and leave the manager link's own checks unattacked. It is cleared after the
+        // hook, as a revert or `afterHook` would.
+        if (_vote.kind == Kind.ManagerLink) _setCheckedLink(1);
         vm.prank(address(delegationManager));
         try enforcer.beforeHook(
             terms_, args_, ModeLib.encodeSimpleSingle(), execution_, _vote.hash, _vote.delegator, _vote.redeemer
@@ -489,6 +496,14 @@ contract QuestVoteEnforcerFaultHandler is Test {
             // forge-lint: disable-next-line(unsafe-typecast) - an error's selector is its first four bytes
             lastRefusal = bytes4(reason_);
         }
+        if (_vote.kind == Kind.ManagerLink) _setCheckedLink(0);
+    }
+
+    /// Writes `checkedLink[delegationManager][walletManager]`, the manager link's `terms.manager`.
+    function _setCheckedLink(uint256 _value) internal {
+        bytes32 byManager_ =
+            keccak256(abi.encode(address(delegationManager), bytes32(uint256(NAMESPACE) + CHECKED_SLOT)));
+        vm.store(address(enforcer), keccak256(abi.encode(walletManager, byManager_)), bytes32(_value));
     }
 
     /// The rules every accepted vote keeps, own or delegated (spec ADRs 0005, 0031, 0033, 0039,
