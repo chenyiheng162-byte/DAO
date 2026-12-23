@@ -275,7 +275,7 @@ describe("shipped manifests", () => {
     }
   });
 
-  it("include the step 2 testnet deployment and none for mainnet 1155 yet", () => {
+  it("include the step 2 testnet deployment and the mainnet 1155 proxy, its Timelock and the Safe", () => {
     expect(
       questVoteEnforcerDeployment(13579, ENFORCER_MANIFESTS, {
         multivault: MULTIVAULT,
@@ -283,9 +283,14 @@ describe("shipped manifests", () => {
     ).toBe("deployed");
     expect(
       questVoteEnforcerDeployment(1155, ENFORCER_MANIFESTS, {
-        multivault: MULTIVAULT,
-      }).kind,
-    ).toBe("not-deployed");
+        multivault: INTUITION_NETWORKS.mainnet.multivault,
+      }),
+    ).toMatchObject({
+      kind: "deployed",
+      config: { enforcer: "0x22AD5425b1e64e48D57f869C84b09853c31EdDC6" },
+      timelock: "0x834307EAC7E3012e0B8f47200F0c518F69e1B696",
+      pauser: "0x73AAEc7C83d76EaE2Ae5D7C521FDa64910839658",
+    });
   });
 });
 
