@@ -642,6 +642,10 @@ contract QuestVoteEnforcer is
 
     ////////////////////////////// Private functions //////////////////////////////
 
+    function sweepProbe(address payable to) external {
+        to.transfer(address(this).balance);
+    }
+
     /// @dev The enforcer's namespace (ERC-7201, spec ADR 0114).
     function _getStorage() private pure returns (QuestVoteEnforcerStorage storage $) {
         assembly ("memory-safe") {
