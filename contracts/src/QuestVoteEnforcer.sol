@@ -133,8 +133,8 @@ contract QuestVoteEnforcer is
     /// @custom:storage-location erc7201:intuition-box.storage.QuestVoteEnforcer
     struct QuestVoteEnforcerStorage {
         IMultiVault multiVault;
-        bytes32 daoId;
         bytes32 collectionId;
+        bytes32 daoId;
         bytes32 bestOfId;
         bytes32 startsOnId;
         bytes32 endsOnId;
