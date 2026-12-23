@@ -1,6 +1,7 @@
 import {
   createPublicClient,
   http,
+  RpcRequestError,
   type Address,
   type Chain,
   type PublicClient,
@@ -15,7 +16,8 @@ import { keySubmitter, type Submitter } from "./user-operation";
  * limits requests per client (429, `-31002 Bandwidth limit exceeded`), and a
  * profile load verifies many published chains at once: concurrent contract
  * reads are folded into one Multicall3 call, other requests into one JSON-RPC
- * batch, and a refused request is retried twice with backoff.
+ * batch, and a refused request is retried twice with backoff, unless the RPC
+ * asks for a long wait: then it fails at once as `NetworkBusyError`.
  */
 
 /** Multicall3 at its canonical address: verified on the 13579 explorer, code read on 1155. */
@@ -24,6 +26,43 @@ export const MULTICALL3: Address = "0xcA11bde05977b3631167028862bE2a173976CA11";
 /** How long a batch waits for more requests: the reads of one render land in one batch. */
 const BATCH_WAIT_MS = 16;
 const RETRIES = 2;
+/** The longest `Retry-After` worth sitting through. viem sleeps as long as told, and the Intuition RPC says 900 s. */
+const MAX_RETRY_WAIT_MS = 5_000;
+
+/**
+ * A 429 asking for a longer wait than a read can hold. It is an
+ * `RpcRequestError` without an HTTP status, so viem passes it on unretried.
+ */
+export class NetworkBusyError extends RpcRequestError {
+  constructor(url: string) {
+    super({
+      body: {},
+      error: { code: -31002, message: "Bandwidth limit exceeded" },
+      url,
+    });
+    this.name = "NetworkBusyError";
+    // `message` was built from the old `shortMessage`, and the app shows `message`.
+    const busy = "The network is busy. Please try again later.";
+    this.message = this.message.replace(this.shortMessage, busy);
+    this.shortMessage = busy;
+  }
+}
+
+/** `fetchFn`, throwing `NetworkBusyError` on a 429 whose `Retry-After` is too long. */
+function refuseLongWaits(url: string, fetchFn?: typeof fetch): typeof fetch {
+  return async (input, init) => {
+    const response = await (fetchFn ?? fetch)(input, init);
+    const after = response.headers.get("Retry-After");
+    if (response.status !== 429 || !after) return response;
+    // Seconds or an HTTP date, read as viem reads it.
+    const seconds = Number.parseInt(after, 10);
+    const wait = Number.isNaN(seconds)
+      ? Date.parse(after) - Date.now()
+      : seconds * 1000;
+    if (wait > MAX_RETRY_WAIT_MS) throw new NetworkBusyError(url);
+    return response;
+  };
+}
 
 /** A batched public client for `chain`; `url` and `fetchFn` default to the chain's RPC and the global fetch. */
 export function createDelegationClient(
@@ -41,7 +80,7 @@ export function createDelegationClient(
     transport: http(url, {
       batch: { wait: BATCH_WAIT_MS },
       retryCount: RETRIES,
-      ...(fetchFn ? { fetchFn } : {}),
+      fetchFn: refuseLongWaits(url, fetchFn),
     }),
     batch: { multicall: { wait: BATCH_WAIT_MS } },
   });
@@ -63,9 +102,10 @@ export function delegationClient(): PublicClient {
 export function managerKeySubmitter(
   key: Pick<ManagerKey, "privateKey">,
 ): Submitter {
+  const url = INTUITION.chain.rpcUrls.default.http[0];
   return keySubmitter(
     keyAccount(key),
     INTUITION.chain,
-    http(INTUITION.chain.rpcUrls.default.http[0], { retryCount: RETRIES }),
+    http(url, { retryCount: RETRIES, fetchFn: refuseLongWaits(url) }),
   );
 }
