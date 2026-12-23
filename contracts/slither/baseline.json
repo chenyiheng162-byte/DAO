@@ -1,0 +1,90 @@
+[
+  {
+    "detector": "uninitialized-local",
+    "reason": "False positive: receiver_ is assigned on both accepted branches and the third one reverts.",
+    "findings": [
+      "QuestVoteEnforcer._decodeVote(bytes,address).receiver_ is a local variable never initialized"
+    ]
+  },
+  {
+    "detector": "unused-return",
+    "reason": "False positive: only the default curve id of getBondingCurveConfig is needed, not the curve registry.",
+    "findings": [
+      "QuestVoteEnforcer.beforeHook(bytes,bytes,ModeCode,bytes,bytes32,address,address) ignores return value by (None,defaultCurveId_) = _getStorage().multiVault.getBondingCurveConfig()"
+    ]
+  },
+  {
+    "detector": "unused-return",
+    "reason": "False positive: only the call type and execution type are checked, not the mode selector and payload.",
+    "findings": [
+      "QuestVoteEnforcer._validateMode(ModeCode) ignores return value by (callType_,execType_,None,None) = _mode.decode()"
+    ]
+  },
+  {
+    "detector": "calls-loop",
+    "reason": "Accepted: view calls to the vault set at initialization, at most MAX_TERMS_PER_CALL iterations.",
+    "findings": [
+      "QuestVoteEnforcer._validateEntries(bytes32[],bytes32[],bytes32) has external calls inside a loop: _termIds[i_] != entryTriple_ && _termIds[i_] != vault_.getCounterIdFromTripleId(entryTriple_) Calls stack containing the loop: QuestVoteEnforcer.beforeHook(bytes,bytes,ModeCode,bytes,bytes32,address,address)",
+      "QuestVoteEnforcer._validateEntries(bytes32[],bytes32[],bytes32) has external calls inside a loop: entryTriple_ = vault_.calculateTripleId(_entryIds[i_],bestOfId_,_questId) Calls stack containing the loop: QuestVoteEnforcer.beforeHook(bytes,bytes,ModeCode,bytes,bytes32,address,address)"
+    ]
+  },
+  {
+    "detector": "timestamp",
+    "reason": "Accepted: the voting window is measured in days, so a block timestamp is precise enough.",
+    "findings": [
+      "QuestVoteEnforcer._validateWindow(QuestVoteEnforcer.Args,uint256) uses timestamp for comparisons Dangerous comparisons: - block.timestamp < start_ + $.delegateOpens || block.timestamp + $.delegateCloses > end_"
+    ]
+  },
+  {
+    "detector": "assembly",
+    "reason": "Accepted: _getStorage sets the ERC-7201 namespace slot in memory-safe assembly, as OpenZeppelin does.",
+    "findings": [
+      "QuestVoteEnforcer._getStorage() uses assembly - INLINE ASM"
+    ]
+  },
+  {
+    "detector": "naming-convention",
+    "reason": "Accepted: parameters prefixed with _, the style of the Delegation Framework.",
+    "findings": [
+      "Parameter QuestVoteEnforcer.beforeHook(bytes,bytes,ModeCode,bytes,bytes32,address,address)._args is not in mixedCase",
+      "Parameter QuestVoteEnforcer.beforeHook(bytes,bytes,ModeCode,bytes,bytes32,address,address)._delegationHash is not in mixedCase",
+      "Parameter QuestVoteEnforcer.beforeHook(bytes,bytes,ModeCode,bytes,bytes32,address,address)._delegator is not in mixedCase",
+      "Parameter QuestVoteEnforcer.beforeHook(bytes,bytes,ModeCode,bytes,bytes32,address,address)._executionCalldata is not in mixedCase",
+      "Parameter QuestVoteEnforcer.beforeHook(bytes,bytes,ModeCode,bytes,bytes32,address,address)._mode is not in mixedCase",
+      "Parameter QuestVoteEnforcer.beforeHook(bytes,bytes,ModeCode,bytes,bytes32,address,address)._redeemer is not in mixedCase",
+      "Parameter QuestVoteEnforcer.beforeHook(bytes,bytes,ModeCode,bytes,bytes32,address,address)._terms is not in mixedCase",
+      "Parameter QuestVoteEnforcer.getArgsInfo(bytes)._args is not in mixedCase",
+      "Parameter QuestVoteEnforcer.getTermsInfo(bytes)._terms is not in mixedCase",
+      "Parameter QuestVoteEnforcer.initialize(QuestVoteEnforcer.Config,address,address,address,address[])._config is not in mixedCase",
+      "Parameter QuestVoteEnforcer.initialize(QuestVoteEnforcer.Config,address,address,address,address[])._initialAdmins is not in mixedCase",
+      "Parameter QuestVoteEnforcer.initialize(QuestVoteEnforcer.Config,address,address,address,address[])._owner is not in mixedCase",
+      "Parameter QuestVoteEnforcer.initialize(QuestVoteEnforcer.Config,address,address,address,address[])._pauser is not in mixedCase",
+      "Parameter QuestVoteEnforcer.initialize(QuestVoteEnforcer.Config,address,address,address,address[])._timelock is not in mixedCase",
+      "Parameter QuestVoteEnforcer.isAdmin(address)._account is not in mixedCase",
+      "Parameter QuestVoteEnforcer.isUsed(address,bytes32,bytes32)._delegationHash is not in mixedCase",
+      "Parameter QuestVoteEnforcer.isUsed(address,bytes32,bytes32)._delegationManager is not in mixedCase",
+      "Parameter QuestVoteEnforcer.isUsed(address,bytes32,bytes32)._questId is not in mixedCase",
+      "Parameter QuestVoteEnforcer.parseTimestamp(bytes)._data is not in mixedCase",
+      "Parameter QuestVoteEnforcer.setAdmin(address,bool)._admin is not in mixedCase",
+      "Parameter QuestVoteEnforcer.setAdmin(address,bool)._listed is not in mixedCase",
+      "Parameter QuestVoteEnforcer.votingAccountInitCode(address)._wallet is not in mixedCase",
+      "Parameter QuestVoteEnforcer.votingAccountOf(address)._wallet is not in mixedCase"
+    ]
+  },
+  {
+    "detector": "naming-convention",
+    "reason": "Accepted: getters that keep the names of the former immutables, and settings named like them (ADR 0113).",
+    "findings": [
+      "Function QuestVoteEnforcer.BEST_OF_ID() is not in mixedCase",
+      "Function QuestVoteEnforcer.COLLECTION_ID() is not in mixedCase",
+      "Function QuestVoteEnforcer.DAO_ID() is not in mixedCase",
+      "Function QuestVoteEnforcer.DELEGATE_CLOSES() is not in mixedCase",
+      "Function QuestVoteEnforcer.DELEGATE_OPENS() is not in mixedCase",
+      "Function QuestVoteEnforcer.DELEGATION_MANAGER() is not in mixedCase",
+      "Function QuestVoteEnforcer.ENDS_ON_ID() is not in mixedCase",
+      "Function QuestVoteEnforcer.MULTI_VAULT() is not in mixedCase",
+      "Function QuestVoteEnforcer.STARTS_ON_ID() is not in mixedCase",
+      "Function QuestVoteEnforcer.SUBDOMAIN_OF_ID() is not in mixedCase"
+    ]
+  }
+]

@@ -53,5 +53,14 @@ jobs:
           version: v1.7.1
       - run: forge soldeer install
       - run: forge build
+      # The storage layout against its committed baselines (spec ADR 0118).
+      - run: storage-layout/check.sh
       - run: forge test
       - run: forge coverage
+      # Slither 0.11.5, as in SECURITY_REVIEW.md, with every dependency pinned by hash.
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/slither"
+          "$RUNNER_TEMP/slither/bin/pip" install --require-hashes -r slither/requirements.txt
+          echo "$RUNNER_TEMP/slither/bin" >> "$GITHUB_PATH"
+      # Every result against slither/baseline.json: a new one fails.
+      - run: slither/check.sh
