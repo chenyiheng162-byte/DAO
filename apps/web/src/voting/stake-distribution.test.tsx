@@ -226,11 +226,43 @@ describe("A claim's card", () => {
   });
 });
 
+describe("A percentage field", () => {
+  it("keeps a minus on its own, for the digits after it", () => {
+    open();
+    // a browser reads "-" in a number field as ""
+    fireEvent.change(share("A"), { target: { value: "" } });
+    expect(share("A").value).toBe("");
+    fireEvent.change(share("A"), { target: { value: "-5" } });
+    fireEvent.blur(share("A"));
+    expect(shares()).toEqual([-5, 0]);
+  });
+
+  it("shows what is left when more is typed", () => {
+    open();
+    setShares(60, 80);
+    expect(shares()).toEqual([60, 40]);
+  });
+});
+
 describe("One's own vote", () => {
   it("opens with nothing to change, the smallest stake beside the largest", () => {
     open(held(500n * ETHER), held(CENT));
     expect(button("No changes to submit").disabled).toBe(true);
     expect(screen.queryByText(/withdrawal/)).toBeNull();
+  });
+
+  it("is left as it was by a visit to a percentage field", () => {
+    // 0.002% and 1.244% of the total, which the fields show as 0 and 1.24
+    for (const b of [CENT, (6298n * CENT) / 10n]) {
+      const { unmount } = open(held(500n * ETHER), held(b));
+      for (const name of ["A", "B"]) {
+        fireEvent.focus(share(name));
+        fireEvent.blur(share(name));
+      }
+      expect(button("No changes to submit").disabled).toBe(true);
+      expect(screen.queryByText(/withdraw/)).toBeNull();
+      unmount();
+    }
   });
 
   it("follows what is held once a wallet is connected", () => {
