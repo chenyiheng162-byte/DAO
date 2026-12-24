@@ -61,10 +61,11 @@ export function StakeSlider({
             setTyped(e.target.value);
             onChange(round2(Number(e.target.value)));
           }}
-          onBlur={(e) => {
+          onBlur={() => {
             if (typed === null) return;
             setTyped(null);
-            onCommit?.(round2(Number(e.target.value)));
+            // the share as set, not the text: a share there was no room for stays refused
+            onCommit?.(value);
           }}
           aria-label={`Share of your stake on ${label} (%)`}
           className="w-14.5 [appearance:textfield] bg-transparent text-right text-sm font-semibold tabular-nums focus:outline-hidden [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"

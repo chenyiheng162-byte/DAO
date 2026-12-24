@@ -7,6 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { toast } from "@waveso/ui/toast";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { daoClaim, type ClaimFixture } from "@/test/dao-claims";
@@ -293,6 +294,22 @@ describe("One's own vote", () => {
       expect(screen.queryByText(/withdraw/)).toBeNull();
       unmount();
     }
+  });
+
+  it("is left as it was by a share there was no room for", () => {
+    const dismiss = vi.spyOn(toast, "dismiss");
+    // 0.002% and 1.244% of the total, with every vote placed
+    for (const b of [CENT, (6298n * CENT) / 10n]) {
+      const { unmount } = open(held(500n * ETHER), held(b));
+      fireEvent.change(share("B"), { target: { value: "5" } });
+      dismiss.mockClear();
+      fireEvent.blur(share("B"));
+      expect(button("No changes to submit").disabled).toBe(true);
+      // leaving the field keeps the notice that says why
+      expect(dismiss).not.toHaveBeenCalled();
+      unmount();
+    }
+    dismiss.mockRestore();
   });
 
   it("follows what is held once a wallet is connected", () => {
