@@ -244,6 +244,36 @@ describe("A percentage field", () => {
   });
 });
 
+describe("The pages of a long list", () => {
+  /** This many values to vote on. */
+  const values = (count: number) => (
+    <QueryClientProvider client={client}>
+      <StakeDistribution
+        userAddress={ME}
+        triplesData={
+          {
+            triples: Array.from({ length: count }, (_, i) =>
+              daoClaim({ id: `0x${i + 10}`, name: `Value ${i}` }),
+            ),
+            // only the claims are read
+          } as GetTriplesWithPositionsData
+        }
+      />
+    </QueryClientProvider>
+  );
+
+  it("go back to the last one when the list gets shorter", () => {
+    const { rerender } = render(values(25));
+    fireEvent.click(button("3"));
+    expect(screen.getByText("Page 3 of 3")).toBeTruthy();
+    expect(screen.getAllByRole("spinbutton")).toHaveLength(5);
+    rerender(values(12));
+    expect(screen.getByText("Page 2 of 2")).toBeTruthy();
+    expect(screen.getAllByRole("spinbutton")).toHaveLength(2);
+    expect(button("Next page").disabled).toBe(true);
+  });
+});
+
 describe("One's own vote", () => {
   it("opens with nothing to change, the smallest stake beside the largest", () => {
     open(held(500n * ETHER), held(CENT));
