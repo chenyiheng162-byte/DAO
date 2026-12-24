@@ -21,7 +21,7 @@ export function accountOf(claim: TripleWithPositions): Address | undefined {
  * a view's items, with the claims behind them to stake on.
  */
 export function useMemberItems(userAddress?: string) {
-  const { members, isLoading, error } = useQuestMembers();
+  const { members, isLoading, error, hasData } = useQuestMembers();
   const claims = useMembershipClaims(userAddress);
   const byAccount = useMemo(() => {
     const map = new Map<Address, TripleWithPositions>();
@@ -67,6 +67,7 @@ export function useMemberItems(userAddress?: string) {
     items,
     claims: claims.data,
     isLoading: isLoading || claims.isLoading,
-    error: error ?? claims.error,
+    // only a list never read is an error: a failed re-read keeps what is shown
+    error: (hasData ? null : error) ?? (claims.data ? null : claims.error),
   };
 }

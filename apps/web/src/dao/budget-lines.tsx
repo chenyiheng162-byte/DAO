@@ -32,7 +32,7 @@ export function BudgetLines({ userAddress }: BudgetLinesProps) {
   const { nameOf } = useAccountNames(items.map((line) => line.proposer));
   const proposeHref = useComposerHref("budget");
 
-  if (error)
+  if (error && !claims)
     return (
       <ViewNote title="Budget lines couldn’t be loaded">
         Check your connection and refresh the page.

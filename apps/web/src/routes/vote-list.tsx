@@ -86,7 +86,8 @@ const VotePage = ({ loaderData }: Route.ComponentProps) => {
   }
 
   // Error state
-  if (error) {
+  // nothing to show: a failed re-read keeps the claims and the sliders
+  if (error && !triplesData) {
     return (
       <div className="p-4 text-danger">
         Entries couldn’t be loaded: {(error as Error).message}

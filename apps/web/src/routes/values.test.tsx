@@ -112,6 +112,18 @@ beforeEach(() => {
 });
 
 describe("The values", () => {
+  it("keeps the values on screen when a later read fails", async () => {
+    claims.mockReturnValue({
+      ...claims(),
+      error: new Error("Intuition GraphQL HTTP 503"),
+    });
+    open("/values");
+    expect(
+      await screen.findByRole("link", { name: /Open by default/ }),
+    ).toBeTruthy();
+    expect(screen.queryByText(/couldn’t be loaded/)).toBeNull();
+  });
+
   it("lists them by support, each with what it means and the members' vote, and opens each on its page", async () => {
     open("/values");
     const row = await screen.findByRole("link", { name: /Open by default/ });

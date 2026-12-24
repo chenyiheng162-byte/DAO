@@ -16,10 +16,11 @@ vi.mock("./use-quests", () => ({ useQuests: () => read() }));
 
 const claims = vi.fn<() => object[]>();
 const stakesError = vi.fn<() => Error | null>();
+const stakesUnread = vi.fn<() => boolean>();
 vi.mock("./use-quest-triples", () => ({
   useQuestTriples: () => ({
     error: stakesError(),
-    triplesData: { triples: claims() },
+    triplesData: stakesUnread() ? undefined : { triples: claims() },
     loading: false,
   }),
 }));
@@ -87,6 +88,7 @@ const address = () => screen.getByRole("status").textContent;
 
 beforeEach(() => {
   stakesError.mockReturnValue(null);
+  stakesUnread.mockReturnValue(false);
   read.mockReturnValue({
     quests: [
       quest("Video", { proposer: ME }),
@@ -209,8 +211,15 @@ describe("The quests", () => {
 
   it("says so when the stakes can't be read, rather than show the plain list", () => {
     stakesError.mockReturnValue(new Error("offline"));
+    stakesUnread.mockReturnValue(true);
     renderAt("?stage=proposed&stake=several");
     expect(screen.getByText("The stakes couldn’t be loaded")).toBeTruthy();
+  });
+
+  it("keeps the sliders when a later read of the stakes fails", () => {
+    stakesError.mockReturnValue(new Error("offline"));
+    renderAt("?stage=proposed&stake=several");
+    expect(screen.getByText("Staking on Starter kit,Video")).toBeTruthy();
   });
 
   it("says what an empty stage waits for, and offers the composer for a proposal", () => {
