@@ -25,12 +25,14 @@ import {
   mkdtempSync,
   openSync,
   readFileSync,
+  rmSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { stripVTControlCharacters } from "node:util";
 
 interface SuiteSetup {
   /** anvil flags beyond the fork itself, as the suite's header gives them. */
@@ -100,7 +102,7 @@ const NODE_FAULT =
   /rate.?limit|bandwidth limit|too many requests|internal error|missing trie node|header not found|unavailable/i;
 /** A suite's fault that a refusing node explains. */
 const NODE_SYMPTOM =
-  /429|bandwidth|rate.?limit|too long|timed? ?out|max retries|failed to get|http request failed|internal error/i;
+  /\b429\b|bandwidth|rate.?limit|too long|timed? ?out|max retries|failed to get|http request failed|internal error/i;
 /** A test that could not read the fork: the node's, whatever the proxy saw. */
 const FORK_LOST = /database error|failed to get (account|storage|fork)/i;
 /** How long to wait before each new try of a refused request, in seconds. */
@@ -242,7 +244,7 @@ function run(
   cwd: string,
   env: Record<string, string>,
   log: string,
-): Promise<{ stdout: string; output: string }> {
+): Promise<{ stdout: string; output: string; code: number | null }> {
   return new Promise((done) => {
     const child = spawn(command, args, {
       cwd,
@@ -262,7 +264,7 @@ function run(
     });
     child.stderr.on("data", keep);
     child.on("error", (error) => appendFileSync(log, String(error)));
-    child.on("close", () => done({ stdout, output }));
+    child.on("close", (code) => done({ stdout, output, code }));
   });
 }
 
@@ -280,7 +282,9 @@ async function runVitest(
   log: string,
 ): Promise<Outcome> {
   const report = `${log}.json`;
-  const { output } = await run(
+  // A Vitest that cannot start must not leave an earlier run's report to read.
+  rmSync(report, { force: true });
+  const { output, code } = await run(
     "bunx",
     [
       "vitest",
@@ -309,13 +313,20 @@ async function runVitest(
     .map((test) => `failed: ${test.fullName}`);
   const skipped = result.numTotalTests - result.numPassedTests - faults.length;
   if (skipped) faults.push(`${skipped} tests did not run`);
-  // The report leaves out why a hook failed; the reporter's output has it.
-  if (!result.success) {
-    const errors = output.match(/^.*(Error|details):.*$/gm) ?? [];
-    faults.push(...new Set(errors.map((line) => line.trim().slice(0, 300))));
+  // The report passes a run with an error thrown outside a test; the exit code
+  // does not.
+  const isFailed = code !== 0 || !result.success;
+  // The report leaves out why a hook failed; the reporter's output has it, with
+  // colour codes inside "Error:" where colour is on, as on CI.
+  if (isFailed) {
+    const lines =
+      stripVTControlCharacters(output).match(/^.*(Error|details):.*$/gm) ?? [];
+    const errors = new Set(lines.map((line) => line.trim().slice(0, 300)));
+    // Capped apart, so many failed names do not push the reasons out.
     faults.splice(12);
+    faults.push(...[...errors].slice(0, 12));
   }
-  if (!result.success && !faults.length) faults.push("vitest failed");
+  if (isFailed && !faults.length) faults.push(`vitest exited with ${code}`);
   if (!result.numTotalTests) faults.push("no test ran");
   return { passed: result.numPassedTests, faults };
 }
