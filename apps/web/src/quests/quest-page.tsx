@@ -89,22 +89,23 @@ function Quest({
   const entriesSection = {
     id: "entries",
     title: "Entries",
-    children: entriesError ? (
-      <p className="text-sm text-danger">
-        The entries couldn’t be loaded. Refresh the page to try again.
-      </p>
-    ) : !entries ? (
-      <Skeleton className="h-72 rounded-lg" />
-    ) : (
-      <QuestEntries
-        questId={id}
-        entries={entries}
-        end={end}
-        reward={reward}
-        isClosed={stage === "ended"}
-        userAddress={userAddress}
-      />
-    ),
+    children:
+      entriesError && !entries ? (
+        <p className="text-sm text-danger">
+          The entries couldn’t be loaded. Refresh the page to try again.
+        </p>
+      ) : !entries ? (
+        <Skeleton className="h-72 rounded-lg" />
+      ) : (
+        <QuestEntries
+          questId={id}
+          entries={entries}
+          end={end}
+          reward={reward}
+          isClosed={stage === "ended"}
+          userAddress={userAddress}
+        />
+      ),
   };
   const results = (isFinal: boolean) => ({
     id: "results",

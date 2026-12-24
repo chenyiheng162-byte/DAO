@@ -114,6 +114,7 @@ export function useQuestMembers() {
     members,
     isLoading: admins.length > 0 && q.isLoading,
     error: q.error,
+    hasData: !!q.data,
   };
 }
 

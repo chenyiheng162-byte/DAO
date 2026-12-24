@@ -57,7 +57,7 @@ export function ValuesPage({ userAddress }: ValuesPageProps) {
       </p>
 
       <div className="mt-6">
-        {error ? (
+        {error && !claims ? (
           <ViewNote title="Values couldn’t be loaded">
             Check your connection and refresh the page.
           </ViewNote>

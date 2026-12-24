@@ -94,7 +94,8 @@ function StakeViewContent<T extends ViewItem>({
     return <View {...view} stageAction={stageAction} />;
   }
 
-  if (hasClaimsError)
+  // a failed re-read keeps the claims already read, and the sliders set on them
+  if (hasClaimsError && !claims)
     return (
       <ViewNote title="The stakes couldn’t be loaded">
         Check your connection and refresh the page.

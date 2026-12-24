@@ -55,7 +55,7 @@ export function QuestsPage({ userAddress }: QuestsPageProps) {
       </p>
 
       <div className="mt-6">
-        {error ? (
+        {error && quests.length === 0 ? (
           <ViewNote title="Quests couldn’t be loaded">
             Check your connection and refresh the page.
           </ViewNote>
