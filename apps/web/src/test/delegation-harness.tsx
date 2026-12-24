@@ -29,6 +29,7 @@ export const wagmiActionsMock = {
 };
 export const multivaultMock = {
   useMultivault: () => ({ requireAccount: async () => net.wallet }),
+  useCurveId: () => "1",
   DEFAULT_SLIPPAGE_BPS: 100n,
 };
 /** The delegation client: the fake chain. */

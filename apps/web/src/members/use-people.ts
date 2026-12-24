@@ -30,7 +30,7 @@ export type Person = {
  */
 export function usePeople(accounts: readonly Address[]) {
   const { members } = useQuestMembers();
-  const { candidates } = useDelegateCandidates();
+  const { candidates, isLoading: loadingVotes } = useDelegateCandidates();
   const memberKey = members.join(",");
   // stable while the member list is: the reputation's counts derive from it
   const isMember = useCallback(
@@ -61,5 +61,13 @@ export function usePeople(accounts: readonly Address[]) {
   const named = (address: Address) =>
     !!accountName(known.get(getAddress(address))?.label) ||
     names.hasName(address);
-  return { of, named, memberCount: members.length };
+  return {
+    of,
+    named,
+    memberCount: members.length,
+    /** Whether the Intuition names are still being read. */
+    isNaming: names.isLoading,
+    /** Whether the votes or what others say are still being read. */
+    isLoading: loadingVotes || reputation.isLoading,
+  };
 }

@@ -64,13 +64,13 @@ Your own wallet is left out. The accounts that the most people trust come first.
 
 ## What a card shows
 
-| On the card                                               | Meaning                                                                               |
-| --------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| Name and address                                          | The name on Intuition, or "No name on Intuition"                                      |
-| Trusted by, Collaborated with, Followers, Interacted with | How many accounts attest each                                                         |
-| Skills, Tools                                             | What it is said to have and use. +2: two accounts endorse it. −1: one opposes it.     |
-| Votes on quests                                           | "Voted on N quests", or "No vote on a quest yet"                                      |
-| Voices carried                                            | "carries N voices", and how many from members. See [chains](/docs/delegation/chains). |
+| On the card                                                 | Meaning                                                                               |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Name and address                                            | The name on Intuition, or "No name on Intuition"                                      |
+| Trusted by, Collaborated with, Followed by, Interacted with | How many accounts attest each                                                         |
+| Skills, Tools                                               | What it is said to have and use. +2: two accounts endorse it. −1: one opposes it.     |
+| Votes on quests                                             | "Voted on N quests", or "No vote on a quest yet"                                      |
+| Voices carried                                              | "carries N voices", and how many from members. See [chains](/docs/delegation/chains). |
 
 Zero and "None attested" mean nothing was found on Intuition, not that something is wrong.
 
@@ -80,13 +80,13 @@ Zero and "None attested" mean nothing was found on Intuition, not that something
 </Callout>
 
 <Accordions>
-<Accordion title="Expanding a card">
+<Accordion title="Who is behind a card's numbers">
 
-"Expand" appears on a card with at least one attestation. The card takes the whole row and shows:
+**See who** appears on a card with at least one attestation. It opens what others say of that person, the same view as on their page, over the list. Your choice, your search and your filters stay as they were. It shows:
 
-- the people behind each count, by name, members in green;
-- who endorses and who opposes each skill and tool;
-- a warning when the account already carries the voices of more than a quarter of the members.
+- a warning when the account already carries the voices of more than a quarter of the members;
+- the people behind each count, by name, members with a green ring. A name opens their page in a new tab;
+- who endorses and who opposes each skill and tool.
 
 </Accordion>
 <Accordion title="Where the Atlas data comes from">
@@ -127,4 +127,4 @@ A second skill widens the list. A tool as well as a skill narrows it. "Clear", f
 
 In "My delegates", each delegate shows "Voted on N of the last 5 quests", which opens to how it split its own stakes on each.
 
-Sources: `spec/brainstorm/onboarding.md`; `spec/brainstorm/delegate-picker-signals.md`; ADRs 0013, 0021, 0034; `apps/web/src/routes/onboarding.tsx`, `apps/web/src/onboarding/choose-delegates.tsx`, `apps/web/src/onboarding/delegate-filters.tsx`, `apps/web/src/delegation/delegate-card.tsx`, `apps/web/src/delegation/delegate-signal.tsx`, `apps/web/src/delegation/use-delegate-candidates.ts`; `packages/core/src/delegation/atlas-signals.ts`, `delegate-filters.ts`, `onboarding-choice.ts`, `voices-carried.ts`.
+Sources: `spec/brainstorm/onboarding.md`; `spec/brainstorm/delegate-picker-signals.md`; ADRs 0013, 0021, 0034; `apps/web/src/routes/onboarding.tsx`, `apps/web/src/onboarding/choose-delegates.tsx`, `apps/web/src/onboarding/delegate-filters.tsx`, `apps/web/src/delegation/delegate-card.tsx`, `apps/web/src/members/person-dialog.tsx`, `apps/web/src/members/person-reputation.tsx`, `apps/web/src/delegation/delegate-signal.tsx`, `apps/web/src/delegation/use-delegate-candidates.ts`; `packages/core/src/delegation/atlas-signals.ts`, `delegate-filters.ts`, `onboarding-choice.ts`, `voices-carried.ts`.

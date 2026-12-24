@@ -10,10 +10,14 @@ import { MyDelegates } from "@/delegation/my-delegates";
 import { useAccountSetup } from "@/delegation/use-account-setup";
 import { useCarriedVoices } from "@/delegation/use-carried-voices";
 import { useDelegationBudget } from "@/delegation/use-delegation-budget";
-import { useManagerSecurity } from "@/delegation/use-manager-security";
+import {
+  needsRecovery,
+  useManagerSecurity,
+} from "@/delegation/use-manager-security";
 import { useMyDelegations } from "@/delegation/use-my-delegations";
 import { VoicesICarry } from "@/delegation/voices-i-carry";
 import { useCurveId } from "@/intuition/multivault";
+import { pageMeta } from "@/lib/page-meta";
 import { useAuth } from "@/lib/use-auth";
 import { useAccountNames } from "@/members/use-account-names";
 import { ControlDashboard } from "@/profile/control-dashboard";
@@ -27,6 +31,15 @@ import { useAgentAccount } from "@/profile/use-agent-account";
 import { useAgentHandoff } from "@/profile/use-agent-handoff";
 import { useQuestMembers } from "@/quests/standings";
 import { useQuests } from "@/quests/use-quests";
+
+import type { Route } from "./+types/profile";
+
+export const meta: Route.MetaFunction = ({ matches }) =>
+  pageMeta(
+    "Profile",
+    "Your accounts and who controls them, the people who vote for you when you don’t, the voices others gave you, and your history.",
+    matches,
+  );
 
 /**
  * The profile page (spec/plan/profile.md, ADR 0015): everything a wallet
@@ -74,7 +87,7 @@ export default function Profile() {
     [members],
   );
   const openQuests = quests
-    .filter((q) => q.status === "upcoming" || q.status === "ongoing")
+    .filter((q) => q.stage === "upcoming" || q.stage === "live")
     .map((q) => ({ id: q.id, title: q.title }));
   const domainLabel = (id: Hex) =>
     delegations.collectionId &&
@@ -94,7 +107,7 @@ export default function Profile() {
       <p className="mt-2 max-w-prose text-base leading-relaxed text-muted">
         Your accounts and who controls them, the people who vote for you when
         you don’t, the voices others gave you, and your history. Your own vote
-        stays on each quest’s Vote page.
+        stays on each quest’s page.
       </p>
 
       {/* a wallet known from the last visit is shown while it reconnects, not asked to connect again */}
@@ -176,6 +189,7 @@ export default function Profile() {
                   <MyDelegates
                     hook={delegations}
                     funded={funded}
+                    isKeyless={needsRecovery(security)}
                     quests={openQuests}
                     isMember={isMember}
                     memberCount={members.length}
@@ -202,14 +216,7 @@ export default function Profile() {
               </section>
             </ProfilePanel>
             <ProfilePanel tab="history">
-              <section className="rounded-lg border border-edge bg-surface p-5 md:p-6">
-                <ActivityFeed
-                  title="History"
-                  account={address}
-                  compact
-                  limit={50}
-                />
-              </section>
+              <ActivityFeed title="History" account={address} />
             </ProfilePanel>
           </ProfileTabs>
         </div>

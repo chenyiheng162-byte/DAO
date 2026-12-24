@@ -1,24 +1,21 @@
-import { useId, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
-import type {
-  Attribute,
-  Relation,
-} from "@intuition-box/core/delegation/atlas-signals";
+import type { Attribute } from "@intuition-box/core/delegation/atlas-signals";
 import {
   LOADED_SHARE,
   memberShare,
 } from "@intuition-box/core/delegation/voices-carried";
 import { AccountAvatar } from "@intuition-box/ui/account-avatar";
 import { Badge } from "@waveso/ui/badge";
-import { Button } from "@waveso/ui/button";
 import type { Address } from "viem";
 
 import { shortAddress } from "@/components/account";
+import { PersonDialog } from "@/members/person-dialog";
 
-import { Attributes, Faces, Named } from "./delegate-reputation";
+import { Faces } from "./faces";
 import { isAttested } from "./is-attested";
-import { PROOF_ORDER } from "./proof-order";
-import { useAttesterNames } from "./use-attester-names";
+import { LoadedNote } from "./loaded-note";
+import { RELATION_LABEL, RELATION_ORDER } from "./relations";
 import type { DelegateReputation } from "./use-delegate-reputation";
 
 /** Skills or tools named on the card before "+n". */
@@ -44,7 +41,7 @@ function Chips({ title, list }: { title: string; list: Attribute[] }) {
         >
           <span className="truncate">{a.label}</span>
           {a.for.accounts.length > 0 && (
-            <span className="font-mono text-xs text-primary">
+            <span className="font-mono text-xs text-success">
               +{a.for.accounts.length}
             </span>
           )}
@@ -66,22 +63,14 @@ function Chips({ title, list }: { title: string; list: Attribute[] }) {
 
 const NOBODY = { accounts: [], members: [] };
 
-/** What a count is, under it, in the user's words (2026-12-08). No second number; a green ring on a face marks a member. */
-const PROOF_TEXT: Record<Relation, string> = {
-  trust: "trusted by",
-  collaborates: "collaborated with",
-  interacted: "interacted with",
-  follow: "followers",
-};
-
 /**
  * One candidate in the onboarding's choice (user, 2026-12-08). Atlas leads:
  * who trusts, follows, worked with the account, then its skills and tools,
- * which matter most when choosing. Its votes on Quest are a footer.
- * "Expand" grows the same blocks in place, the card taking the whole row:
- * the people behind each count by name, each skill and tool with who
- * endorses it. Nothing is said twice; "Collapse" stays at the bottom right. Every card has the same height, closed: the four counts and the two
- * lines are always there, empty when Atlas says nothing.
+ * which matter most when choosing. Its votes on Quest are a footer. It is the
+ * summary one chooses from: "See who" opens the detailed view of the person's
+ * page, with the people behind each count (ADR 0143). Every card has the same
+ * height: the four counts and the two lines are always there, empty when Atlas
+ * says nothing.
  *
  * The same card shows a person wherever Quest lists one (ADR 0084): without
  * `onToggle` there is nothing to choose, the header is plain, and `children`
@@ -120,12 +109,7 @@ export function DelegateCard({
   /** What the page shows under the person, above the footer. */
   children?: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
-  const detailsId = useId();
   const { carried, atlas } = reputation;
-  const attested = isAttested(atlas);
-  // the attesters' names are read only once the card is opened
-  const nameOf = useAttesterNames(open ? atlas : undefined, reputation.names);
   const loaded = !!carried && memberShare(carried, memberCount) > LOADED_SHARE;
 
   const history = [
@@ -178,7 +162,7 @@ export function DelegateCard({
 
   return (
     <li
-      className={`flex min-w-0 flex-col rounded-lg border motion-color ${open ? "@2xl:col-span-2" : ""} ${chosen ? "border-primary/60 bg-primary/6" : "border-edge bg-surface hover:border-line"}`}
+      className={`flex min-w-0 flex-col rounded-lg border motion-color ${chosen ? "border-primary/60 bg-primary/6" : "border-edge bg-surface hover:border-line"}`}
     >
       {onToggle ? (
         <button
@@ -211,11 +195,9 @@ export function DelegateCard({
         <div className="flex w-full items-center gap-3 px-4 pt-4">{person}</div>
       )}
 
-      <div id={detailsId} className="space-y-3 px-4 pt-3 pb-3">
-        <dl
-          className={`grid grid-cols-2 gap-2 ${open ? "items-start @2xl:grid-cols-4" : ""}`}
-        >
-          {PROOF_ORDER.map((r) => {
+      <div className="space-y-3 px-4 pt-3 pb-3">
+        <dl className="grid grid-cols-2 gap-2">
+          {RELATION_ORDER.map((r) => {
             const who = atlas?.[r] ?? NOBODY;
             const n = who.accounts.length;
             return (
@@ -229,48 +211,21 @@ export function DelegateCard({
                   >
                     {n}
                   </span>
-                  {/* closed, faces stand for the people; opened, they are named below */}
-                  {n > 0 && !open && <Faces who={who} />}
+                  {n > 0 && <Faces who={who} />}
                 </dt>
                 <dd
                   className={`mt-1 truncate text-xs ${n > 0 ? "text-muted" : "text-subtle"}`}
                 >
-                  {PROOF_TEXT[r]}
+                  {RELATION_LABEL[r]}
                 </dd>
-                {open && n > 0 && (
-                  <dd className="-mx-1 mt-2.5 flex max-h-56 flex-col gap-1.5 overflow-y-auto border-t border-edge px-1 pt-3 pb-1 text-xs">
-                    <Named who={who} nameOf={nameOf} />
-                  </dd>
-                )}
               </div>
             );
           })}
         </dl>
-        {open && atlas ? (
-          <div className="grid gap-x-8 gap-y-4 pt-1 text-xs text-muted @2xl:grid-cols-2">
-            <Attributes title="Skills" list={atlas.skills} nameOf={nameOf} />
-            <Attributes title="Tools" list={atlas.tools} nameOf={nameOf} />
-            {loaded && (
-              <p role="note" className="text-warning @2xl:col-span-2">
-                Already carries the voices of {carried.members} of the{" "}
-                {memberCount} members.
-                {/* the advice is for choosing: only where one chooses (ADR 0086) */}
-                {onToggle &&
-                  " Choosing someone else too keeps more people deciding."}
-              </p>
-            )}
-            <p className="text-xs text-subtle @2xl:col-span-2">
-              Attestations minted on Intuition, mainnet and testnet together, as
-              Atlas writes them. Members are in green. +2 is two endorsements,
-              −1 one opposition.
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            <Chips title="Skills" list={atlas?.skills ?? []} />
-            <Chips title="Tools" list={atlas?.tools ?? []} />
-          </div>
-        )}
+        <div className="space-y-2">
+          <Chips title="Skills" list={atlas?.skills ?? []} />
+          <Chips title="Tools" list={atlas?.tools ?? []} />
+        </div>
       </div>
 
       {children && (
@@ -288,29 +243,19 @@ export function DelegateCard({
         >
           {history.join(" · ")}
         </span>
-        {attested && (
-          <Button
-            aria-expanded={open}
-            aria-controls={detailsId}
-            onClick={() => setOpen((v) => !v)}
-            variant="outline"
-            size="xs"
-            className="shrink-0"
+        {isAttested(atlas) && (
+          <PersonDialog
+            address={account}
+            name={name}
+            isMember={member}
+            reputation={reputation}
           >
-            {open ? "Collapse" : "Expand"}
-            <svg
-              aria-hidden
-              viewBox="0 0 12 12"
-              className={`h-3 w-3 transition-transform ${open ? "rotate-180" : ""}`}
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M2.5 4.5 6 8l3.5-3.5" />
-            </svg>
-          </Button>
+            <LoadedNote
+              carried={carried}
+              memberCount={memberCount}
+              isChoosing={!!onToggle}
+            />
+          </PersonDialog>
         )}
       </div>
     </li>

@@ -13,15 +13,7 @@ import { Button } from "@waveso/ui/button";
 import { Checkbox } from "@waveso/ui/checkbox";
 import { Slider } from "@waveso/ui/slider";
 
-import { PROOF_ORDER } from "@/delegation/proof-order";
-
-/** The sliders, named and ordered as the counts on a card. */
-const SLIDER_TEXT: Record<Relation, string> = {
-  trust: "Trusted by",
-  collaborates: "Collaborated with",
-  interacted: "Interacted with",
-  follow: "Followers",
-};
+import { RELATION_LABEL, RELATION_ORDER } from "@/delegation/relations";
 
 /** The least number of people behind one relation, set on a slider that ends at the most any listed account has. */
 function ProofSlider({
@@ -42,7 +34,7 @@ function ProofSlider({
     <div className={max === 0 && !on ? "opacity-40" : ""}>
       <div className="flex items-baseline justify-between gap-2 text-sm">
         <span className={on ? "text-contrast" : "text-muted"}>
-          {SLIDER_TEXT[relation]}
+          {RELATION_LABEL[relation]}
         </span>
         <output
           className={`font-mono text-xs tabular-nums ${on ? "text-primary" : "text-subtle"}`}
@@ -60,7 +52,7 @@ function ProofSlider({
         onValueChange={(value) =>
           onChange(Array.isArray(value) ? value[0] : value)
         }
-        getThumbAriaLabel={() => SLIDER_TEXT[relation]}
+        getThumbAriaLabel={() => RELATION_LABEL[relation]}
       />
       <div
         aria-hidden
@@ -193,7 +185,8 @@ export function DelegateFilters({
             Social proof, at least
           </legend>
           <div className="mt-3 space-y-4 px-2">
-            {PROOF_ORDER.flatMap((r) =>
+            {/* named and ordered as the counts on a card */}
+            {RELATION_ORDER.flatMap((r) =>
               options.proof.filter((p) => p.value === r),
             ).map((p) => (
               <ProofSlider

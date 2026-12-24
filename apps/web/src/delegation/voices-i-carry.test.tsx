@@ -94,7 +94,7 @@ describe("VoicesICarry: each person is the onboarding’s delegate card (ADR 008
     const [card] = topCards();
     expect(within(card).getByText("seven.box")).toBeTruthy();
     expect(within(card).getByText("Member")).toBeTruthy();
-    expect(within(card).getByText("trusted by")).toBeTruthy();
+    expect(within(card).getByText("Trusted by")).toBeTruthy();
     expect(within(card).getByText(/Voted on 2 quests/)).toBeTruthy();
     // the voice itself, under the person
     expect(within(card).getByText("Every quest")).toBeTruthy();

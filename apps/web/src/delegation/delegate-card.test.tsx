@@ -1,5 +1,12 @@
+import { MemoryRouter } from "react-router";
+
 import type { AtlasSignals } from "@intuition-box/core/delegation/atlas-signals";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import {
+  fireEvent,
+  render as renderPlain,
+  screen,
+  within,
+} from "@testing-library/react";
 import type { Address } from "viem";
 import { describe, expect, it, vi } from "vitest";
 
@@ -34,6 +41,14 @@ const reputation = {
   names: {},
 };
 
+/** People's names lead to their pages, so the card needs a router. */
+const render = (ui: React.ReactElement) =>
+  renderPlain(<MemoryRouter>{ui}</MemoryRouter>);
+const openDetails = () =>
+  fireEvent.click(
+    screen.getByRole("button", { name: "See who says what of alice.box" }),
+  );
+
 describe("DelegateCard outside the onboarding (ADR 0084)", () => {
   it("shows the person and its Atlas stats with nothing to choose", () => {
     render(
@@ -48,13 +63,13 @@ describe("DelegateCard outside the onboarding (ADR 0084)", () => {
         />
       </ul>,
     );
-    // the person is not a toggle: only "Expand" is a button
+    // the person is not a toggle: only "See who" is a button
     expect(screen.getByText("alice.box").closest("button")).toBeNull();
     expect(screen.getAllByRole("button").map((b) => b.textContent)).toEqual([
-      "Expand",
+      "See who says what of alice.box",
     ]);
     expect(screen.getByText("Member")).toBeTruthy();
-    const trusted = screen.getByText("trusted by").parentElement as HTMLElement; // the count and its label share one block
+    const trusted = screen.getByText("Trusted by").parentElement as HTMLElement; // the count and its label share one block
     expect(within(trusted).getByText("2")).toBeTruthy();
     expect(screen.getByText("Governance")).toBeTruthy();
     expect(
@@ -168,6 +183,56 @@ describe("DelegateCard outside the onboarding (ADR 0084)", () => {
     );
   });
 
+  it("opens the detailed view of the person’s page over the choice, which stays (ADR 0143)", () => {
+    const onToggle = vi.fn<() => void>();
+    render(
+      <ul>
+        <DelegateCard
+          account={A}
+          name="alice.box"
+          member={false}
+          quests={0}
+          reputation={reputation}
+          memberCount={4}
+          chosen
+          onToggle={onToggle}
+        />
+      </ul>,
+    );
+    openDetails();
+    const view = within(
+      screen.getByRole("dialog", { name: "What others say of alice.box" }),
+    );
+    // the same lines as on their page, the first one open onto its people
+    expect(
+      view.getByRole("button", { name: /Trusted by/, expanded: true }),
+    ).toBeTruthy();
+    expect(
+      view.getByRole("button", { name: /Followed by/, expanded: false }),
+    ).toBeTruthy();
+    expect(view.getByRole("link", { name: B })).toBeTruthy();
+    expect(onToggle).not.toHaveBeenCalled();
+  });
+
+  it("has nobody to show for someone Atlas says nothing of", () => {
+    render(
+      <ul>
+        <DelegateCard
+          account={A}
+          name="alice.box"
+          member={false}
+          quests={0}
+          reputation={{
+            ...reputation,
+            atlas: { ...ATLAS, trust: NOBODY, follow: NOBODY, skills: [] },
+          }}
+          memberCount={4}
+        />
+      </ul>,
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
   // 2 of 4 members is past the loaded share
   const loaded = { ...reputation, carried: { voices: 3, members: 2 } };
 
@@ -184,7 +249,7 @@ describe("DelegateCard outside the onboarding (ADR 0084)", () => {
         />
       </ul>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Expand" }));
+    openDetails();
     const note = screen.getByRole("note");
     expect(note.textContent).toContain(
       "Already carries the voices of 2 of the 4 members.",
@@ -206,7 +271,7 @@ describe("DelegateCard outside the onboarding (ADR 0084)", () => {
         />
       </ul>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "Expand" }));
+    openDetails();
     expect(screen.getByRole("note").textContent).toContain(
       "Choosing someone else too keeps more people deciding.",
     );

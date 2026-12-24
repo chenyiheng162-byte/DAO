@@ -12,7 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { wrapper } from "@/test/delegation-harness";
 
-import { ActivityFeed } from "./activity-feed";
+import { ActivityFeed, type ActivityFeedProps } from "./activity-feed";
 
 vi.mock(
   "wagmi",
@@ -47,11 +47,31 @@ vi.mock("react-router", () => ({
   ),
 }));
 
+/** An approver of members, among `VITE_QUEST_ADMINS`. */
+const ADMIN = vi.hoisted(() => "0x868fE5943fc9F1f515b72601951eFA20B693Daf0");
+vi.mock("@/lib/constants", async (original) => ({
+  ...(await original<Record<string, unknown>>()),
+  QUEST_ADMINS: [ADMIN.toLowerCase()],
+}));
+
+/** What is known of a quest's vote at its close. */
+const close = vi.hoisted(() => ({
+  now: { closed: null, isLoading: false } as object,
+}));
+vi.mock("@/quests/use-quest-outcome", () => ({
+  useQuestAtClose: () => close.now,
+}));
+
 /** What the indexer sends to each subscription. */
-// typing the empty array: each test fills it with indexer-shaped rows
-const rows = vi.hoisted(() => ({ signals: [] as unknown[] }));
+const rows = vi.hoisted(() => ({
+  // typing the empty arrays: each test fills them with indexer-shaped rows
+  signals: [] as unknown[],
+  triples: [] as unknown[],
+}));
 vi.mock("@intuition-box/core/intuition/graphql", () => ({
-  gqlRequest: async () => ({ signals: [], triples: [] }),
+  // every other read finds nothing: the claims, the members, the names
+  gqlRequest: async () => ({ signals: [], triples: [], accounts: [] }),
+  toLiveSubscriptions: () => [],
   gqlSubscribe: (
     query: string,
     _variables: unknown,
@@ -60,7 +80,7 @@ vi.mock("@intuition-box/core/intuition/graphql", () => ({
     sink.next(
       query.includes("ActivitySignals")
         ? { signals: rows.signals }
-        : { triples: [] },
+        : { triples: rows.triples },
     );
     return () => {};
   },
@@ -98,7 +118,8 @@ const delegatedRow = (i: number) => {
       type: i < 8 ? "Triple" : "CounterTriple",
       triple: {
         term_id: `t-${i}`,
-        subject: { term_id: `s-${i}`, label: `Entry ${i}`, image: null },
+        subject: { term_id: `s-${i}`, label: `Entry ${i}`, data: null },
+        predicate: { label: "best of" },
         object: { term_id: "0xquest", label: "Give actionable feedback" },
       },
     },
@@ -126,54 +147,63 @@ beforeEach(() => {
     ownRow,
     ...Array.from({ length: 10 }, (_, i) => delegatedRow(i)),
   ];
+  rows.triples = [];
 });
 
-const renderHistory = (account: string) => {
+const renderFeed = (props: ActivityFeedProps) => {
   const Wrapper = wrapper();
   return render(
     <Wrapper>
-      <ActivityFeed title="History" account={account} compact limit={50} />
+      <ActivityFeed {...props} />
     </Wrapper>,
   );
 };
+const renderHistory = (account: string) =>
+  renderFeed({ title: "History", account });
 
 const chip = (name: string) => screen.getByRole("button", { name });
-const castHeading = () => screen.findByText(/cast 2 voices/);
+/** The line a count is on, "2 voices". */
+const lineOf = async (count: string | RegExp) => {
+  const line = (await screen.findByRole("button", { name: count })).closest(
+    "li",
+  );
+  if (!line) throw new Error("a line is a list item");
+  return line;
+};
+/** Every line, whatever its day, without the detail of the ones that open. */
+const listed = () =>
+  screen
+    .getAllByRole("list")
+    .filter((list) => list.tagName === "OL")
+    .flatMap((list) => [...list.children])
+    .map((li) => (li.querySelector("p")?.textContent ?? "").trim());
 
 describe("History: one block per delegated cast (ADR 0024)", () => {
   it("shows the ten votes of one transaction as one block naming the delegate, the voices and the owners", async () => {
     renderHistory(OWNER_B.id);
-    const heading = await castHeading();
-    const block = heading.closest("li");
-    if (!block) throw new Error("the cast renders as a list item");
+    const line = await lineOf("2 voices");
     await waitFor(() =>
-      expect(within(block).getByText("0xE596…1AA1")).toBeTruthy(),
+      expect(within(line).getByText("0xE596…1AA1")).toBeTruthy(),
     );
-    expect(block.textContent).toContain(
-      "cast 2 voices in Give actionable feedback",
-    );
-    expect(block.textContent).toContain("for 0xCd62…ae88, wieedze.eth");
-    expect(block.textContent).toContain("10 tTRUST");
-    // one block and the own vote: no row per delegated signal
-    expect(
-      screen.getByRole("list", { name: "History events" }).children,
-    ).toHaveLength(2);
+    // one block and the own vote: no line per delegated signal
+    expect(listed()).toEqual([
+      "You voted FOR Entry 1 in Give actionable feedback",
+      "0xE596…1AA1 cast 2 voices in Give actionable feedback for 0xCd62…ae88 and you",
+    ]);
+    expect(line.textContent).toContain("10 tTRUST");
   });
 
   it("opens the detail per owner and entry from a keyboard-reachable disclosure", async () => {
     renderHistory(OWNER_B.id);
-    await castHeading();
-    const toggle = screen.getByRole("button", { name: /10 votes/ });
-    const detail = document.getElementById(
-      toggle.getAttribute("aria-controls") ?? "",
-    );
-    if (!detail) throw new Error("aria-controls names the detail");
+    const line = await lineOf("2 voices");
+    const toggle = within(line).getByRole("button", { name: "2 voices" });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(detail.hidden).toBe(true);
+    expect(within(line).queryByRole("list")).toBeNull();
     fireEvent.click(toggle);
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(detail.hidden).toBe(false);
-    const lines = within(detail).getAllByRole("listitem");
+    const lines = within(within(line).getByRole("list")).getAllByRole(
+      "listitem",
+    );
     expect(lines).toHaveLength(10);
     expect(lines[0].textContent).toMatch(
       /0xCd62…ae88\s*FOR\s*Entry 0\s*1 tTRUST/,
@@ -187,19 +217,14 @@ describe("History: one block per delegated cast (ADR 0024)", () => {
 describe("History: the role chips (ADR 0024)", () => {
   it("defaults to All and filters the one list by role", async () => {
     renderHistory(OWNER_B.id);
-    await castHeading();
+    await lineOf("2 voices");
     expect(chip("All").getAttribute("aria-pressed")).toBe("true");
 
-    const listed = () =>
-      [...screen.getByRole("list", { name: "History events" }).children].map(
-        (li) => li.textContent ?? "",
-      );
-
-    fireEvent.click(chip("My votes"));
-    expect(chip("My votes").getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(chip("My own"));
+    expect(chip("My own").getAttribute("aria-pressed")).toBe("true");
     expect(chip("All").getAttribute("aria-pressed")).toBe("false");
     expect(listed()).toHaveLength(1);
-    expect(listed()[0]).toMatch(/wieedze\.eth voted FOR Entry 1/);
+    expect(listed()[0]).toMatch(/^You voted FOR Entry 1/);
 
     fireEvent.click(chip("Cast for me"));
     expect(listed()).toHaveLength(1);
@@ -216,9 +241,9 @@ describe("History: the role chips (ADR 0024)", () => {
   it("lists under Cast for others the casts the profile sent as a delegate", async () => {
     net.redeemedLogs = [{ transactionHash: TX }];
     renderHistory(DELEGATE);
-    await castHeading();
+    await lineOf("2 voices");
     fireEvent.click(chip("Cast for others"));
-    expect(screen.getByText(/cast 2 voices/)).toBeTruthy();
+    expect(listed()[0]).toMatch(/^You cast 2 voices/);
     fireEvent.click(chip("Cast for me"));
     expect(
       screen.getByText(
@@ -228,89 +253,554 @@ describe("History: the role chips (ADR 0024)", () => {
   });
 });
 
-describe("History: the empty states of All and My votes (ADR 0024)", () => {
-  it("says what All and My votes would hold when the wallet has no activity", async () => {
+describe("History: the empty states of All and My own (ADR 0024)", () => {
+  it("says what All and My own would hold when the wallet has no activity", async () => {
     rows.signals = [];
     renderHistory(OWNER_B.id);
     expect(
       await screen.findByText(
-        "No activity yet. Your votes, the votes you cast for others and the ones cast for you will appear here.",
+        "No activity yet. What you propose, back and vote on, the votes you cast for others and the ones cast for you will appear here.",
       ),
     ).toBeTruthy();
-    fireEvent.click(chip("My votes"));
+    fireEvent.click(chip("My own"));
     expect(
       screen.getByText(
-        "No votes of your own yet. Your votes, withdrawals and submissions show here.",
+        "Nothing of your own yet. Your proposals, stakes, votes and entries show here.",
       ),
     ).toBeTruthy();
   });
 });
 
-const renderFeed = (props: { title: string; questId?: string }) => {
-  const Wrapper = wrapper();
-  return render(
-    <Wrapper>
-      <ActivityFeed {...props} limit={100} />
-    </Wrapper>,
-  );
-};
+describe("the activity on someone else's page (ADR 0143)", () => {
+  it("speaks of them, with none of the visitor's own filters", async () => {
+    rows.signals = [];
+    renderFeed({ title: "Activity", account: OWNER_B.id, isOwn: false });
+    expect(await screen.findByText(/^Nothing yet\. What they/)).toBeTruthy();
+    expect(
+      screen.queryByRole("group", { name: "Filter the History" }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: "My own" })).toBeNull();
+  });
+});
 
 describe("the Activity feeds: one block per delegated cast, no chips (ADR 0025)", () => {
   it("shows the global feed the cast as one block in its quest, beside the own vote", async () => {
-    renderFeed({ title: "Activity across all quests" });
-    const block = (await castHeading()).closest("li");
-    if (!block) throw new Error("the cast renders as a list item");
+    renderFeed({ title: "Activity" });
+    const line = await lineOf("2 voices");
     await waitFor(() =>
-      expect(within(block).getByText("0xE596…1AA1")).toBeTruthy(),
+      expect(within(line).getByText("0xE596…1AA1")).toBeTruthy(),
     );
-    expect(block.textContent).toContain(
-      "cast 2 voices in Give actionable feedback",
-    );
-    expect(block.textContent).toContain("for 0xCd62…ae88, wieedze.eth");
-    expect(block.textContent).toContain("10 tTRUST");
-    const listed = [
-      ...screen.getByRole("list", { name: "Activity across all quests events" })
-        .children,
-    ];
-    expect(listed).toHaveLength(2);
-    expect(listed[0].textContent).toMatch(
-      /wieedze\.eth voted FOR Entry 1 in Give actionable feedback/,
-    );
-    expect(
-      screen
-        .getByRole("button", { name: /10 votes/ })
-        .getAttribute("aria-expanded"),
-    ).toBe("false");
+    expect(listed()).toEqual([
+      "wieedze.eth voted FOR Entry 1 in Give actionable feedback",
+      "0xE596…1AA1 cast 2 voices in Give actionable feedback for 0xCd62…ae88 and wieedze.eth",
+    ]);
+    expect(line.textContent).toContain("10 tTRUST");
     expect(
       screen.queryByRole("group", { name: "Filter the History" }),
     ).toBeNull();
   });
 
-  it("drops the quest from the block's header in a quest's feed, as its other rows do", async () => {
-    renderFeed({ title: "Activity log", questId: "0xquest" });
-    const block = (await castHeading()).closest("li");
-    if (!block) throw new Error("the cast renders as a list item");
+  it("drops the quest from the block in a quest's feed, as its other lines do", async () => {
+    renderFeed({ title: "Activity", questId: "0xquest" });
+    const line = await lineOf("2 voices");
     await waitFor(() =>
-      expect(within(block).getByText("0xE596…1AA1")).toBeTruthy(),
+      expect(within(line).getByText("0xE596…1AA1")).toBeTruthy(),
     );
-    expect(block.textContent).toMatch(
-      /cast 2 voices\s*for 0xCd62…ae88, wieedze\.eth/,
-    );
-    expect(block.textContent).not.toContain("in Give actionable feedback");
-    const listed = [
-      ...screen.getByRole("list", { name: "Activity log events" }).children,
-    ];
-    expect(listed).toHaveLength(2);
-    expect(listed[0].textContent).not.toContain("in Give actionable feedback");
-    expect(
-      screen.queryByRole("group", { name: "Filter the History" }),
-    ).toBeNull();
+    expect(listed()).toEqual([
+      "wieedze.eth voted FOR Entry 1",
+      "0xE596…1AA1 cast 2 voices for 0xCd62…ae88 and wieedze.eth",
+    ]);
   });
 
   it('reads "A delegate" when the transaction sender cannot be read', async () => {
     net.txSenders = {};
-    renderFeed({ title: "Activity across all quests" });
-    expect(await screen.findByText(/A delegate\s+cast 2 voices/)).toBeTruthy();
+    renderFeed({ title: "Activity" });
+    await lineOf("2 voices");
+    expect(listed()[1]).toMatch(/^A delegate cast 2 voices/);
     expect(screen.queryByText("0xE596…1AA1")).toBeNull();
+  });
+});
+
+/** Claims behind each kind of item, by the labels the graph gives them. */
+const CLAIMS = {
+  quest: {
+    predicate: "best of",
+    object: { term_id: "0xlist", label: "Intuition.box Quest" },
+  },
+  value: {
+    predicate: "is value of",
+    object: { term_id: "0xdao", label: "intuition.box" },
+  },
+  budgetLine: {
+    predicate: "is budget line of",
+    object: { term_id: "0xdao", label: "intuition.box" },
+  },
+  member: {
+    predicate: "is member of",
+    object: { term_id: "0xdao", label: "intuition.box" },
+  },
+} as const;
+
+const claim = (kind: keyof typeof CLAIMS, label: string, data?: string) => ({
+  term_id: `claim:${label}`,
+  subject: { term_id: `atom:${label}`, label, data: data ?? null },
+  predicate: { label: CLAIMS[kind].predicate },
+  object: CLAIMS[kind].object,
+});
+const NOMINEE = "0x25d5C9DbC1E12163B973261A08739927E4F72BA8";
+const ZET = claim("member", "zet.box", NOMINEE);
+
+let made = 0;
+const account = (id: string, label = id) => ({ id, label, image: null });
+/** One stake, a deposit unless it withdraws, in a transaction of its own unless told. */
+const stake = (
+  of: ReturnType<typeof claim>,
+  over: {
+    by?: ReturnType<typeof account>;
+    against?: boolean;
+    withdraws?: boolean;
+    tx?: string;
+    at?: string;
+    payer?: string;
+  } = {},
+) => {
+  const by = over.by ?? OWNER_B;
+  made += 1;
+  return {
+    id: `stake-${made}`,
+    created_at: over.at ?? "2026-12-06T10:00:00Z",
+    transaction_hash: over.tx ?? `0xstake${made}`,
+    delta: "1000000000000000000",
+    deposit_id: over.withdraws ? null : `stake-${made}`,
+    redemption_id: over.withdraws ? `stake-${made}` : null,
+    account: over.payer ? account(over.payer) : by,
+    deposit: over.withdraws
+      ? null
+      : { sender_id: over.payer ?? by.id, receiver_id: by.id, receiver: by },
+    term: { type: over.against ? "CounterTriple" : "Triple", triple: of },
+  };
+};
+const creation = (
+  of: ReturnType<typeof claim>,
+  by = OWNER_B,
+  tx = "0xmade",
+) => ({
+  ...of,
+  created_at: "2026-12-06T09:00:00Z",
+  transaction_hash: tx,
+  creator: by,
+});
+
+const firstLine = async (count: number) => {
+  await waitFor(() => expect(listed()).toHaveLength(count));
+  return listed();
+};
+
+describe("what a line says of each thing members decide (ADR 0170)", () => {
+  const quest = claim("quest", "Ship a video");
+  const value = claim("value", "Open books");
+  const line = claim("budgetLine", "Translations");
+
+  it("names it and leads to its page, anywhere but there", async () => {
+    rows.signals = [
+      stake(quest),
+      stake(value, { against: true }),
+      stake(line, { withdraws: true }),
+      stake(ZET),
+    ];
+    rows.triples = [quest, value, line, ZET].map((c, i) =>
+      creation(c, OWNER_B, `0xmade${i}`),
+    );
+    renderFeed({ title: "Activity" });
+    expect(await firstLine(8)).toEqual([
+      "wieedze.eth staked FOR the quest Ship a video",
+      "wieedze.eth staked AGAINST the value Open books",
+      "wieedze.eth withdrew a stake FOR the budget line Translations",
+      "wieedze.eth staked FOR zet.box as a member",
+      "wieedze.eth proposed the quest Ship a video",
+      "wieedze.eth proposed the value Open books",
+      "wieedze.eth proposed the budget line Translations",
+      "wieedze.eth nominated zet.box as a member",
+    ]);
+    const hrefOf = (name: string) =>
+      screen.getAllByRole("link", { name })[0].getAttribute("href");
+    expect(hrefOf("Ship a video")).toBe("/quests/atom:Ship a video");
+    expect(hrefOf("Open books")).toBe("/values/atom:Open books");
+    expect(hrefOf("Translations")).toBe("/budget/atom:Translations");
+    expect(hrefOf("zet.box")).toBe(`/members/${NOMINEE}`);
+    expect(hrefOf("wieedze.eth")).toBe(`/members/${OWNER_B.id}`);
+  });
+
+  it.each([
+    ["this value", "proposed", value],
+    ["this budget line", "proposed", line],
+    ["them as a member", "nominated", ZET],
+  ])("says “%s” on its own page", async (here, verb, item) => {
+    rows.signals = [
+      stake(item),
+      stake(item, { by: OWNER_A, withdraws: true, against: true }),
+    ];
+    rows.triples = [creation(item)];
+    renderFeed({ title: "Activity", claimId: item.term_id, preview: 10 });
+    expect(await firstLine(3)).toEqual([
+      `wieedze.eth staked FOR ${here}`,
+      `0xCd62…ae88 withdrew a stake AGAINST ${here}`,
+      `wieedze.eth ${verb} ${here}`,
+    ]);
+  });
+
+  it("tells a stake that moved to the other side as one line", async () => {
+    rows.signals = [
+      stake(value, { against: true, at: "2026-12-06T10:01:00Z" }),
+      stake(value, { withdraws: true }),
+    ];
+    renderFeed({ title: "Activity", claimId: value.term_id, preview: 10 });
+    expect(await firstLine(1)).toEqual([
+      "wieedze.eth switched from FOR to AGAINST this value",
+    ]);
+  });
+
+  it("says what an admin's stake FOR a membership does: it approves them", async () => {
+    const admin = account(ADMIN);
+    const other = claim("member", "wolf.trust", OWNER_A.id);
+    rows.signals = [
+      stake(ZET, { by: admin }),
+      stake(ZET, { by: admin, against: true }),
+      // what they staked as they nominated someone
+      stake(other, { by: admin, tx: "0xboth", at: "2026-12-06T09:00:00Z" }),
+    ];
+    rows.triples = [creation(other, admin, "0xboth")];
+    renderFeed({ title: "Activity" });
+    expect(await firstLine(3)).toEqual([
+      "0x868f…Daf0 approved zet.box as a member",
+      "0x868f…Daf0 staked AGAINST zet.box as a member",
+      "0x868f…Daf0 nominated and approved wolf.trust as a member",
+    ]);
+  });
+
+  it("says when someone speaks for themselves, and when the visitor does", async () => {
+    const themselves = claim("member", "wieedze.eth", OWNER_B.id);
+    rows.signals = [stake(themselves), stake(themselves, { by: OWNER_A })];
+    const everyone = renderFeed({ title: "Activity" });
+    expect(await firstLine(2)).toEqual([
+      "wieedze.eth staked FOR themselves as a member",
+      "0xCd62…ae88 staked FOR wieedze.eth as a member",
+    ]);
+    everyone.unmount();
+    renderHistory(OWNER_B.id);
+    expect(await firstLine(2)).toEqual([
+      "You staked FOR yourself as a member",
+      "0xCd62…ae88 staked FOR you as a member",
+    ]);
+  });
+
+  it("gives a stake someone else paid for to its holder: no one votes for others on a value", async () => {
+    rows.signals = [stake(value, { payer: VOTING_A })];
+    renderFeed({ title: "Activity" });
+    expect(await firstLine(1)).toEqual([
+      "wieedze.eth staked FOR the value Open books",
+    ]);
+  });
+});
+
+describe("one line per action (ADR 0170)", () => {
+  const values = ["Open books", "Open door", "Members decide"].map((label) =>
+    claim("value", label),
+  );
+
+  it("says how many things one transaction did, and opens onto them", async () => {
+    rows.signals = values.map((v, i) =>
+      stake(v, { tx: "0xvote", against: i === 2 }),
+    );
+    rows.triples = values.map((v) => creation(v));
+    renderFeed({ title: "Activity" });
+    expect(await firstLine(2)).toEqual([
+      "wieedze.eth staked on 3 values",
+      "wieedze.eth proposed 3 values",
+    ]);
+    const [vote] = screen.getAllByRole("button", { name: "3 values" });
+    const line = vote.closest("li");
+    if (!line) throw new Error("a line is a list item");
+    expect(line.textContent).toContain("3 tTRUST");
+    fireEvent.click(vote);
+    expect(
+      within(within(line).getByRole("list"))
+        .getAllByRole("listitem")
+        .map((li) => li.textContent),
+    ).toEqual([
+      "FOR Open books1 tTRUST",
+      "FOR Open door1 tTRUST",
+      "AGAINST Members decide1 tTRUST",
+    ]);
+  });
+
+  it("says the side when it is the same for all", async () => {
+    const people = ["a", "b"].map((label, i) =>
+      claim("member", label, i === 0 ? OWNER_A.id : NOMINEE),
+    );
+    rows.signals = [
+      ...values.map((v) => stake(v, { tx: "0xfor" })),
+      ...values.map((v) => stake(v, { tx: "0xout", withdraws: true })),
+      ...people.map((p) => stake(p, { tx: "0xpeople", against: true })),
+    ];
+    renderFeed({ title: "Activity" });
+    expect(await firstLine(3)).toEqual([
+      "wieedze.eth staked FOR 3 values",
+      "wieedze.eth withdrew stakes FOR 3 values",
+      "wieedze.eth staked AGAINST 2 people as members",
+    ]);
+  });
+});
+
+describe("when a line was", () => {
+  it("puts every line under its day, but on an item's page says how long ago", async () => {
+    const value = claim("value", "Open books");
+    const now = Date.now();
+    const hoursAgo = (hours: number) =>
+      new Date(now - hours * 3_600_000).toISOString();
+    rows.signals = [
+      stake(value, { at: hoursAgo(0) }),
+      stake(value, { at: hoursAgo(24 * 40), by: OWNER_A }),
+    ];
+    const page = renderFeed({
+      title: "Activity",
+      page: { intro: "What people do.", controls: <p>filters</p> },
+    });
+    await firstLine(2);
+    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
+      "Activity",
+    );
+    const days = screen.getAllByRole("heading", { level: 2 });
+    expect(days[0].textContent).toBe("Today");
+    expect(days).toHaveLength(2);
+    expect(screen.queryByText("just now")).toBeNull();
+    page.unmount();
+
+    renderFeed({ title: "Activity", claimId: value.term_id, preview: 10 });
+    await firstLine(2);
+    expect(screen.getByText("just now")).toBeTruthy();
+    expect(screen.queryByText("Today")).toBeNull();
+  });
+});
+
+/** A stake on a date of a quest, by the admin unless told: December 6 to 13, 2026. */
+const DATES = { starts_on: "1796515200", ends_on: "1797206399" };
+const dateStake = (
+  quest: string,
+  predicate: keyof typeof DATES,
+  over: Parameters<typeof stake>[1] = {},
+) => ({
+  ...stake(claim("quest", quest), { by: account(ADMIN), ...over }),
+  term: {
+    type: "Triple",
+    triple: {
+      term_id: `date:${quest}:${predicate}`,
+      subject: { term_id: `atom:${quest}`, label: quest, data: null },
+      predicate: { label: predicate },
+      object: {
+        term_id: `time:${predicate}`,
+        label: "json object",
+        data: DATES[predicate],
+      },
+    },
+  },
+});
+const bothDates = (quest: string, over: Parameters<typeof stake>[1] = {}) => [
+  dateStake(quest, "starts_on", over),
+  dateStake(quest, "ends_on", over),
+];
+
+describe("who scheduled a quest (ADR 0172)", () => {
+  it("says who, and for which days, once for the two dates and with no amount", async () => {
+    rows.signals = bothDates("Ship a video", { tx: "0xdates" });
+    const page = renderFeed({ title: "Activity" });
+    expect(await firstLine(1)).toEqual([
+      "0x868f…Daf0 scheduled the quest Ship a video for Dec 6 to Dec 13, 2026",
+    ]);
+    expect(page.container.textContent).not.toContain("tTRUST");
+    page.unmount();
+
+    renderFeed({ title: "Activity", questId: "atom:Ship a video" });
+    expect(await firstLine(1)).toEqual([
+      "0x868f…Daf0 scheduled this quest for Dec 6 to Dec 13, 2026",
+    ]);
+  });
+
+  it("opens onto the days of each when one transaction schedules several", async () => {
+    rows.signals = [
+      ...bothDates("Ship a video", { tx: "0xdates" }),
+      ...bothDates("Write a guide", { tx: "0xdates" }),
+    ];
+    renderFeed({ title: "Activity" });
+    expect(await firstLine(1)).toEqual(["0x868f…Daf0 scheduled 2 quests"]);
+    fireEvent.click(screen.getByRole("button", { name: "2 quests" }));
+    expect(
+      screen
+        .getAllByRole("listitem")
+        .slice(1)
+        .map((li) => li.textContent),
+    ).toEqual([
+      "Ship a video, Dec 6 to Dec 13, 2026",
+      "Write a guide, Dec 6 to Dec 13, 2026",
+    ]);
+  });
+
+  it("says which dates an admin took back, from one quest or several", async () => {
+    rows.signals = [
+      ...bothDates("Ship a video", { tx: "0xone", withdraws: true }),
+      ...bothDates("Write a guide", { tx: "0xtwo", withdraws: true }),
+      ...bothDates("Fix a bug", { tx: "0xtwo", withdraws: true }),
+    ];
+    renderFeed({ title: "Activity" });
+    expect(await firstLine(2)).toEqual([
+      "0x868f…Daf0 withdrew the dates Dec 6 to Dec 13, 2026 from the quest Ship a video",
+      "0x868f…Daf0 withdrew the dates of 2 quests",
+    ]);
+  });
+
+  it("says no more than it knows when only one of the dates moved", async () => {
+    rows.signals = [
+      dateStake("Ship a video", "starts_on", { tx: "0xa" }),
+      dateStake("Ship a video", "ends_on", { tx: "0xb" }),
+      dateStake("Ship a video", "starts_on", { tx: "0xc", withdraws: true }),
+      dateStake("Ship a video", "ends_on", { tx: "0xd", withdraws: true }),
+    ];
+    renderFeed({ title: "Activity", questId: "atom:Ship a video" });
+    expect(await firstLine(4)).toEqual([
+      "0x868f…Daf0 scheduled this quest from Dec 6, 2026",
+      "0x868f…Daf0 scheduled this quest until Dec 13, 2026",
+      "0x868f…Daf0 withdrew the start Dec 6, 2026 from this quest",
+      "0x868f…Daf0 withdrew the end Dec 13, 2026 from this quest",
+    ]);
+  });
+});
+
+describe("who won a quest (ADR 0172)", () => {
+  const QUEST = {
+    id: "atom:Ship a video",
+    title: "Ship a video",
+    end: new Date("2026-12-13T23:59:59.999Z"),
+  };
+  /** The standings at the close, the first ones sharing the reward. */
+  const standings = (...winners: string[]) =>
+    [
+      ...winners.map((label) => ({ label, split: 0.3 })),
+      { label: "Last", split: 0 },
+    ].map((s) => ({ ...s, tripleId: s.label }));
+  const closedWith = (...winners: string[]) => {
+    close.now = {
+      closed: { standings: standings(...winners) },
+      isLoading: false,
+    };
+  };
+  const quest = claim("quest", QUEST.title);
+
+  it.each([
+    [["A film"], "won by A film"],
+    [["A film", "A clip"], "won by A film, then A clip"],
+    [["A film", "A clip", "A reel"], "won by A film, then A clip and A reel"],
+  ])("names %j in order", async (winners, words) => {
+    rows.signals = [];
+    closedWith(...winners);
+    renderFeed({ title: "Activity", questId: QUEST.id, ended: [QUEST] });
+    expect(await firstLine(1)).toEqual([`This quest ended, ${words}`]);
+  });
+
+  it("says when no member voted, and no more than the end when the vote can't be read", async () => {
+    rows.signals = [];
+    closedWith();
+    const none = renderFeed({ title: "Activity", ended: [QUEST] });
+    expect(await firstLine(1)).toEqual([
+      "The quest Ship a video ended with no winner",
+    ]);
+    none.unmount();
+
+    close.now = { closed: null, isLoading: false };
+    renderFeed({ title: "Activity", ended: [QUEST] });
+    expect(await firstLine(1)).toEqual(["The quest Ship a video ended"]);
+  });
+
+  it("puts the end among the lines by its date, and leads to the results", async () => {
+    closedWith("A film");
+    rows.signals = [
+      stake(quest, { at: "2026-12-14T09:00:00Z", withdraws: true }),
+      stake(quest, { at: "2026-12-13T09:00:00Z" }),
+    ];
+    renderFeed({ title: "Activity", ended: [QUEST], preview: 10 });
+    expect(await firstLine(3)).toEqual([
+      "wieedze.eth withdrew a stake FOR the quest Ship a video",
+      "The quest Ship a video ended, won by A film",
+      "wieedze.eth staked FOR the quest Ship a video",
+    ]);
+    expect(
+      screen
+        .getByRole("link", { name: /see the results$/ })
+        .getAttribute("href"),
+    ).toBe("/quests/atom:Ship a video#results");
+  });
+
+  it("leaves out an end older than the last line shown, when there are more", async () => {
+    closedWith("A film");
+    rows.signals = [
+      stake(quest, { at: "2026-12-20T09:00:00Z" }),
+      stake(quest, { at: "2026-12-19T09:00:00Z" }),
+    ];
+    const cut = renderFeed({ title: "Activity", ended: [QUEST], limit: 2 });
+    await firstLine(2);
+    cut.unmount();
+    renderFeed({ title: "Activity", ended: [QUEST], limit: 3 });
+    expect((await firstLine(3)).at(-1)).toMatch(
+      /^The quest Ship a video ended/,
+    );
+  });
+});
+
+describe("A quest's own feed", () => {
+  const QUEST = "0xquest";
+  /** A stake on the claim that proposed the quest. */
+  const backing = (id: string, type: "Triple" | "CounterTriple") => ({
+    ...ownRow,
+    id,
+    transaction_hash: `0x${id.padStart(64, "0")}`,
+    term: {
+      type,
+      triple: {
+        term_id: "t-proposal",
+        subject: {
+          term_id: QUEST,
+          label: "Give actionable feedback",
+          data: null,
+        },
+        predicate: { label: "best of" },
+        object: { term_id: "0xlist", label: "Intuition.box Quest" },
+      },
+    },
+  });
+  const renderQuest = (preview?: number) =>
+    renderFeed({ title: "Activity", questId: QUEST, limit: 100, preview });
+
+  it("tells who backed the quest apart from who voted on its entries", async () => {
+    rows.signals = [
+      backing("a1", "Triple"),
+      backing("a2", "CounterTriple"),
+      ownRow,
+    ];
+    renderQuest();
+    expect(await firstLine(3)).toEqual([
+      "wieedze.eth staked FOR this quest",
+      "wieedze.eth staked AGAINST this quest",
+      "wieedze.eth voted FOR Entry 1",
+    ]);
+  });
+
+  it("shows the latest rows, and the rest when asked", async () => {
+    rows.signals = Array.from({ length: 5 }, (_, i) =>
+      backing(`b${i}`, "Triple"),
+    );
+    renderQuest(2);
+    await firstLine(2);
+    fireEvent.click(screen.getByRole("button", { name: "Show all 5" }));
+    expect(listed()).toHaveLength(5);
+    expect(screen.queryByRole("button", { name: /Show all/ })).toBeNull();
   });
 });

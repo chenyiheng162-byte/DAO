@@ -232,6 +232,8 @@ describe("getTreasury: the DAO's two Safes, each part read on its own", () => {
       ["operations", "out", false],
       ["operations", "in", true],
     ]);
+    // one Safe's side alone would give wrong monthly figures
+    expect(treasury.hasFlows).toBe(false);
     expect(treasury.totalUsd).toBe(7328);
   });
 
@@ -299,6 +301,7 @@ describe("getTreasury: the DAO's two Safes, each part read on its own", () => {
     fetchMock.mockRejectedValue(new Error("network down"));
     const stale = await getTreasury();
     expect(stale.transfers).toHaveLength(2);
+    expect(stale.hasFlows).toBe(true);
     expect(stale.errors).toStrictEqual([
       "The Operations Safe’s recent transfers could not be refreshed, so they may be out of date.",
       "The Treasury Safe’s recent transfers could not be refreshed, so they may be out of date.",

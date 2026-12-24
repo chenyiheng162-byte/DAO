@@ -1,0 +1,130 @@
+import { useEffect, useEffectEvent, type RefObject } from "react";
+
+import { isTyping } from "@/lib/is-typing";
+
+/** What a view's items carry, so the keys find the one in focus, or under the pointer. */
+export const viewItem = (id: string) => ({ "data-view-item": id }) as const;
+
+/** What the peek's panel carries: the page's keys work from it too. */
+export const PEEK_PANEL = { "data-peek": "" } as const;
+
+/** What stands over the page and has the keys: the composer, the command menu, an open list. */
+const OVER = '[role="dialog"], [role="listbox"], [role="menu"]';
+/** The controls that answer Space themselves. A link doesn't: Space scrolls the page there. */
+const ANSWERS_SPACE = "button, input, select, textarea, summary, [role]";
+
+export interface ViewKeys {
+  /** The items shown, by ID, in their order. */
+  order: readonly string[];
+  /** The item in the peek; empty while it is closed. */
+  peeked: string;
+  onPeek: (id: string) => void;
+  onClose: () => void;
+  /** Goes to the page of the item in the peek. */
+  onOpen: () => void;
+}
+
+/** An item's row or card in a view. */
+const placeOf = (view: HTMLElement | null, id: string) =>
+  view?.querySelector<HTMLElement>(`[data-view-item="${id}"]`);
+
+/** The link of an item in a view, which leads to its page. */
+export const linkOf = (view: HTMLElement | null, id: string) =>
+  placeOf(view, id)?.querySelector("a");
+
+/** The item a step from another, in their order; from none of them, the first or the last. */
+export const stepFrom = (
+  order: readonly string[],
+  id: string,
+  step: 1 | -1,
+): string | undefined => {
+  const at = order.indexOf(id);
+  return at === -1 ? order.at(step > 0 ? 0 : -1) : order[at + step];
+};
+
+/** Moves the page, or a board, just enough to show an item. */
+export const showItem = (view: HTMLElement | null, id: string) =>
+  placeOf(view, id)?.scrollIntoView({ block: "nearest", inline: "nearest" });
+
+/**
+ * A view from the keyboard, as in Linear. J and K move through its items and
+ * Enter opens the one in focus, as any link. Space peeks at the one in focus or
+ * under the pointer; while the peek is open, J and K move it, Enter goes to
+ * the item's page, and Space or Escape closes it.
+ */
+export function useViewKeys(
+  view: RefObject<HTMLElement | null>,
+  { order, peeked, onPeek, onClose, onOpen }: ViewKeys,
+) {
+  const itemOf = (element: Element | null | undefined) =>
+    (view.current?.contains(element ?? null) &&
+      element?.closest<HTMLElement>("[data-view-item]")?.dataset.viewItem) ||
+    "";
+
+  const move = (step: 1 | -1) => {
+    const from = peeked || itemOf(document.activeElement);
+    const next = stepFrom(order, from, step);
+    if (!next) return false;
+    if (peeked) onPeek(next);
+    else linkOf(view.current, next)?.focus();
+    return true;
+  };
+
+  const toggle = () => {
+    if (peeked) {
+      onClose();
+      return true;
+    }
+    const focused = itemOf(document.activeElement);
+    const pointed = itemOf(
+      view.current?.querySelector("[data-view-item]:hover"),
+    );
+    // the keyboard's place comes first, unless it is only where a click left it
+    const isByKeys = !!document.activeElement?.matches(":focus-visible");
+    const id = isByKeys ? focused || pointed : pointed || focused;
+    if (id) onPeek(id);
+    return !!id;
+  };
+
+  /** Whether the key was the view's. */
+  const answer = ({ key, repeat }: KeyboardEvent, target: Element | null) => {
+    const isInPeek = !!target?.closest("[data-peek]");
+    // letters are typed, and Escape clears the search; from a field of the peek it closes the peek
+    if (isTyping(target) && !(key === "Escape" && isInPeek)) return false;
+    if (key === "j") return move(1);
+    if (key === "k") return move(-1);
+    if (key === " ") {
+      if (target?.matches(ANSWERS_SPACE)) return false;
+      // held down, it would open and close it over and over
+      return repeat ? !!peeked : toggle();
+    }
+    if (!peeked) return false;
+    if (key === "Escape") onClose();
+    // from the panel itself, not from a link or a button in it
+    else if (key === "Enter" && target?.matches("body, [data-peek]")) onOpen();
+    else return false;
+    return true;
+  };
+
+  const handleKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+    if (document.querySelector(OVER)) return;
+    if (answer(e, e.target instanceof Element ? e.target : null))
+      e.preventDefault();
+  });
+  useEffect(() => {
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") handleKeyDown(e);
+    };
+    // on its way down: a tooltip open in the peek would keep it for itself
+    const handleEscape = (e: KeyboardEvent) => {
+      if (e.key === "Escape") handleKeyDown(e);
+    };
+    window.addEventListener("keydown", handleKey);
+    window.addEventListener("keydown", handleEscape, true);
+    return () => {
+      window.removeEventListener("keydown", handleKey);
+      window.removeEventListener("keydown", handleEscape, true);
+    };
+  }, []);
+}

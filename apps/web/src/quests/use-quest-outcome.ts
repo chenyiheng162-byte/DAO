@@ -23,19 +23,6 @@ import { useNow } from "@/lib/use-now";
 
 import { useQuestStandings } from "./standings";
 
-/**
- * The standings of a quest: live from the members' current positions while it
- * runs, and, once it has ended, as they stood at its snapshot block, the last
- * block at or before its end second (ADR 0076). Positions stay open after the end, so
- * current positions would let the result drift.
- *
- * The snapshot reuses the delegate signal's reads and cache keys (ADR 0021):
- * an ended quest's snapshot never changes, so it is read once per session.
- * Where the snapshot cannot be read (no deployment manifest on the chain, or a
- * failed read), the standings fall back to current positions and say so with
- * `source: 'live'`.
- */
-
 const NO_VOTES: ReturnType<typeof memberVotes> = {
   byEntry: new Map(),
   voters: [],
@@ -48,13 +35,22 @@ const SESSION = {
   refetchOnWindowFocus: false,
 } as const;
 
-export function useQuestOutcome({
-  questId,
-  end,
-}: {
+export interface QuestToCount {
   questId: string | undefined;
   end: Date | null | undefined;
-}) {
+}
+
+/**
+ * The vote of an ended quest as it stood at its snapshot block, the last block
+ * at or before its end second (ADR 0076). Positions stay open after the end, so
+ * current positions would let the result drift.
+ *
+ * It reuses the delegate signal's reads and cache keys (ADR 0021): an ended
+ * quest's snapshot never changes, so it is read once per session. `canRead` is
+ * false while the quest runs, and where the snapshot cannot be read (no
+ * deployment manifest on the chain, or a failed read).
+ */
+export function useQuestAtClose({ questId, end }: QuestToCount) {
   const curveId = useCurveId();
   const { client, deployment } = useDelegationEnv();
   const endDate = end ? end.toISOString() : "";
@@ -92,11 +88,7 @@ export function useQuestOutcome({
     enabled: wanted && !!claims.data,
     ...SESSION,
   });
-  const snapshotError = claims.error ?? snapshot.error ?? null;
-  const useLive = !wanted || !!snapshotError;
-
-  // current positions: a running quest, or an ended one whose snapshot cannot be read
-  const live = useQuestStandings(useLive ? questId : undefined);
+  const error = claims.error ?? snapshot.error ?? null;
 
   const closed = useMemo(() => {
     if (!snapshot.data || !questId) return null;
@@ -116,9 +108,29 @@ export function useQuestOutcome({
     };
   }, [snapshot.data, questId]);
 
+  const canRead = wanted && !error;
+  return { ended, closed, canRead, isLoading: canRead && !closed, error };
+}
+
+/**
+ * The standings of a quest: live from the members' current positions while it
+ * runs, and as they stood at its close once it has ended (`useQuestAtClose`).
+ * Where the close cannot be read, the standings fall back to current positions
+ * and say so with `source: 'live'`.
+ */
+export function useQuestOutcome({ questId, end }: QuestToCount) {
+  const {
+    ended,
+    closed,
+    canRead,
+    isLoading,
+    error: snapshotError,
+  } = useQuestAtClose({ questId, end });
+  // current positions: a running quest, or an ended one whose snapshot cannot be read
+  const live = useQuestStandings(canRead ? undefined : questId);
   const liveVotes = useMemo(() => memberVotes(live.triples), [live.triples]);
 
-  if (!useLive) {
+  if (canRead) {
     return {
       source: "snapshot" as const,
       ended,
@@ -129,7 +141,7 @@ export function useQuestOutcome({
       memberCount: closed?.memberCount ?? 0,
       memberVoters: closed?.memberVoters ?? 0,
       block: closed?.block ?? null,
-      isLoading: !closed,
+      isLoading,
       error: null,
       snapshotError: null,
     };

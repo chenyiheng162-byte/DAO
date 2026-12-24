@@ -10,11 +10,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@waveso/ui/dialog";
-import { Input } from "@waveso/ui/input";
 import { toast } from "@waveso/ui/toast";
 import { formatEther, type Hex } from "viem";
 
 import { parseAmount } from "@/components/amount";
+import { AmountInput } from "@/components/amount-input";
 import { refreshAfterTx } from "@/intuition/indexer";
 import { useMultivault } from "@/intuition/multivault";
 
@@ -122,11 +122,10 @@ export function RedeemStakeModal({
             <label htmlFor="redeem-amount" className="text-sm font-medium">
               Amount to redeem ({currency})
             </label>
-            <Input
+            <AmountInput
               id="redeem-amount"
-              inputMode="decimal"
               value={typed}
-              onChange={(e) => setTyped(e.target.value)}
+              onValueChange={setTyped}
               aria-invalid={!!amount.problem || amount.wei > maxStakeWei}
               className="mt-1"
             />

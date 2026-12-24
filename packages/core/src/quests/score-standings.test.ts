@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   memberVotes,
   scoreStandings,
+  winnersOf,
   type StandingsTriple,
 } from "./score-standings";
 
@@ -93,6 +94,20 @@ describe("scoreStandings", () => {
 
   it("has no standing and no stake without entries", () => {
     expect(scoreStandings([])).toEqual({ standings: [], totals: new Map() });
+  });
+});
+
+describe("winnersOf", () => {
+  it("keeps the entries that share the reward, in order", () => {
+    const { standings } = scoreStandings(
+      [1n, 4n, 3n, 2n].map((shares, i) => entry(`${i}`, [[A, shares * E18]])),
+    );
+    expect(standings).toHaveLength(4);
+    expect(winnersOf(standings).map((s) => s.entryId)).toEqual([
+      "entry-1",
+      "entry-2",
+      "entry-3",
+    ]);
   });
 });
 

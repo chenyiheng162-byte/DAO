@@ -94,6 +94,24 @@ describe("createDelegationClient: one batched client for every delegation read (
     expect(seen).toEqual({ posts: 1, calls: ["eth_call"] });
   });
 
+  it("never sends more calls together than the RPC takes, twenty", async () => {
+    const { seen, fetchFn } = countingEndpoint();
+    const client = createDelegationClient(intuitionTestnet, {
+      url: "http://rpc.test",
+      fetchFn,
+    });
+    const address = (i: number) =>
+      `0x${(i + 1).toString(16).padStart(40, "0")}` as Address; // 40 hex digits: an address
+    await Promise.all(
+      Array.from({ length: 45 }, (_, i) =>
+        client.getCode({ address: address(i) }),
+      ),
+    );
+    expect(seen.calls).toHaveLength(45);
+    // twenty, twenty and five
+    expect(seen.posts).toBe(3);
+  });
+
   it("sends concurrent plain requests as one JSON-RPC batch, and folds balances into Multicall3", async () => {
     const { seen, fetchFn } = countingEndpoint();
     const client = createDelegationClient(intuitionTestnet, {

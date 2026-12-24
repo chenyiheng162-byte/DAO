@@ -359,7 +359,7 @@ export function ChooseDelegates({
               </div>
             )
           ) : (
-            <ul className="mt-4 grid grid-flow-dense items-start gap-3 @2xl:grid-cols-2">
+            <ul className="mt-4 grid items-start gap-3 @2xl:grid-cols-2">
               {visible.map((c) => (
                 <DelegateCard
                   key={c.account}

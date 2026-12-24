@@ -42,6 +42,9 @@ if (typeof window !== "undefined" && !("ResizeObserver" in window)) {
   });
 }
 
+// jsdom lays nothing out, so an item brought into sight stays where it is.
+if (typeof window !== "undefined") Element.prototype.scrollIntoView = () => {};
+
 afterEach(() => {
   cleanup();
 });

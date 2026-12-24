@@ -1,9 +1,14 @@
 import { useCallback, useMemo } from "react";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { getAddress, isAddress } from "viem";
 
 import { accountName, shortAddress } from "@/components/account";
-import { useIntuitionQuery } from "@/intuition/use-intuition-query";
+import {
+  intuitionKey,
+  useIntuitionQuery,
+} from "@/intuition/use-intuition-query";
+import { widerRead } from "@/intuition/wider-read";
 
 // The indexer keys accounts by checksummed address.
 const NAMES = /* GraphQL */ `
@@ -15,10 +20,16 @@ const NAMES = /* GraphQL */ `
   }
 `;
 
+interface AccountNames {
+  accounts: Array<{ id: string; label: string | null }>;
+}
+
+const KIND = "account-names";
+
 /**
  * The Intuition names (`zet.box`, `alice.eth`) of a set of addresses, one
- * indexer read for all of them. `nameOf` gives the name, or the short address
- * when the account has none.
+ * indexer read for all of them, or none when a wider one has them. `nameOf`
+ * gives the name, or the short address when the account has none.
  */
 export function useAccountNames(
   addresses: ReadonlyArray<string | null | undefined>,
@@ -32,13 +43,19 @@ export function useAccountNames(
       key ? [...new Set(key.split(",").map((a) => getAddress(a)))].sort() : [],
     [key],
   );
-  const query = useIntuitionQuery<{
-    accounts: Array<{ id: string; label: string | null }>;
-  }>(
-    ["account-names", ids.join(",")],
+  const queryClient = useQueryClient();
+  const wider = () =>
+    widerRead<AccountNames>(queryClient, intuitionKey(KIND), ids);
+  const query = useIntuitionQuery<AccountNames>(
+    [KIND, ids.join(",")],
     NAMES,
     { ids },
-    { enabled: ids.length > 0, staleTime: 5 * 60_000 },
+    {
+      enabled: ids.length > 0,
+      staleTime: 5 * 60_000,
+      initialData: () => wider()?.data,
+      initialDataUpdatedAt: () => wider()?.readAt,
+    },
   );
   const names = useMemo(() => {
     const map = new Map<string, string>();
@@ -59,5 +76,6 @@ export function useAccountNames(
     nameOf,
     hasName: (address: string) =>
       isAddress(address) && names.has(getAddress(address)),
+    isLoading: query.isLoading,
   };
 }

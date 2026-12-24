@@ -19,6 +19,7 @@ import { Providers } from "@/components/providers";
 import { RootLayout, SIDEBAR_COOKIE } from "@/components/root-layout";
 import { getEnv } from "@/lib/env.server";
 import { withRequestNetwork } from "@/lib/network.server";
+import { skipQueryChanges } from "@/lib/skip-query-changes";
 import { RenderedAt } from "@/lib/use-now";
 import { readWalletState } from "@/lib/wallet-state.server";
 
@@ -35,9 +36,17 @@ const DESCRIPTION =
   "Members decide what intuition.box stands for, who its members are and where its budget goes, with claims and stakes on the Intuition graph.";
 const OG_IMAGE = `${SITE_URL}/og.png`;
 
-export const meta: Route.MetaFunction = ({ loaderData }) => {
+/** What the browser's tab says when the whole page fails. */
+const failureName = (error: unknown) =>
+  isRouteErrorResponse(error) && error.status === 404
+    ? "Page not found"
+    : "Error";
+
+export const meta: Route.MetaFunction = ({ loaderData, error }) => {
   return [
-    { title: loaderData ? TITLE : `Error | ${TITLE}` },
+    {
+      title: loaderData ? TITLE : `${failureName(error)} · ${TITLE}`,
+    },
     { name: "description", content: DESCRIPTION },
     // the browser's bar matches the page: Paper's white or Graphite's page
     {
@@ -103,6 +112,8 @@ export async function loader({ request }: Route.LoaderArgs) {
     renderedAt: Date.now(),
   };
 }
+
+export const shouldRevalidate = skipQueryChanges;
 
 /**
  * The document around every page, the error page included. Paper and

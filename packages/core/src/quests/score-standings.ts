@@ -39,6 +39,10 @@ export type Standing = {
   membersAgainst: number;
 };
 
+/** The entries that share the reward, the first one first. */
+export const winnersOf = (standings: readonly Standing[]): Standing[] =>
+  standings.filter((s) => s.split > 0);
+
 /** Value of a position (shares × share price), in wei. */
 export const wei = (shares: string, price: Price) => {
   const p = price?.vaults[0]?.current_share_price;

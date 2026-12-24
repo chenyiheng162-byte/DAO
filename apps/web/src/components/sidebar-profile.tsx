@@ -48,11 +48,11 @@ export function SidebarProfile({ current, onNavigate }: SidebarProfileProps) {
       )}
       <span className="grid min-w-0 flex-1 leading-tight group-data-[collapsible=icon]:hidden">
         <span
-          className={`truncate font-medium text-contrast ${address && !named ? "font-mono text-sm" : ""}`}
+          className={`truncate font-medium ${address && !named ? "font-mono text-sm" : ""}`}
         >
           {name ?? "Your profile"}
         </span>
-        <span className="truncate text-xs text-muted">
+        <span className="truncate text-xs text-muted group-data-active/menu-button:text-white">
           {address
             ? named
               ? shortAddress(address)
@@ -62,7 +62,7 @@ export function SidebarProfile({ current, onNavigate }: SidebarProfileProps) {
       </span>
       <ChevronRight
         aria-hidden
-        className="size-4 shrink-0 text-subtle group-data-[collapsible=icon]:hidden"
+        className="size-4 shrink-0 text-subtle group-data-active/menu-button:text-white group-data-[collapsible=icon]:hidden"
       />
     </SidebarMenuButton>
   );

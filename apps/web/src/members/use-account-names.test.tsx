@@ -1,0 +1,58 @@
+import type { ReactNode } from "react";
+
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { renderHook, waitFor } from "@testing-library/react";
+import { getAddress } from "viem";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { useAccountNames } from "./use-account-names";
+
+const [ZET, ANA, BOB] = ["a", "b", "c"].map((c) =>
+  getAddress(`0x${c.repeat(40)}`),
+);
+const NAMES: Record<string, string> = { [ZET]: "zet.box", [ANA]: "ana.eth" };
+
+const asked = vi.fn<(ids: string[]) => void>();
+vi.mock("@intuition-box/core/intuition/graphql", () => ({
+  gqlRequest: (_query: string, { ids }: { ids: string[] }) => {
+    asked(ids);
+    return Promise.resolve({
+      accounts: ids.map((id) => ({ id, label: NAMES[id] ?? null })),
+    });
+  },
+}));
+
+let client: QueryClient;
+const read = (addresses: string[]) =>
+  renderHook(() => useAccountNames(addresses), {
+    wrapper: ({ children }: { children: ReactNode }) => (
+      <QueryClientProvider client={client}>{children}</QueryClientProvider>
+    ),
+  }).result;
+
+beforeEach(() => {
+  client = new QueryClient();
+  asked.mockClear();
+});
+
+describe("useAccountNames", () => {
+  it("takes one account's name from the list that read it", async () => {
+    const all = read([ZET, ANA]);
+    await waitFor(() => expect(all.current.nameOf(ZET)).toBe("zet.box"));
+    const one = read([ANA]);
+    expect(one.current.isLoading).toBe(false);
+    expect(one.current.nameOf(ANA)).toBe("ana.eth");
+    expect(asked).toHaveBeenCalledOnce();
+  });
+
+  it("asks for an account the list didn't have, and shows its short address when it has no name", async () => {
+    const all = read([ZET, ANA]);
+    await waitFor(() => expect(all.current.isLoading).toBe(false));
+    const other = read([BOB]);
+    expect(other.current.isLoading).toBe(true);
+    await waitFor(() => expect(other.current.isLoading).toBe(false));
+    expect(asked).toHaveBeenLastCalledWith([BOB]);
+    expect(other.current.hasName(BOB)).toBe(false);
+    expect(other.current.nameOf(BOB)).toMatch(/^0x/);
+  });
+});

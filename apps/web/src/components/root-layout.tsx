@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { Link, useLocation } from "react-router";
 
 import { Logomark, ProductBadge, Wordmark } from "@intuition-box/ui/brand";
+import { Kbd } from "@waveso/ui/kbd";
 import {
   cookiePersist,
   Sidebar,
@@ -21,29 +22,16 @@ import {
   useSidebar,
 } from "@waveso/ui/sidebar";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@waveso/ui/tooltip";
-import {
-  ArrowUpRight,
-  BookOpen,
-  Calendar,
-  ChartPie,
-  Gem,
-  House,
-  Landmark,
-  LayoutGrid,
-  Link2,
-  Megaphone,
-  Rocket,
-  SquarePen,
-  Users,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowUpRight, Search, SquarePen } from "lucide-react";
 
-import { useIsAdmin } from "@/quests/use-is-admin";
+import { useShortcutLabel } from "@/lib/use-shortcut-label";
 
 import { AuthButton } from "./auth-button";
+import { CommandMenu } from "./command-menu";
+import { openCommandMenu } from "./command-menu-trigger";
 import { Composer } from "./composer";
 import { LowBalanceBadge } from "./low-balance-badge";
+import { NAV_GROUPS, NAV_HELP, type NavItem } from "./nav";
 import { MainnetWarning, NetworkSwitch } from "./network-switch";
 import { SidebarProfile } from "./sidebar-profile";
 import { useComposerHref } from "./use-composer-href";
@@ -61,76 +49,11 @@ const SIDEBAR_STYLE = {
   "--sidebar-width-icon": "4rem",
 } as CSSProperties;
 
-export interface NavItem {
-  to: string;
-  label: string;
-  icon: LucideIcon;
-  /** Where this item is the current page, when that is more than its own URL and the ones under it. */
-  current?: (path: string) => boolean;
-  adminOnly?: boolean;
-  /** A call to action stands apart from the pages: tinted, or outlined. */
-  tone?: "accent" | "outline";
-  /** The link leaves this shell: it wears an arrow. */
-  leaves?: boolean;
-}
-
 /**
  * The one way to write something new for the DAO, at the top of the menu: it
  * opens the composer over the current page, on a quest proposal.
  */
 const NEW = { label: "New proposal", icon: SquarePen } as const;
-
-/** The DAO's pages, by what a member comes for. */
-const GROUPS: Array<{ label: string; items: NavItem[] }> = [
-  {
-    label: "Overview",
-    items: [
-      { to: "/", label: "Home", icon: House, current: (path) => path === "/" },
-      { to: "/activity", label: "Activity", icon: Zap },
-    ],
-  },
-  {
-    label: "Vote",
-    items: [
-      { to: "/quests", label: "Quests", icon: LayoutGrid },
-      { to: "/proposals", label: "Proposals", icon: Megaphone },
-      { to: "/values", label: "Values", icon: Gem },
-    ],
-  },
-  {
-    label: "People",
-    items: [
-      { to: "/members", label: "Members", icon: Users },
-      { to: "/delegations", label: "Delegations", icon: Link2 },
-    ],
-  },
-  {
-    label: "Money",
-    items: [
-      { to: "/treasury", label: "Treasury", icon: Landmark },
-      { to: "/budget", label: "Budget", icon: ChartPie },
-    ],
-  },
-  // shown to admins only: a group with no item for you is left out
-  {
-    label: "Admin",
-    items: [
-      {
-        to: "/schedule",
-        label: "Schedule a quest",
-        icon: Calendar,
-        adminOnly: true,
-      },
-    ],
-  },
-];
-
-/** Help, at the foot of the menu. */
-const HELP: NavItem[] = [
-  { to: "/onboarding", label: "Get started", icon: Rocket, tone: "accent" },
-  // laid out by Fumadocs, outside this shell
-  { to: "/docs", label: "Docs", icon: BookOpen, tone: "outline", leaves: true },
-];
 
 const isCurrent = (item: NavItem, path: string) =>
   item.current
@@ -171,6 +94,7 @@ export function RootLayout({ children, sidebarOpen }: RootLayoutProps) {
         </div>
       </SidebarInset>
       <Composer />
+      <CommandMenu />
     </SidebarProvider>
   );
 }
@@ -180,7 +104,6 @@ export function RootLayout({ children, sidebarOpen }: RootLayoutProps) {
  * then help at the foot. The current page is marked.
  */
 function AppSidebar() {
-  const { isAdmin } = useIsAdmin();
   const { pathname } = useLocation();
   // a link chosen in the phone's drawer closes it
   const { setOpenMobile } = useSidebar();
@@ -214,29 +137,25 @@ function AppSidebar() {
             </SidebarMenuButton>
           </SidebarMenuItem>
           {link({ ...NEW, to: newHref }, "outline")}
+          <SidebarMenuItem>
+            <SidebarSearch />
+          </SidebarMenuItem>
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        {GROUPS.map((group) => ({
-          ...group,
-          items: group.items.filter((item) => !item.adminOnly || isAdmin),
-        }))
-          .filter((group) => group.items.length > 0)
-          .map((group) => (
-            <SidebarGroup key={group.label}>
-              <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
-              <SidebarGroupContent>
-                <SidebarMenu>
-                  {group.items.map((item) => link(item))}
-                </SidebarMenu>
-              </SidebarGroupContent>
-            </SidebarGroup>
-          ))}
+        {NAV_GROUPS.map((group) => (
+          <SidebarGroup key={group.label}>
+            <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>{group.items.map((item) => link(item))}</SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
       </SidebarContent>
       <SidebarFooter>
         <SidebarMenu>
           {/* the two ways in for a newcomer: they stand apart from the pages */}
-          {HELP.map((item) => link(item))}
+          {NAV_HELP.map((item) => link(item))}
           {/* what is yours, last and always in view */}
           <SidebarMenuItem className="mt-1">
             <SidebarProfile
@@ -298,6 +217,38 @@ function SidebarLink({ item, current, onNavigate, variant }: SidebarLinkProps) {
       </TooltipTrigger>
       <TooltipContent side="right" hidden={state !== "collapsed" || isMobile}>
         {item.label}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
+/**
+ * Search, under New: opens the command menu, as ⌘K does, and shows the
+ * shortcut beside its label.
+ */
+function SidebarSearch() {
+  const { state, isMobile, setOpenMobile } = useSidebar();
+  const shortcut = useShortcutLabel("K");
+  return (
+    <Tooltip>
+      <TooltipTrigger>
+        <SidebarMenuButton
+          onClick={() => {
+            setOpenMobile(false);
+            openCommandMenu();
+          }}
+        >
+          <Search aria-hidden />
+          <span className="group-data-[collapsible=icon]:sr-only">Search</span>
+          {shortcut && (
+            <Kbd className="ml-auto group-data-[collapsible=icon]:hidden">
+              {shortcut}
+            </Kbd>
+          )}
+        </SidebarMenuButton>
+      </TooltipTrigger>
+      <TooltipContent side="right" hidden={state !== "collapsed" || isMobile}>
+        Search {shortcut && <Kbd>{shortcut}</Kbd>}
       </TooltipContent>
     </Tooltip>
   );

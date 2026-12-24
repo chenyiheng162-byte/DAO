@@ -4,6 +4,8 @@ import { useAuth } from "@/lib/use-auth";
 
 import { PERSPECTIVES, type Perspective } from "./ranking";
 
+export const PERSPECTIVE_PARAM = "view";
+
 /**
  * The perspective a vote list is read from. It lives in the URL
  * (?view=members) so it can be linked to. Without one in the URL: `fallback`
@@ -22,7 +24,7 @@ export function usePerspective({
   const perspectives = authenticated
     ? PERSPECTIVES
     : PERSPECTIVES.filter((p) => p.value !== "mine");
-  const view = params.get("view");
+  const view = params.get(PERSPECTIVE_PARAM);
   const perspective: Perspective =
     view === "members" ||
     view === "global" ||
@@ -33,7 +35,7 @@ export function usePerspective({
     setParams(
       (prev) => {
         const updated = new URLSearchParams(prev);
-        updated.set("view", next);
+        updated.set(PERSPECTIVE_PARAM, next);
         return updated;
       },
       { replace: true, preventScrollReset: true },

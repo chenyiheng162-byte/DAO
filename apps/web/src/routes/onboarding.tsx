@@ -1,9 +1,19 @@
 import { useNavigate, useSearchParams } from "react-router";
 
+import { pageMeta } from "@/lib/page-meta";
 import { useAuth } from "@/lib/use-auth";
 import { ChooseDelegates } from "@/onboarding/choose-delegates";
 import { HowItWorks } from "@/onboarding/how-it-works";
 import { useStoredChoice } from "@/onboarding/use-stored-choice";
+
+import type { Route } from "./+types/onboarding";
+
+export const meta: Route.MetaFunction = ({ matches }) =>
+  pageMeta(
+    "Get started",
+    "How the intuition.box DAO decides together, and how to choose the delegates who vote when you don’t.",
+    matches,
+  );
 
 const STEPS = [
   { id: "how", label: "How it works" },

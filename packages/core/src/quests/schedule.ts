@@ -1,5 +1,6 @@
 import {
   getAddress,
+  isAddressEqual,
   stringToHex,
   type Address,
   type Hex,
@@ -7,6 +8,7 @@ import {
 } from "viem";
 import { z } from "zod";
 
+import type { Stage } from "../dao/stage";
 import { multivaultV2Abi } from "../intuition/abi";
 
 /**
@@ -54,9 +56,6 @@ export function utcDayStart(day: string): number {
 export const utcDayEnd = (day: string): number => utcDayStart(day) + 86_399;
 
 // ------------------------------------------------------------------ reading a quest's schedule
-
-/** `proposed`: no admin has scheduled it yet. */
-export type QuestStatus = "proposed" | "upcoming" | "ongoing" | "past";
 
 /** The part of a quest's outgoing triple the schedule reads (GraphQL `as_subject_triples`). */
 export type ScheduleTriple = {
@@ -159,6 +158,37 @@ export function scheduleWitnessCandidates(
   };
 }
 
+/** Another admin whose start, end or both are later than an admin's own. */
+export type LaterDateHolder = {
+  admin: Address;
+  hasLaterStart: boolean;
+  hasLaterEnd: boolean;
+};
+
+/**
+ * The other admins whose dates a quest shows instead of `admin`'s own, from its
+ * `scheduleWitnessCandidates`: the latest held counts (ADR 0002), and only its
+ * holder can redeem it (ADR 0075). None for an admin who holds no date of it.
+ */
+export function laterDateHolders(
+  { startsOn, endsOn }: ReturnType<typeof scheduleWitnessCandidates>,
+  admin: Address,
+): LaterDateHolder[] {
+  const holdersOfLater = (candidates: ScheduleCandidate[]) => {
+    // the latest comes first: this is the latest of the admin's own
+    const own = candidates.find((c) => isAddressEqual(c.admin, admin));
+    const later = own ? candidates.filter((c) => c.seconds > own.seconds) : [];
+    return new Set(later.map((c) => c.admin));
+  };
+  const starts = holdersOfLater(startsOn);
+  const ends = holdersOfLater(endsOn);
+  return [...new Set([...starts, ...ends])].map((holder) => ({
+    admin: holder,
+    hasLaterStart: starts.has(holder),
+    hasLaterEnd: ends.has(holder),
+  }));
+}
+
 /** "2026-11-30" → that day at local midnight (not UTC); other formats as Date parses them. */
 function parseLocalDay(label?: string | null) {
   if (!label) return null;
@@ -184,11 +214,11 @@ function ipfsDateLabel(
   )?.object?.label;
 }
 
-const statusAt = (now: Date, start: Date, end: Date): QuestStatus =>
-  now < start ? "upcoming" : now <= end ? "ongoing" : "past";
+const stageAt = (now: Date, start: Date, end: Date): Stage =>
+  now < start ? "upcoming" : now <= end ? "live" : "ended";
 
 /**
- * A quest's start, end (its last instant, inclusive) and status, from either format:
+ * A quest's start, end (its last instant, inclusive) and stage, from either format:
  * - timestamp atoms an admin holds shares on (ADR 0002): UTC instants, the end
  *   second read as its last millisecond (ADR 0010);
  * - otherwise the pinned `{ name: "YYYY-MM-DD" }` dates of admin-created triples,
@@ -199,7 +229,8 @@ export function resolveQuestSchedule(
   triples: ScheduleTriple[] | null | undefined,
   { admins, now, durationDays, startsOn, endsOn }: ScheduleOptions,
 ): {
-  status: QuestStatus;
+  /** `proposed`: no admin has scheduled it yet */
+  stage: Stage;
   start: Date | undefined;
   end: Date | undefined;
   /** the zone whose calendar days the dates are: 'UTC' for timestamp atoms, else the visitor's (ADR 0010) */
@@ -215,13 +246,13 @@ export function resolveQuestSchedule(
       startSec + durationDays * 86_400 - 1;
     const start = new Date(startSec * 1000);
     const end = new Date(endSec * 1000 + 999);
-    return { status: statusAt(now, start, end), start, end, timeZone: "UTC" };
+    return { stage: stageAt(now, start, end), start, end, timeZone: "UTC" };
   }
 
   const start = parseLocalDay(ipfsDateLabel(meta, startsOn, adminSet));
   if (!start)
     return {
-      status: "proposed",
+      stage: "proposed",
       start: undefined,
       end: undefined,
       timeZone: undefined,
@@ -242,7 +273,7 @@ export function resolveQuestSchedule(
     0,
     -1,
   );
-  return { status: statusAt(now, start, end), start, end, timeZone: undefined };
+  return { stage: stageAt(now, start, end), start, end, timeZone: undefined };
 }
 
 // ------------------------------------------------------------------ writing a schedule

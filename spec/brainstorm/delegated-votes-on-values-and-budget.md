@@ -1,8 +1,31 @@
 # Delegated votes on values and budget lines
 
-Status: brainstorm, 2026-12-22, for issue #96. Nothing here is decided. It builds on the
-enforcer v2 of PR #100 (ADRs cited from 0110 up are on that branch), so any contract change is
-an upgrade after the launch of 2026-12-28.
+Status: brainstorm, 2026-12-22, for issue #96. Compared, and its recommendation was not taken:
+on 2026-12-23, ADR 0150 gave every domain the quests' rules. ADRs 0110 to 0139 cited here are on
+the branch of PR #100, and 0150 to 0155 on the branch of PR #110. Everything after "Outcome" is
+the comparison as it was written, against the enforcer v2.
+
+## Outcome, 2026-12-23
+
+ADR 0150 takes rounds, close to design A below. A round is a node of its own under the area, with
+its dates, and its votes are on `(item, best of, round)`. It lists design B, from this note, among
+the alternatives considered. Three things the comparison says no longer hold on v3:
+
+| Below | On v3 |
+|---|---|
+| The manager link stays on the quests level (ADR 0125) | It names the DAO wherever the deployment has a DAO level (ADR 0152) |
+| A whole-DAO delegation reaches a new area, and needs a total to hold it back (rules 3 and 6) | The app never signs a delegation on the DAO; a domain added later gets its own delegations (ADR 0155) |
+| A claim counts by its predicate, `is value of` or `is budget line of` (rule 5) | It counts by `best of` and the round, and the round by its path to the DAO, read from the graph (ADR 0150) |
+
+Two questions about rounds stay open:
+
+- **Stakes add up over rounds.** The cap is per delegation and round, and a delegate cannot
+  withdraw. With a cap of 0.5 TRUST, six rounds can leave 3 TRUST staked for the member until they
+  redeem it. Does the app say so when they sign, or offer to withdraw a finished round's stake?
+- **What the list shows between rounds.** The pages of values and budget lines read
+  `(item, is value of | is budget line of, intuition.box)` (`spec/plan/dao-app.md`, D6, D10). With
+  rounds, someone has to say whether they show the last finished round, and what happens to an item
+  nobody enters again.
 
 ## What is different from a quest
 
@@ -43,7 +66,7 @@ fixed quiet period, once per owner and claim, within a total the owner sets for 
 C is safe and leaves the goal unmet. A borrows a session that values do not have: a delegate
 still cannot withdraw last round's stake, so rounds add up instead of replacing each other.
 
-## Recommendation: B
+## Recommendation of 2026-12-22: B (not taken)
 
 ### Rules, and the attack each one stops
 

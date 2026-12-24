@@ -85,6 +85,7 @@ const TREASURY_DATA: Treasury = {
   ],
   flows: [{ month: "2026-11", in: 0, out: 1500.5 }],
   streams: [],
+  hasFlows: true,
   transfersSince: null,
   errors: ["The ETH price could not be read, so ETH is counted at $0."],
 };

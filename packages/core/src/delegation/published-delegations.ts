@@ -13,6 +13,7 @@ import {
 import { z } from "zod";
 
 import { multivaultV2Abi } from "../intuition/abi";
+import { PAGE_SIZE, readAllPages } from "../intuition/pages";
 import type { GraphqlRequest } from "../quests/schedule";
 import type { ManagerLinkReader } from "./active-manager";
 import {
@@ -98,12 +99,6 @@ export type PublishedDelegation =
     })
   | (Published & { usable: false; fault: PublicationFault });
 
-/**
- * Rows per indexer page. Every read pages to the end: publishing is open, so
- * a bound would let newer junk triples push real publications out (PR #21
- * review, finding 3). Each junk row costs its creator a triple on chain.
- */
-const PAGE_SIZE = 250;
 /** Links walked up from a relay before giving up on its parent. */
 const MAX_CHAIN_LENGTH = 8;
 
@@ -183,25 +178,21 @@ type Row = Published & {
 const NO_PUBLISHER = "0x0000000000000000000000000000000000000000";
 
 /**
- * Every row a query matches, page after page until a short one, each row
- * once: `parse` validates a page and returns its rows with their term ids.
+ * Every triple a query matches: publishing is open, so a bound would let
+ * newer junk triples push real publications out (PR #21 review, finding 3).
+ * Each junk row costs its creator a triple on chain.
  */
-async function readAllPages<T extends { term_id: string }>(
+const readAllTriples = <T extends { term_id: string }>(
   gql: GraphqlRequest,
   query: string,
   variables: Record<string, unknown>,
   parse: (data: unknown) => T[],
-): Promise<T[]> {
-  const rows = new Map<string, T>();
-  for (let offset = 0; ; offset += PAGE_SIZE) {
-    const page = parse(
-      await gql(query, { ...variables, limit: PAGE_SIZE, offset }),
-    );
-    // a row published while paging shifts the rest by one: the term id keeps each once
-    for (const t of page) if (!rows.has(t.term_id)) rows.set(t.term_id, t);
-    if (page.length < PAGE_SIZE) return [...rows.values()];
-  }
-}
+): Promise<T[]> =>
+  readAllPages(gql, query, variables, {
+    size: PAGE_SIZE.triples,
+    parse,
+    keyOf: (triple) => triple.term_id,
+  });
 
 async function readRows(
   ctx: PublishedContext,
@@ -209,7 +200,7 @@ async function readRows(
 ): Promise<Row[]> {
   const where = { predicate_id: { _eq: ctx.predicateId }, ...filter };
   const publisher = ctx.publisher ? getAddress(ctx.publisher) : NO_PUBLISHER;
-  const triples = await readAllPages(
+  const triples = await readAllTriples(
     ctx.gql,
     PUBLISHED_DELEGATIONS,
     { where, publisher },
@@ -898,7 +889,7 @@ async function managerLinksPublished(
     subject_id: { _eq: await accountAtomId(ctx, owner) },
   };
   const publisher = ctx.publisher ? getAddress(ctx.publisher) : NO_PUBLISHER;
-  const triples = await readAllPages(
+  const triples = await readAllTriples(
     ctx.gql,
     MANAGER_LINKS,
     { where, publisher },

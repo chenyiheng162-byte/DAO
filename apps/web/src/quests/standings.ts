@@ -168,3 +168,6 @@ export function useClaimStandings(
     error: membersError || q.error,
   };
 }
+
+/** The members' vote on a list of claims, and who the members are. */
+export type ClaimStandings = ReturnType<typeof useClaimStandings>;

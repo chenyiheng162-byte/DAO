@@ -1,71 +1,33 @@
-import { useEffect, useId, useMemo, useState } from "react";
-import { Link } from "react-router";
+import { useId, useMemo, useState, type ReactNode } from "react";
 
 import { delegatedTxHashes } from "@intuition-box/core/delegation/delegated-votes";
 import {
   filterHistory,
   groupHistory,
-  type HistoryCast,
   type HistoryFilter,
 } from "@intuition-box/core/delegation/history-casts";
-import { INTUITION } from "@intuition-box/core/intuition/network";
 import { Button } from "@waveso/ui/button";
 import { Skeleton } from "@waveso/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "@waveso/ui/toggle-group";
-import { ChevronDown } from "lucide-react";
-import { formatUnits } from "viem";
 
+import { dayName } from "@/lib/relative-time";
+import { useNow } from "@/lib/use-now";
+import { useAccountNames } from "@/members/use-account-names";
+import { useQuestMembers } from "@/quests/standings";
+import type { EndedQuest } from "@/quests/use-quests";
+
+import {
+  ActivityRow,
+  type ActivityLine,
+  type ActivityPlace,
+} from "./activity-row";
 import {
   useActivityFeed,
   type ActivityEvent,
+  type ActivityFeedOptions,
   type FeedStatus,
 } from "./use-activity-feed";
 import { useRedeemers } from "./use-redeemers";
-
-const shortHex = (v: string) => `${v.slice(0, 6)}…${v.slice(-4)}`;
-const accountName = (a: ActivityEvent["account"]) =>
-  a.label && !a.label.startsWith("0x") ? a.label : shortHex(a.id);
-const formatAmount = (wei: bigint) => {
-  const n = Number(formatUnits(wei, 18));
-  return `${n < 0.0001 ? n.toExponential(1) : n.toFixed(4).replace(/\.?0+$/, "")} ${INTUITION.currencySymbol}`;
-};
-
-/** Re-renders every `ms` so relative times stay current. */
-function useNow(ms = 30_000) {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const t = setInterval(() => setNow(Date.now()), ms);
-    return () => clearInterval(t);
-  }, [ms]);
-  return now;
-}
-
-const rtf =
-  typeof Intl !== "undefined"
-    ? new Intl.RelativeTimeFormat(undefined, {
-        numeric: "auto",
-        style: "short",
-      })
-    : null;
-function ago(at: Date, now: number) {
-  const s = Math.round((at.getTime() - now) / 1000);
-  const abs = Math.abs(s);
-  if (!rtf) return at.toISOString();
-  if (abs < 45) return "just now";
-  if (abs < 3600) return rtf.format(Math.round(s / 60), "minute");
-  if (abs < 86_400) return rtf.format(Math.round(s / 3600), "hour");
-  if (abs < 30 * 86_400) return rtf.format(Math.round(s / 86_400), "day");
-  return at.toLocaleDateString();
-}
-
-const KIND_STYLE: Record<string, { dot: string; icon: string }> = {
-  submitted: { dot: "bg-secondary text-contrast", icon: "＋" },
-  "voted-for": { dot: "bg-primary/15 text-primary", icon: "↑" },
-  "voted-against": { dot: "bg-warning/15 text-warning", icon: "↓" },
-  withdrew: { dot: "bg-secondary/50 text-muted", icon: "−" },
-  "flipped-for": { dot: "bg-primary/15 text-primary", icon: "⇅" },
-  "flipped-against": { dot: "bg-warning/15 text-warning", icon: "⇅" },
-};
 
 function StatusBadge({ status }: { status: FeedStatus }) {
   const map: Record<FeedStatus, [string, string]> = {
@@ -83,167 +45,8 @@ function StatusBadge({ status }: { status: FeedStatus }) {
   );
 }
 
-const sideLabel = (side?: "for" | "against") => (
-  <span
-    className={
-      side === "against"
-        ? "font-medium text-warning"
-        : "font-medium text-primary"
-    }
-  >
-    {side === "against" ? "AGAINST" : "FOR"}
-  </span>
-);
-
 const EMPTY =
   "rounded-lg border border-dashed border-edge px-4 py-8 text-center text-sm text-muted";
-
-const ACCOUNT_LINK = "font-mono text-contrast hover:text-contrast";
-
-function AccountLink({ account }: { account: ActivityEvent["account"] }) {
-  return (
-    <a
-      href={`${INTUITION.explorerUrl}/address/${account.id}`}
-      target="_blank"
-      rel="noreferrer"
-      className={ACCOUNT_LINK}
-    >
-      {accountName(account)}
-    </a>
-  );
-}
-
-/**
- * One delegated cast (ADR 0024, 0025): every vote of one transaction as one
- * block, the detail per owner and entry behind a disclosure.
- */
-function CastRow({
-  cast,
-  now,
-  showQuest,
-  fresh,
-}: {
-  cast: HistoryCast<ActivityEvent>;
-  now: number;
-  /** false in a quest's feed, whose rows omit their quest */
-  showQuest: boolean;
-  fresh: boolean;
-}) {
-  const [open, setOpen] = useState(false);
-  const detailId = useId();
-  const voices = cast.owners.length;
-  const severalQuests = cast.quests.length > 1;
-
-  return (
-    <li
-      className={`flex items-start gap-3 rounded-lg px-3 py-3 duration-(--duration-lg) motion-color ${
-        fresh ? "bg-primary/10" : ""
-      }`}
-    >
-      <span
-        aria-hidden
-        className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-sm text-primary"
-      >
-        ↕
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm leading-snug text-muted">
-          {cast.delegate ? (
-            <a
-              href={`${INTUITION.explorerUrl}/address/${cast.delegate}`}
-              target="_blank"
-              rel="noreferrer"
-              className={ACCOUNT_LINK}
-            >
-              {shortHex(cast.delegate)}
-            </a>
-          ) : (
-            "A delegate"
-          )}{" "}
-          cast {voices} {voices === 1 ? "voice" : "voices"}
-          {showQuest && (
-            <>
-              {" "}
-              in{" "}
-              {severalQuests ? (
-                `${cast.quests.length} quests`
-              ) : (
-                <Link
-                  to={`/quests/${cast.quests[0].id}/overview`}
-                  className="text-contrast underline decoration-line underline-offset-2 hover:decoration-muted"
-                >
-                  {cast.quests[0].label}
-                </Link>
-              )}
-            </>
-          )}
-        </p>
-        <p className="mt-0.5 text-xs text-subtle">
-          for{" "}
-          {cast.owners.map((owner, i) => (
-            <span key={owner.id}>
-              {i > 0 && ", "}
-              <a
-                href={`${INTUITION.explorerUrl}/address/${owner.id}`}
-                target="_blank"
-                rel="noreferrer"
-                className="font-mono text-muted hover:text-contrast"
-              >
-                {accountName(owner)}
-              </a>
-            </span>
-          ))}{" "}
-          ·{" "}
-          <span className="font-mono tabular-nums">
-            {formatAmount(cast.total)}
-          </span>{" "}
-          ·{" "}
-          <a
-            href={`${INTUITION.explorerUrl}/tx/${cast.txHash}`}
-            target="_blank"
-            rel="noreferrer"
-            className="hover:text-muted"
-            title={cast.at.toLocaleString()}
-          >
-            {ago(cast.at, now)} ↗
-          </a>
-        </p>
-        <Button
-          variant="outline"
-          size="xs"
-          aria-expanded={open}
-          aria-controls={detailId}
-          onClick={() => setOpen((o) => !o)}
-          className="mt-2"
-        >
-          {cast.votes.length} {cast.votes.length === 1 ? "vote" : "votes"}
-          <ChevronDown
-            aria-hidden
-            className={`motion-safe:transition-transform motion-safe:duration-(--duration-sm) motion-safe:ease-(--ease) ${open ? "rotate-180" : ""}`}
-          />
-        </Button>
-        <ul
-          id={detailId}
-          hidden={!open}
-          className="mt-2 space-y-1 border-l border-edge pl-3 text-xs text-muted"
-        >
-          {cast.votes.map((v) => (
-            <li key={v.id}>
-              <AccountLink account={v.account} /> {sideLabel(v.side)}{" "}
-              <span className="font-medium text-contrast">
-                {v.submission.label}
-              </span>
-              {severalQuests && <> in {v.quest.label}</>}{" "}
-              <span className="font-mono text-muted tabular-nums">
-                {formatAmount(v.amount)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </li>
-  );
-}
 
 /** The History's chips (ADR 0024), each with the empty state of its filter. */
 const HISTORY_FILTERS: Array<{
@@ -255,13 +58,13 @@ const HISTORY_FILTERS: Array<{
     value: "all",
     label: "All",
     empty:
-      "No activity yet. Your votes, the votes you cast for others and the ones cast for you will appear here.",
+      "No activity yet. What you propose, back and vote on, the votes you cast for others and the ones cast for you will appear here.",
   },
   {
     value: "mine",
-    label: "My votes",
+    label: "My own",
     empty:
-      "No votes of your own yet. Your votes, withdrawals and submissions show here.",
+      "Nothing of your own yet. Your proposals, stakes, votes and entries show here.",
   },
   {
     value: "for-others",
@@ -306,212 +109,233 @@ function HistoryChips({
   );
 }
 
-function ActivityRow({
-  event,
-  now,
-  showQuest,
-  fresh,
-}: {
-  event: ActivityEvent;
-  now: number;
-  showQuest: boolean;
-  fresh: boolean;
-}) {
-  const styleKey =
-    event.kind === "voted" || event.kind === "flipped"
-      ? `${event.kind}-${event.side}`
-      : event.kind;
-  const st = KIND_STYLE[styleKey];
-  const sideText = sideLabel(event.side);
-  const submission = (
-    <span className="font-medium text-contrast">{event.submission.label}</span>
-  );
+/** What a feed that isn't the visitor's own says while it holds nothing. */
+const emptyOf = ({ questId, claimId, account }: ActivityFeedOptions) => {
+  if (account)
+    return "Nothing yet. What they propose, back and vote on will appear here.";
+  if (questId)
+    return "No activity yet. Submissions and votes on this quest will appear here as they happen.";
+  return claimId
+    ? "No activity yet. The stakes on it will appear here as they happen."
+    : "No activity yet. What people propose, back and vote on will appear here as it happens.";
+};
 
-  return (
-    <li
-      className={`flex items-start gap-3 rounded-lg px-3 py-3 duration-(--duration-lg) motion-color ${
-        fresh ? "bg-primary/10" : ""
-      }`}
-    >
-      <span
-        aria-hidden
-        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm ${st.dot}`}
-      >
-        {st.icon}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm leading-snug text-muted">
-          <a
-            href={`${INTUITION.explorerUrl}/address/${event.account.id}`}
-            target="_blank"
-            rel="noreferrer"
-            className="font-mono text-contrast hover:text-contrast"
-          >
-            {accountName(event.account)}
-          </a>{" "}
-          {event.kind === "submitted" && <>submitted {submission}</>}
-          {event.kind === "voted" && (
-            <>
-              voted {sideText} {submission}
-            </>
-          )}
-          {event.kind === "flipped" && (
-            <>
-              flipped their vote on {submission}: {sideLabel(event.fromSide)}{" "}
-              <span aria-hidden className="text-subtle">
-                →
-              </span>
-              <span className="sr-only">to</span> {sideText}
-            </>
-          )}
-          {event.kind === "withdrew" && (
-            <>
-              withdrew their {sideText} vote on {submission}
-            </>
-          )}
-          {showQuest && (
-            <>
-              {" "}
-              in{" "}
-              <Link
-                to={`/quests/${event.quest.id}/overview`}
-                className="text-contrast underline decoration-line underline-offset-2 hover:decoration-muted"
-              >
-                {event.quest.label}
-              </Link>
-            </>
-          )}
-        </p>
-        <p className="mt-0.5 text-xs text-subtle">
-          {event.amount > 0n && (
-            <span className="font-mono tabular-nums">
-              {event.kind === "submitted" ? "initial stake " : ""}
-              {formatAmount(event.amount)} ·{" "}
-            </span>
-          )}
-          <a
-            href={`${INTUITION.explorerUrl}/tx/${event.txHash}`}
-            target="_blank"
-            rel="noreferrer"
-            className="hover:text-muted"
-            title={event.at.toLocaleString()}
-          >
-            {ago(event.at, now)} ↗
-          </a>
-        </p>
-      </div>
-    </li>
-  );
+/** When a line's newest event was. */
+const timeOf = (item: ActivityLine): Date => {
+  if (item.kind === "end") return item.quest.end;
+  if (item.kind === "cast") return item.at;
+  return item.kind === "batch" ? item.events[0].at : item.event.at;
+};
+
+const idOf = (item: ActivityLine): string => {
+  if (item.kind === "end") return `end:${item.quest.id}`;
+  return item.kind === "event" ? item.event.id : item.id;
+};
+
+const eventsOf = (item: ActivityLine): readonly ActivityEvent[] => {
+  if (item.kind === "end") return [];
+  if (item.kind === "cast") return item.votes;
+  return item.kind === "batch" ? item.events : [item.event];
+};
+
+/** The lines with the ends of the quests among them, as far back as `since` when the lines stop there. */
+const withEnds = (
+  items: readonly ActivityLine[],
+  ended: readonly EndedQuest[],
+  since: Date | undefined,
+): ActivityLine[] =>
+  [
+    ...items,
+    ...ended
+      .filter(({ end }) => !since || end >= since)
+      .map((quest) => ({ kind: "end" as const, quest })),
+  ].sort((a, b) => timeOf(b).getTime() - timeOf(a).getTime());
+
+/** The lines of each day, the newest first, as they come. */
+function byDay(
+  items: readonly ActivityLine[],
+): Array<{ day: Date; items: ActivityLine[] }> {
+  const days = new Map<string, { day: Date; items: ActivityLine[] }>();
+  for (const item of items) {
+    const day = timeOf(item);
+    const key = day.toDateString();
+    const known = days.get(key);
+    if (known) known.items.push(item);
+    else days.set(key, { day, items: [item] });
+  }
+  return [...days.values()];
+}
+
+export interface ActivityFeedProps extends Omit<
+  ActivityFeedOptions,
+  "isWholeQuest"
+> {
+  /** What it is called, "Activity". */
+  title: string;
+  /** When it is a page of its own: what the page says, and what it is filtered by. */
+  page?: { intro: string; controls: ReactNode };
+  /** False on the page of someone else, by their `account`. */
+  isOwn?: boolean;
+  /** The quests that ended, among the ones it tells of: a line at the close of each says who won. */
+  ended?: readonly EndedQuest[];
+  /**
+   * How many lines show before one asks for the rest, on the page of an item.
+   * Without it, every line shows, under its day.
+   */
+  preview?: number;
 }
 
 /**
- * Live activity feed (submissions, votes, withdrawals). The delegated votes
- * of one transaction show as one cast block (ADR 0020, 0024, 0025).
- * - `questId`: only that quest; omit for every quest
- * - `account`: only that wallet's activity, its History, where chips filter
- *   the list by role (All, My votes, Cast for others, Cast for me)
- * - `compact`: short recap (no header, fewer rows) for cards
+ * The activity, live (glossary, Activity), of the whole DAO or of one item,
+ * someone's among them. What one transaction did to several items is one
+ * line (ADR 0170), and so are the votes a delegate cast in one (ADRs 0024,
+ * 0025). The visitor's own, their History, has filters by role.
  */
 export function ActivityFeed({
+  title,
+  page,
+  isOwn,
+  ended = [],
+  preview,
   questId,
+  claimId,
   account,
+  kinds,
   limit = 50,
-  compact = false,
-  title = "Activity",
-}: {
-  questId?: string;
-  account?: string;
-  limit?: number;
-  compact?: boolean;
-  title?: string;
-}) {
+}: ActivityFeedProps) {
+  const isHistory = isOwn ?? !!account;
   const { events, loading, status, freshIds, redeemedTxs } = useActivityFeed({
     questId,
+    isWholeQuest: true,
+    claimId,
     account,
+    kinds,
     limit,
   });
-  const now = useNow();
-  const castBy = useRedeemers(delegatedTxHashes(events));
+  const [isWhole, setIsWhole] = useState(false);
   const [filter, setFilter] = useState<HistoryFilter>("all");
-  // one block per delegated cast in every feed (ADR 0025); the History alone
-  // has a wallet, hence the redeemed fallback and the role chips (ADR 0024)
+  const now = useNow(30_000);
+  const castBy = useRedeemers(delegatedTxHashes(events));
+  const { nameOf } = useAccountNames(Object.values(castBy));
+  const { members } = useQuestMembers();
+  const dayId = useId();
+  // the redeemed transactions and the role filters are a wallet's (ADR 0024)
   const items = useMemo(
     () =>
       groupHistory(events, { castBy, wallet: account ?? null, redeemedTxs }),
     [account, events, castBy, redeemedTxs],
   );
-  const shown = useMemo(
-    () => (account ? filterHistory(items, filter, account) : items),
-    [account, items, filter],
+  const done = useMemo(
+    () =>
+      isHistory && account ? filterHistory(items, filter, account) : items,
+    [isHistory, account, items, filter],
   );
+  const isCut = events.length >= limit;
+  const shown = withEnds(done, ended, isCut ? events.at(-1)?.at : undefined);
+  const visible = preview && !isWhole ? shown.slice(0, preview) : shown;
+
+  const place: ActivityPlace = {
+    questId,
+    claimId,
+    you: isHistory ? account : undefined,
+    isMember: (address) => members.some((m) => m === address),
+    nameOf,
+    now: preview ? now : undefined,
+  };
+  const rows = (of: readonly ActivityLine[]) =>
+    of.map((item) => (
+      <ActivityRow
+        key={idOf(item)}
+        item={item}
+        place={place}
+        isFresh={eventsOf(item).some((event) => freshIds.has(event.id))}
+      />
+    ));
+  const Title = page ? "h1" : "h2";
+  const DayTitle = page ? "h2" : "h3";
 
   return (
-    <section aria-label={title} className="text-contrast">
-      <div className="mb-3 flex items-center justify-between gap-3">
-        {compact ? (
-          <h2 className="text-xl font-bold">{title}</h2>
-        ) : (
-          <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        )}
+    <section aria-label={title}>
+      <div className="flex items-center justify-between gap-3">
+        <Title
+          className={`font-semibold text-contrast ${page ? "text-3xl tracking-tight" : "text-xl"}`}
+        >
+          {title}
+        </Title>
         <StatusBadge status={status} />
       </div>
-
-      {loading ? (
-        <ul className="space-y-3">
-          {Array.from({ length: compact ? 3 : 6 }).map((_, i) => (
-            <li key={i} className="flex items-center gap-3 px-3 py-2">
-              <Skeleton className="h-7 w-7 rounded-full" />
-              <div className="flex-1 space-y-2">
-                <Skeleton className="h-4 w-3/4" />
-                <Skeleton className="h-3 w-1/3" />
-              </div>
-            </li>
-          ))}
-        </ul>
-      ) : events.length === 0 && (status === "error" || !account) ? (
-        <p className={EMPTY}>
-          {status === "error"
-            ? "Activity is unavailable right now. Check your connection and refresh the page."
-            : questId
-              ? "No activity yet. Submissions and votes on this quest will appear here as they happen."
-              : "No activity yet. Submissions and votes on any quest will appear here as they happen."}
-        </p>
-      ) : (
+      {page && (
         <>
-          {account && <HistoryChips value={filter} onChange={setFilter} />}
-          {shown.length === 0 ? (
-            <p className={EMPTY}>
-              {HISTORY_FILTERS.find((f) => f.value === filter)?.empty}
-            </p>
-          ) : (
-            <ol
-              aria-label={`${title} events`}
-              className="-mx-3 divide-y divide-line"
-              aria-live="polite"
-            >
-              {shown.map((item) =>
-                item.kind === "cast" ? (
-                  <CastRow
-                    key={item.id}
-                    cast={item}
-                    now={now}
-                    showQuest={!questId}
-                    fresh={item.votes.some((v) => freshIds.has(v.id))}
-                  />
-                ) : (
-                  <ActivityRow
-                    key={item.event.id}
-                    event={item.event}
-                    now={now}
-                    showQuest={!questId}
-                    fresh={freshIds.has(item.event.id)}
-                  />
-                ),
-              )}
-            </ol>
-          )}
+          <p className="mt-2 max-w-prose text-base leading-relaxed text-muted">
+            {page.intro}
+          </p>
+          <div className="mt-6">{page.controls}</div>
         </>
       )}
+      <div className={page ? "mt-5" : "mt-3"}>
+        {isHistory && !loading && (
+          <HistoryChips value={filter} onChange={setFilter} />
+        )}
+        {loading ? (
+          <FeedSkeleton rows={preview ? 3 : 8} />
+        ) : status === "error" && events.length === 0 ? (
+          <p className={EMPTY}>
+            Activity is unavailable right now. Check your connection and refresh
+            the page.
+          </p>
+        ) : shown.length === 0 ? (
+          <p className={EMPTY}>
+            {isHistory
+              ? HISTORY_FILTERS.find((f) => f.value === filter)?.empty
+              : emptyOf({ questId, claimId, account })}
+          </p>
+        ) : (
+          <div aria-live="polite">
+            {preview ? (
+              <ol aria-label={`${title} events`}>{rows(visible)}</ol>
+            ) : (
+              <div className="space-y-6">
+                {byDay(visible).map(({ day, items: ofDay }, i) => (
+                  <div key={day.toDateString()}>
+                    <DayTitle
+                      id={`${dayId}-${i}`}
+                      className="mb-1 text-sm font-medium text-contrast"
+                    >
+                      {dayName(day, now)}
+                    </DayTitle>
+                    <ol aria-labelledby={`${dayId}-${i}`}>{rows(ofDay)}</ol>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {visible.length < shown.length && (
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-3"
+            onClick={() => setIsWhole(true)}
+          >
+            {isCut
+              ? `Show the last ${shown.length}`
+              : `Show all ${shown.length}`}
+          </Button>
+        )}
+      </div>
     </section>
+  );
+}
+
+function FeedSkeleton({ rows }: { rows: number }) {
+  return (
+    <ul>
+      {Array.from({ length: rows }, (_, i) => (
+        <li key={i} className="flex items-center gap-3 py-2">
+          <Skeleton className="size-5 rounded-full" />
+          <Skeleton className="h-4 w-2/3 rounded-sm" />
+        </li>
+      ))}
+    </ul>
   );
 }

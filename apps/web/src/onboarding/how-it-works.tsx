@@ -6,14 +6,14 @@ import {
   useRef,
   useState,
 } from "react";
-import { Link } from "react-router";
 
 import {
   DELEGATE_CLOSES,
   DELEGATE_OPENS,
 } from "@intuition-box/core/delegation/quest-vote-enforcer";
-import { Button, buttonVariants } from "@waveso/ui/button";
+import { Button } from "@waveso/ui/button";
 
+import { ButtonLink } from "@/components/button-link";
 import { useComposerHref } from "@/components/use-composer-href";
 import { useHydrated } from "@/lib/use-hydrated";
 import { useMediaQuery } from "@/lib/use-media-query";
@@ -138,12 +138,9 @@ function DaoAreas() {
         <p className="text-sm text-subtle">
           Members decide what we vote on next.
         </p>
-        <Link
-          to={proposeHref}
-          className={buttonVariants({ variant: "outline", size: "sm" })}
-        >
+        <ButtonLink to={proposeHref} variant="outline" size="sm">
           Propose an idea
-        </Link>
+        </ButtonLink>
       </div>
     </div>
   );
