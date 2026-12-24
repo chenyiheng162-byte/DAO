@@ -1,10 +1,12 @@
 import {
   createPublicClient,
-  http,
+  http as viemHttp,
   RpcRequestError,
   type Address,
   type Chain,
+  type HttpTransportConfig,
   type PublicClient,
+  type Transport,
 } from "viem";
 
 import { INTUITION } from "../intuition/network";
@@ -16,8 +18,8 @@ import { keySubmitter, type Submitter } from "./user-operation";
  * limits requests per client (429, `-31002 Bandwidth limit exceeded`), and a
  * profile load verifies many published chains at once: concurrent contract
  * reads are folded into one Multicall3 call, other requests into one JSON-RPC
- * batch, and a refused request is retried twice with backoff, unless the RPC
- * asks for a long wait: then it fails at once as `NetworkBusyError`.
+ * batch, and a refused request is retried twice with backoff, then fails as
+ * `NetworkBusyError`; when the RPC asks for a long wait it does so at once.
  */
 
 /** Multicall3 at its canonical address: verified on the 13579 explorer, code read on 1155. */
@@ -30,7 +32,7 @@ const RETRIES = 2;
 const MAX_RETRY_WAIT_MS = 5_000;
 
 /**
- * A 429 asking for a longer wait than a read can hold. It is an
+ * A rate limit that was not worth, or not ended by, waiting. It is an
  * `RpcRequestError` without an HTTP status, so viem passes it on unretried.
  */
 export class NetworkBusyError extends RpcRequestError {
@@ -61,6 +63,24 @@ function refuseLongWaits(url: string, fetchFn?: typeof fetch): typeof fetch {
       : seconds * 1000;
     if (wait > MAX_RETRY_WAIT_MS) throw new NetworkBusyError(url);
     return response;
+  };
+}
+
+/**
+ * viem's `http`, except that a 429 left after its retries is `NetworkBusyError`
+ * too: a browser can't see `Retry-After` unless the RPC exposes it.
+ */
+function http(url: string, config: HttpTransportConfig): Transport {
+  const transport = viemHttp(url, config);
+  return (options) => {
+    const inner = transport(options);
+    const request = ((args, requestOptions) =>
+      inner.request(args, requestOptions).catch((error: unknown) => {
+        if ((error as { status?: number }).status === 429)
+          throw new NetworkBusyError(url);
+        throw error;
+      })) as typeof inner.request;
+    return { ...inner, request };
   };
 }
 

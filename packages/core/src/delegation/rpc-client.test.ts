@@ -205,7 +205,7 @@ describe("a 429 from the RPC", () => {
       5_000,
       client(fetchFn).getBlockNumber(),
     );
-    expect(error).toMatchObject({ status: 429 });
+    expect(error).toMatchObject(busy);
     expect(fetchFn).toHaveBeenCalledTimes(3);
   });
 
@@ -216,7 +216,7 @@ describe("a 429 from the RPC", () => {
       1_000,
       client(fetchFn).getBlockNumber(),
     );
-    expect(error).toMatchObject({ status: 429 });
+    expect(error).toMatchObject(busy);
     expect(fetchFn).toHaveBeenCalledTimes(3);
   });
 
@@ -238,4 +238,45 @@ describe("a 429 from the RPC", () => {
     );
     expect(new Set(asked).size).toBe(asked.length);
   });
+
+  it.each([
+    ["with a long Retry-After", "900"],
+    ["with no Retry-After", undefined],
+  ])(
+    "names a sent transaction when the limit hits %s before its receipt",
+    async (_form, retryAfter) => {
+      vi.useFakeTimers();
+      const hash = `0x${"ab".repeat(32)}`;
+      const limited = limitedEndpoint(retryAfter);
+      const block = { number: "0x10", baseFeePerGas: "0x1", transactions: [] };
+      // what preparing, sending and waiting for a transaction ask
+      const results: Record<string, unknown> = {
+        eth_chainId: "0x350b",
+        eth_getTransactionCount: "0x1",
+        eth_maxPriorityFeePerGas: "0x1",
+        eth_getBlockByNumber: block,
+        eth_sendRawTransaction: hash,
+        eth_getTransactionReceipt: null,
+        eth_blockNumber: "0x10",
+      };
+      let sent = false;
+      let after = 0;
+      vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+        // the wait's first receipt and block number still answer, then the limit starts
+        if (sent && ++after > 2) return limited(url, init);
+        const { id, method } = JSON.parse(init.body as string); // the transport's JSON-RPC body
+        sent ||= method === "eth_sendRawTransaction";
+        return Response.json({ jsonrpc: "2.0", id, result: results[method] });
+      });
+      const submitter = managerKeySubmitter({
+        privateKey: `0x${"1".padStart(64, "0")}`,
+      });
+      const error = await rejectionWithin(
+        60_000,
+        submitter.send({ to: MANAGER, data: "0x", value: 0n, gas: 100_000n }),
+      );
+      expect((error as Error).message).toContain(`Sent as ${hash}`);
+      expect((error as Error).cause).toMatchObject(busy);
+    },
+  );
 });
