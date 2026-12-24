@@ -111,7 +111,7 @@ cd packages/core && bun run test:fork
 
 `bun run test:fork browser-key` runs only the suites whose path holds that word. `scripts/fork-suites.ts` gives each suite a fresh fork, with its anvil flags and, for some, the testnet block it needs. A Solidity suite that reads `INTUITION_MAINNET_RPC` gets a fork of mainnet 1155 instead. `FORK_UPSTREAM_URL` and `FORK_MAINNET_UPSTREAM_URL` fork another 13579 or 1155 RPC, and `FORK_LOG_DIR` chooses where the logs go.
 
-A suite that does not pass is reported as `TEST` or `RPC`. `RPC` means the chain's RPC did not answer: the preflight failed, or it refused requests (the public one limits bandwidth) and the suite still failed on a second, fresh fork. A skipped test fails the run, except a Solidity test that states why it is skipped, which the summary lists.
+A suite that does not pass is reported as `TEST` or `RPC`. `RPC` means the chain's RPC did not answer: the preflight failed, or it refused requests (the public one limits bandwidth) and the suite still failed on a second, fresh fork. When a chain has not answered through the whole preflight wait, the next suite on it tries once, so a chain that is down does not cost the wait for every suite. A skipped test fails the run, except a Solidity test that states why it is skipped, which the summary lists.
 
 ### One suite by hand
 

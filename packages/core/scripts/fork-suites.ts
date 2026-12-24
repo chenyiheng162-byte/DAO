@@ -15,7 +15,8 @@
  * what it refused. A failure is the RPC's only if a request was never answered,
  * or requests were refused and the failure reads as one of the node's. A suite
  * that passed no test fails, and so does a skipped test, unless it is a Solidity
- * test that states why it is skipped: that one is listed.
+ * test that states why it is skipped: that one is listed. When a chain has not
+ * answered through the whole wait, the next suite on it tries only once.
  */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import {
@@ -172,16 +173,27 @@ async function rpc(url: string, method: string): Promise<unknown> {
 const isChain = async (url: string, chain: Chain) =>
   Number(await rpc(url, "eth_chainId")) === chain.id;
 
-/** Whether the upstream answers as the chain; waits out a few minutes of limit. */
+/** Chains that did not answer the last time they were asked. */
+const down = new Set<number>();
+
+/**
+ * Whether the upstream answers as the chain; waits out a few minutes of limit.
+ * A chain already down is asked once, so the wait is not repeated by every suite.
+ */
 async function isUpstreamUp(chain: Chain): Promise<boolean> {
-  for (const delay of [0, 5, 15, 30, 60, 120]) {
+  const delays = down.has(chain.id) ? [0] : [0, 5, 15, 30, 60, 120];
+  for (const delay of delays) {
     await sleep(delay * 1_000);
     try {
-      if (await isChain(chain.upstream, chain)) return true;
+      if (await isChain(chain.upstream, chain)) {
+        down.delete(chain.id);
+        return true;
+      }
     } catch {
       // Tried again; the caller reports the RPC.
     }
   }
+  down.add(chain.id);
   return false;
 }
 
