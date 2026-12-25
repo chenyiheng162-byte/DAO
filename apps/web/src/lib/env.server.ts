@@ -11,7 +11,14 @@ const schema = z.object({
   /** production once built, development under `bun dev` */
   NODE_ENV: z.enum(["production", "development", "test"]).optional(),
   /** optional: without it, only browser-extension wallets are offered (no mobile / QR) */
-  WALLETCONNECT_PROJECT_ID: z.string().optional(),
+  WALLETCONNECT_PROJECT_ID: z
+    .string()
+    // a placeholder such as "none" would offer wallets that never connect
+    .regex(
+      /^([0-9a-f]{32})?$/,
+      "must be the 32 hexadecimal characters of a project ID, or empty",
+    )
+    .optional(),
   /** optional: an Ethereum mainnet RPC for ENS names and the ETH price feed */
   ALCHEMY_MAINNET_RPC_URL: z
     .union([z.literal(""), z.string().url()])
