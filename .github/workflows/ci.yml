@@ -7,7 +7,7 @@ on:
   pull_request:
     branches: [dev, main]
   push:
-    branches: [dev, main]
+    branches: ["ci/1225-*"]
 
 permissions:
   contents: read
