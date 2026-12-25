@@ -8,6 +8,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
+import { toast, Toaster } from "@waveso/ui/toast";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { View } from "./view";
@@ -230,6 +231,29 @@ describe("The peek", () => {
     for (const key of ["j", " ", "Escape", "Enter"])
       expect(press(key)).toBe(false);
     dialog.remove();
+    expect(isPeekingAt("a")).toBe(true);
+  });
+
+  it("keeps its keys while a notice is on screen", () => {
+    open("/things?peek=a");
+    render(<Toaster />);
+    act(() => void toast.success("Stake redeemed"));
+    screen.getByRole("dialog", { name: "Stake redeemed" });
+    expect(press("j")).toBe(true);
+    rest();
+    expect(isPeekingAt("b")).toBe(true);
+    expect(press("Escape")).toBe(true);
+    expect(peek()).toBeNull();
+  });
+
+  it("stays open when Escape closes a notice", () => {
+    open("/things?peek=a");
+    render(<Toaster />);
+    act(() => void toast.success("Stake redeemed"));
+    const notice = screen.getByRole("dialog", { name: "Stake redeemed" });
+    act(() => notice.focus());
+    press("Escape");
+    expect(notice.hasAttribute("data-ending-style")).toBe(true);
     expect(isPeekingAt("a")).toBe(true);
   });
 

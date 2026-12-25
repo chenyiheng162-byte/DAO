@@ -3,10 +3,12 @@ import { useSyncExternalStore } from "react";
 import { browserStore } from "./browser-store";
 import { isTyping } from "./is-typing";
 
+/** A passing notice. Base UI makes it a dialog, but it doesn't stand over the page. */
+const NOTICE = '[data-slot="toast"]';
 /** What stands over the page and has the keys: the composer, the command menu, an open list. */
-const OVER = '[role="dialog"], [role="listbox"], [role="menu"]';
+const OVER = `[role="dialog"]:not(${NOTICE}), [role="listbox"], [role="menu"]`;
 
-/** Whether the page may answer a key: pressed without ⌘, Ctrl or Alt, not answered yet, with nothing open over the page. */
+/** Whether the page may answer a key: pressed without ⌘, Ctrl or Alt, not answered yet, with nothing open over the page, nor on a notice. */
 export const isPageKey = (e: KeyboardEvent) =>
   !e.metaKey &&
   !e.ctrlKey &&
@@ -14,6 +16,8 @@ export const isPageKey = (e: KeyboardEvent) =>
   !e.defaultPrevented &&
   // Enter picks the word there, as in Japanese
   !e.isComposing &&
+  // Escape on a notice closes the notice
+  !(e.target instanceof Element && e.target.closest(NOTICE)) &&
   !document.querySelector(OVER);
 
 /**
