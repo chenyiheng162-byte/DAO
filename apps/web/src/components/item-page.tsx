@@ -14,6 +14,7 @@ import { Skeleton } from "@waveso/ui/skeleton";
 import { useArrival } from "@/lib/use-arrival";
 
 import { ButtonLink } from "./button-link";
+import { OnOtherNetwork, type Elsewhere } from "./network-switch";
 import { PageTitle } from "./page-title";
 import { useIsPeek } from "./peek-context";
 import { ViewNote } from "./view";
@@ -190,6 +191,8 @@ export interface MissingItemProps {
   title: string;
   /** The item couldn't be read, rather than found. */
   hasError: boolean;
+  /** The item, when the other network has it. */
+  elsewhere?: Elsewhere;
   /** The page its view is on. */
   page: ItemPageProps["page"];
   /** The way to the others. */
@@ -200,6 +203,7 @@ export interface MissingItemProps {
 export function MissingItem({
   title,
   hasError,
+  elsewhere,
   page,
   others,
 }: MissingItemProps) {
@@ -208,12 +212,16 @@ export function MissingItem({
       <PageTitle name={page.label} />
       <h1 className="sr-only">{page.label}</h1>
       <ViewNote title={hasError ? "This page couldn’t be loaded" : title}>
-        <p>
-          {hasError
-            ? "Check your connection and refresh the page."
-            : "The link may be cut short, or lead to the other network."}
-        </p>
-        <ButtonLink to={others.href} variant="outline" className="mt-4">
+        {elsewhere ? (
+          <OnOtherNetwork {...elsewhere} />
+        ) : (
+          <p>
+            {hasError
+              ? "Check your connection and refresh the page."
+              : "The link may be cut short, or lead to the other network."}
+          </p>
+        )}
+        <ButtonLink to={others.href} variant="outline" className="mx-2 mt-4">
           {others.label}
         </ButtonLink>
       </ViewNote>

@@ -34,11 +34,13 @@ const QUEST_ADMINS: Record<NetworkKey, string[]> = {
 
 /**
  * The wallets that schedule quests, set rewards and approve members on the
- * network in use, lowercased. The lists are read at build time, one per
+ * network in use, or on the one given, lowercased. The lists are read at build time, one per
  * network, and the visitor chooses the network: call it where the list is
  * used, never when a module loads (ADR 0178).
  */
-export const questAdmins = (): string[] => QUEST_ADMINS[activeNetworkKey()];
+export const questAdmins = (
+  network: NetworkKey = activeNetworkKey(),
+): string[] => QUEST_ADMINS[network];
 
 /** Community links (same as intuition.box/src/lib/shared.ts). */
 export const DISCORD_URL = "https://discord.gg/0xintuition";

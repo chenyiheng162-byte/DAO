@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 
 import type { Stage } from "@intuition-box/core/dao/stage";
+import type { NetworkKey } from "@intuition-box/core/intuition/network";
 import {
   GET_ATOM,
   GET_TRIPLES_DETAILED,
@@ -41,7 +42,8 @@ import { useNow } from "@/lib/use-now";
 import { adminMetaValue } from "./ontology";
 
 /** Admins whose positions the schedule reads; the indexer's account ids are checksummed. */
-const scheduleAdmins = () => questAdmins().map((a) => getAddress(a));
+const scheduleAdmins = (network?: NetworkKey) =>
+  questAdmins(network).map((a) => getAddress(a));
 
 /** A quest whose name can't be read. */
 export const UNNAMED_QUEST = "Unnamed quest";
@@ -114,9 +116,11 @@ const ipfsQueryOptions = (data: string | null | undefined) => ({
 export function questSchedule(
   meta: ScheduleTriple[] | null | undefined,
   now = new Date(),
+  /** The network it was read on, when that isn't the one in use. */
+  network?: NetworkKey,
 ) {
   return resolveQuestSchedule(meta, {
-    admins: questAdmins(),
+    admins: questAdmins(network),
     now,
     durationDays: QUEST_DURATION_DAYS,
     startsOn: META.startsOn,
@@ -144,7 +148,22 @@ export function questLaterDates(
 /** What the list of quests is cached under, for the page of one of them. */
 const LIST = "quests";
 
-/** Every quest: triples `(quest, "best of", "Intuition.box Quest")`, from anyone, one per quest. */
+/** What reads every quest: triples `(quest, "best of", "Intuition.box Quest")`, from anyone, the newest first, on the network in use or another. */
+export const questClaims = (
+  curveId: string,
+  network?: NetworkKey,
+): GetTriplesDetailedVars => ({
+  where: {
+    predicate: { label: { _eq: BEST_OF } },
+    object: { label: { _eq: QUEST_COLLECTION } },
+  },
+  limit: 200,
+  orderBy: [{ created_at: "desc" }],
+  curveId,
+  admins: scheduleAdmins(network),
+});
+
+/** Every quest's claim, one per quest. */
 function useQuestClaims(enabled: boolean) {
   const curveId = useCurveId();
   const {
