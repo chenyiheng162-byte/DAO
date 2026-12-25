@@ -78,6 +78,15 @@ describe(
       expect(page.questLaterDates(META, ON_MAINNET)).toEqual([]);
     });
 
+    it("has no admin where the list is unset, whatever the old variable holds", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      vi.stubEnv("VITE_QUEST_ADMINS", ON_TESTNET);
+      vi.stubEnv("VITE_QUEST_ADMINS_MAINNET", undefined);
+      const page = await pageOn("mainnet");
+      expect(page.isAdmin(ON_TESTNET)).toBe(false);
+      warn.mockRestore();
+    });
+
     it("names the variable that is empty, and only for the page's network", async () => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       vi.stubEnv("VITE_QUEST_ADMINS_MAINNET", "");

@@ -55,7 +55,7 @@ describe("the quest admins on the server: the ones of the request's network", ()
     expect(testnet).toEqual([ON_TESTNET, ON_BOTH]);
   });
 
-  it("leaves out what is no address, and never reads VITE_QUEST_ADMINS", () => {
+  it("leaves out what is no address", () => {
     expect(withRequestNetwork(on("mainnet"), questAdmins)).toEqual([
       ON_MAINNET.toLowerCase(),
       ON_BOTH.toLowerCase(),
