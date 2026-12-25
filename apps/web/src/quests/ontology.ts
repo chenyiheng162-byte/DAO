@@ -31,6 +31,7 @@ import { isAdmin } from "./admins";
  *   (quest, "best of", "Intuition.box Quest")   anyone: a quest proposal
  *   (quest, starts_on | ends_on, <unix time>)   admins: the schedule, held (ADR 0002)
  *   (quest, total cash prize, <amount ticker>)  admins: the reward
+ *   (quest, number of winners, <number>)        admins: how many share it, when not three (ADR 0180)
  *
  * The winner split is not stored: it comes from member votes (standings.ts).
  *
@@ -174,12 +175,16 @@ export function useQuestWrites() {
    * minimum FOR on both schedule triples, so they count, and redeems an earlier
    * schedule of the quest, so only one does. Four transactions at most: the
    * missing atoms, the missing triples, the FOR deposits, the redemption.
-   * `reward` is null when an admin has already set it.
+   * `reward` is null when an admin has already set it, and `winners` too, or
+   * when it is the usual three.
    */
   const scheduleQuest = useCallback(
     async (
       questId: Hex,
-      s: QuestDays & { reward: { amount: number; unit: string } | null },
+      s: QuestDays & {
+        reward: { amount: number; unit: string } | null;
+        winners: number | null;
+      },
     ): Promise<void> => {
       if (!client) throw new Error(`No connection to ${INTUITION.chain.name}`);
       const admin = await requireAccount();
@@ -190,9 +195,10 @@ export function useQuestWrites() {
           ...(s.reward
             ? [META.reward, `${s.reward.amount} ${s.reward.unit}`]
             : []),
+          ...(s.winners ? [META.winners, String(s.winners)] : []),
         ].map(labelUri),
       );
-      const [startsOnId, endsOnId, rewardId, amountId] = await Promise.all(
+      const [startsOnId, endsOnId, ...terms] = await Promise.all(
         labels.map(async (l) => l.id ?? atomIdFromUri(l.uri!)),
       );
       const previous = await findHeldScheduleTriples(gqlRequest, {
@@ -216,9 +222,12 @@ export function useQuestWrites() {
       ]);
       await ensureTriples([
         ...plan.create,
-        ...(s.reward
-          ? [{ subjectId: questId, predicateId: rewardId, objectId: amountId }]
-          : []),
+        // the reward and the number of winners, a predicate then its object
+        ...terms.flatMap((predicateId, i) =>
+          i % 2 === 0
+            ? [{ subjectId: questId, predicateId, objectId: terms[i + 1] }]
+            : [],
+        ),
       ]);
       if (plan.stakes.length) {
         const r = await depositBatch(

@@ -2,6 +2,7 @@ import { useReducer, type ReactNode } from "react";
 
 import type { Stage } from "@intuition-box/core/dao/stage";
 import type { AtomWithTriples } from "@intuition-box/core/intuition/queries";
+import { DEFAULT_WINNERS } from "@intuition-box/core/quests/constants";
 import { Skeleton } from "@waveso/ui/skeleton";
 import { ArrowUpRight } from "lucide-react";
 
@@ -24,7 +25,7 @@ import { QuestEntries } from "./quest-entries";
 import { QuestPanel } from "./quest-panel";
 import { QuestParticipation } from "./quest-participation";
 import { QuestResults } from "./quest-results";
-import { questReward } from "./reward";
+import { questReward, questWinners } from "./reward";
 import { ScheduleQuest } from "./schedule-quest";
 import { useQuestTriples } from "./use-quest-triples";
 import {
@@ -78,6 +79,8 @@ function Quest({
     atom.as_subject_triples,
   );
   const reward = questReward(atom.as_subject_triples);
+  const winnersMax =
+    questWinners(atom.as_subject_triples, end) ?? DEFAULT_WINNERS;
   // entries come with the quest's week: a proposal has none to read
   const hasEntries = stage === "live" || stage === "ended";
   const { triplesData: entries, error: entriesError } = useQuestTriples({
@@ -101,6 +104,7 @@ function Quest({
         entries={entries}
         end={end}
         reward={reward}
+        winnersMax={winnersMax}
         isClosed={stage === "ended"}
         userAddress={userAddress}
       />
@@ -110,7 +114,13 @@ function Quest({
     id: "results",
     title: isFinal ? "Results" : "Results so far",
     children: end && (
-      <QuestResults questId={id} end={end} reward={reward} isFinal={isFinal} />
+      <QuestResults
+        questId={id}
+        end={end}
+        reward={reward}
+        winnersMax={winnersMax}
+        isFinal={isFinal}
+      />
     ),
   });
   const participation = {
@@ -123,6 +133,7 @@ function Quest({
           start={start}
           end={end}
           timeZone={timeZone}
+          winnersMax={winnersMax}
         />
       </WhenNear>
     ),
@@ -161,6 +172,7 @@ function Quest({
           end={end}
           timeZone={timeZone}
           reward={reward}
+          winnersMax={winnersMax}
           entryCount={entries?.triples.length}
           userAddress={userAddress}
         />
@@ -176,7 +188,11 @@ function Quest({
       ))}
       <ItemActivity
         questId={id}
-        ended={stage === "ended" && end ? [{ id, title, end }] : undefined}
+        ended={
+          stage === "ended" && end
+            ? [{ id, title, end, winnersMax }]
+            : undefined
+        }
       />
     </ItemPage>
   );

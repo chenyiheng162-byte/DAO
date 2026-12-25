@@ -1,4 +1,7 @@
 import { META } from "@intuition-box/core/quests/constants";
+import { claimedWinners } from "@intuition-box/core/quests/winners";
+
+import { QUEST_ADMINS } from "@/lib/constants";
 
 import { adminMetaValue } from "./ontology";
 
@@ -31,3 +34,20 @@ export const formatReward = ({ amount, unit }: QuestReward): string =>
 export const questReward = (
   meta: Parameters<typeof adminMetaValue>[0],
 ): QuestReward | null => parseAmount(adminMetaValue(meta, META.reward));
+
+/** How many entries share the quest's reward, as an admin claimed it; null when none has (ADR 0180). */
+export const questWinners = (
+  meta: Parameters<typeof claimedWinners>[0],
+  end: Date | null | undefined,
+): number | null => claimedWinners(meta, { admins: QUEST_ADMINS, end });
+
+/** The entries that can win, in words: "top three", "top 10", "top entry". */
+export const topEntries = (winnersMax: number): string =>
+  ["top entry", "top two", "top three"][winnersMax - 1] ?? `top ${winnersMax}`;
+
+/** A winner's place, "1st", "2nd", "11th". */
+export function placeOf(rank: number): string {
+  const teen = rank % 100 >= 11 && rank % 100 <= 13;
+  const suffix = teen ? "th" : (["th", "st", "nd", "rd"][rank % 10] ?? "th");
+  return `${rank}${suffix}`;
+}

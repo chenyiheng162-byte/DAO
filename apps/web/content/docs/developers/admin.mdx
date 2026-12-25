@@ -87,6 +87,8 @@ The form suggests the day after the last scheduled quest ends, or today, as the 
 
 The reward is a whole amount. If an admin has already claimed one, the form shows it instead of the two fields.
 
+"Winners" is how many entries can share it, three unless you change it.
+
 </Step>
 <Step>
 
@@ -112,12 +114,12 @@ Each instant is stored as a timestamp atom: the unix time in seconds, as plain d
 
 Up to four transactions, in this order. A step with nothing to do is skipped.
 
-| Step | Transaction     | Why                                                                                                                              |
-| ---- | --------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| 1    | `createAtoms`   | The two timestamp atoms, and any predicate or reward atom that does not exist yet.                                               |
-| 2    | `createTriples` | `(quest, starts_on, timestamp)`, `(quest, ends_on, timestamp)` and `(quest, total cash prize, amount)`, at the bare triple cost. |
-| 3    | `depositBatch`  | A FOR stake of the vault's minimum deposit on each of the two schedule triples the admin holds no shares on.                     |
-| 4    | `redeemBatch`   | The admin's shares on the quest's earlier schedule triples, if it holds any.                                                     |
+| Step | Transaction     | Why                                                                                                                   |
+| ---- | --------------- | --------------------------------------------------------------------------------------------------------------------- |
+| 1    | `createAtoms`   | The two timestamp atoms, and any other atom of the claims that does not exist yet.                                    |
+| 2    | `createTriples` | The claims of the start, the end, the reward and, unless it is three, the number of winners, at the bare triple cost. |
+| 3    | `depositBatch`  | A FOR stake of the vault's minimum deposit on each of the two schedule triples the admin holds no shares on.          |
+| 4    | `redeemBatch`   | The admin's shares on the quest's earlier schedule triples, if it holds any.                                          |
 
 <Accordions>
 <Accordion title="Why the minimum stake">
@@ -153,7 +155,13 @@ Code: `useQuestWrites().scheduleQuest` in `apps/web/src/quests/ontology.ts`, `pl
 - The reward is the claim `(quest, total cash prize, amount)`, where the amount is an atom labeled like `250 USDC`.
 - The schedule form creates it together with the dates.
 - The app reads a quest's reward from a reward claim that an admin created. It reads one, so the form never claims a second.
-- The claim only states the total. The split between the three winners is not stored: it comes from the members' votes. See [How it works](/docs/how-it-works).
+- The claim only states the total. The split between the winners is not stored: it comes from the members' votes. See [How it works](/docs/how-it-works).
+
+### Set how many entries win
+
+- Three entries share the reward. For another number, the form creates the claim `(quest, number of winners, number)`, where the number is an atom labeled like `10`.
+- Only a claim an admin created before the quest ended counts. When there are several, the first one does, so a later claim never changes a result.
+- A claim exists once, under the account that made it first. If someone who is not an admin made it, the form asks for another number.
 
 ## Approve members
 
@@ -275,7 +283,8 @@ For a quest that ended long ago, the RPC must serve historical state: use an arc
 | `members`                                   | Each member's `address`, `votingAccount` and `positions`. A position has the entry, the `side` (FOR or AGAINST), `shares`, `amount` in wei, and `delegated`: the part a delegate cast, with its casts, or `null`. |
 | `memberVoters`                              | How many members voted on at least one entry.                                                                                                                                                                     |
 | `standings`                                 | Every entry, ranked, with its `score` and `split`.                                                                                                                                                                |
-| `top3`                                      | The three winners and their `split`.                                                                                                                                                                              |
+| `winnersMax`                                | How many entries can win.                                                                                                                                                                                         |
+| `winners`                                   | The winners and their `split`.                                                                                                                                                                                    |
 
 Amounts in wei and block numbers are decimal strings.
 

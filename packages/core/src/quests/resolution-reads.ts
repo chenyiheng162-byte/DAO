@@ -15,6 +15,7 @@ import { PAGE_SIZE, readAllPages } from "../intuition/pages";
 import { BEST_OF } from "./constants";
 import { MEMBERSHIP_WHERE } from "./membership";
 import type { GraphqlRequest, ScheduleTriple } from "./schedule";
+import type { WinnersClaim } from "./winners";
 
 /**
  * What the resolution script reads (spec/plan/resolution.md): the indexer for
@@ -271,6 +272,7 @@ const QUEST_SCHEDULE = /* GraphQL */ `
       label
       as_subject_triples {
         creator_id
+        created_at
         predicate {
           label
         }
@@ -295,6 +297,7 @@ const questScheduleData = z.object({
       as_subject_triples: z.array(
         z.object({
           creator_id: z.string(),
+          created_at: z.string(),
           predicate: z.object({ label: z.string().nullable() }).nullable(),
           object: z
             .object({
@@ -311,7 +314,7 @@ const questScheduleData = z.object({
     .nullable(),
 });
 
-/** The quest's label and its outgoing triples with the admins' positions: the input of `resolveQuestSchedule`. */
+/** The quest's label and its outgoing triples with the admins' positions: the input of `resolveQuestSchedule` and `winnersCount`. */
 export async function readQuest(
   request: GraphqlRequest,
   {
@@ -319,7 +322,10 @@ export async function readQuest(
     admins,
     curveId,
   }: { questId: Hex; admins: readonly Address[]; curveId: bigint },
-): Promise<{ label: string | null; schedule: ScheduleTriple[] }> {
+): Promise<{
+  label: string | null;
+  schedule: Array<ScheduleTriple & WinnersClaim>;
+}> {
   const data = questScheduleData.parse(
     await request(QUEST_SCHEDULE, {
       questId,

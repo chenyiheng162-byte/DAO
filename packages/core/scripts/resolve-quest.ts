@@ -41,6 +41,7 @@ import {
   readSharesAndPrices,
 } from "../src/quests/resolution-reads";
 import { resolveQuestSchedule } from "../src/quests/schedule";
+import { winnersCount } from "../src/quests/winners";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -159,6 +160,10 @@ async function main() {
   // the end is its last second, read as its last millisecond (ADR 0010): the snapshot is the last block of that second (ADR 0076)
   const endSecond = Math.floor(schedule.end!.getTime() / 1000);
   const questEnd = endSecond + 1;
+  const winnersMax = winnersCount(quest.schedule, {
+    admins: questAdmins,
+    end: schedule.end,
+  });
 
   const latest = await client.getBlockNumber();
   const timestampOf = async (n: bigint) =>
@@ -240,7 +245,7 @@ async function main() {
     chainId,
     multivault: config.multivault,
     curveId,
-    quest: { id: questId!, label: quest.label },
+    quest: { id: questId!, label: quest.label, winnersMax },
     snapshot: { block, timestamp: snapshotTime, questEnd, provisional },
     members,
     entries,
@@ -267,7 +272,7 @@ async function main() {
   console.log(
     `members    ${members.length}, ${resolution.memberVoters} voted on ${entries.length} entries; ${delegated} positions with a delegated part (${casts.length} casts)`,
   );
-  for (const t of resolution.top3)
+  for (const t of resolution.winners)
     console.log(`top ${t.rank}     ${(t.split * 100).toFixed(2)}%  ${t.label}`);
   console.log(`written    ${out}`);
 }

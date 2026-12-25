@@ -5,7 +5,7 @@
  * (lib/delegation/delegate-signal.ts), with no React.
  */
 
-const WINNERS = 3;
+import { DEFAULT_WINNERS } from "./constants";
 
 export type Price = { vaults: Array<{ current_share_price: string }> } | null;
 export type Pos = Array<{ account_id: string; shares: string }>;
@@ -29,7 +29,7 @@ export type Standing = {
   net: number;
   /** members who staked on this entry, either side */
   voters: number;
-  /** share of the reward, 0 to 1 (top 3 only) */
+  /** share of the reward, 0 to 1 (the winners only) */
   split: number;
   rank: number;
   /** members' stakes on this entry, in wei, and how many members per side */
@@ -111,10 +111,13 @@ export function memberVotes(triples: readonly StandingsTriple[]): {
  * The winner split of a quest from the triples of its entries, whose positions
  * are the members' only (see the rules above): each member's stakes are
  * normalised to 1, an entry scores its FOR shares minus its AGAINST shares,
- * floored at 0, and the top 3 share the reward. `totals` is each member's
+ * floored at 0, and the first `winnersMax` above 0 share the reward. `totals` is each member's
  * stake on the quest.
  */
-export function scoreStandings(triples: StandingsTriple[]): {
+export function scoreStandings(
+  triples: StandingsTriple[],
+  winnersMax: number = DEFAULT_WINNERS,
+): {
   standings: Standing[];
   totals: Map<string, number>;
 } {
@@ -160,7 +163,7 @@ export function scoreStandings(triples: StandingsTriple[]): {
     })
     .sort((a, b) => b.score - a.score);
 
-  const winners = scored.filter((s) => s.score > 0).slice(0, WINNERS);
+  const winners = scored.filter((s) => s.score > 0).slice(0, winnersMax);
   const winnersScore = winners.reduce((s, w) => s + w.score, 0);
   const standings: Standing[] = scored.map((s, i) => ({
     ...s,

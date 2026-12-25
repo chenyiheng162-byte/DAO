@@ -48,11 +48,15 @@ vi.mock("@/intuition/multivault", () => ({
   }),
 }));
 
-const schedule = (reward: { amount: number; unit: string } | null) =>
+const schedule = (
+  reward: { amount: number; unit: string } | null,
+  winners: number | null = null,
+) =>
   renderHook(() => useQuestWrites()).result.current.scheduleQuest(QUEST, {
     start: "2026-12-28",
     end: "2027-01-03",
     reward,
+    winners,
   });
 
 beforeEach(() => {
@@ -109,6 +113,33 @@ describe("scheduleQuest: an admin's dates and reward (ADRs 0002, 0009-0011)", ()
       predicateId: "0xc1",
       objectId: "id of ipfs://pinned",
     });
+  });
+
+  it("claims how many entries win beside the reward, or alone (ADR 0180)", async () => {
+    // neither the predicate nor the number is on the graph yet
+    pin.mockImplementation(async (thing) => ({
+      // the pinned thing is `{ name }` here
+      ipfsHash: `ipfs://${(thing as { name: string }).name}`,
+    }));
+    const winners = {
+      subjectId: QUEST,
+      predicateId: "id of ipfs://number of winners",
+      objectId: "id of ipfs://10",
+    };
+    await schedule({ amount: 250, unit: "USDC" }, 10);
+    expect(ensureAtoms).toHaveBeenCalledExactlyOnceWith([
+      "ipfs://number of winners",
+      "ipfs://10",
+      "1798416000",
+      "1799020799",
+    ]);
+    expect(ensureTriples).toHaveBeenCalledExactlyOnceWith([
+      START_CLAIM,
+      { subjectId: QUEST, predicateId: "0xc1", objectId: "0xa1" },
+      winners,
+    ]);
+    await schedule(null, 10);
+    expect(ensureTriples).toHaveBeenLastCalledWith([START_CLAIM, winners]);
   });
 
   it("claims no second reward when one is already set", async () => {

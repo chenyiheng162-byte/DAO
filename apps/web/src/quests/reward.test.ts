@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { cleanReward, formatReward, parseAmount } from "./reward";
+import {
+  cleanReward,
+  formatReward,
+  parseAmount,
+  placeOf,
+  topEntries,
+} from "./reward";
 
 describe("The amount of a reward, as typed", () => {
   it("is whole, with a comma or a space only grouping its digits", () => {
@@ -19,5 +25,19 @@ describe("A reward as the claim says it", () => {
   it("reads as an amount and its currency, and back", () => {
     expect(parseAmount("1500 USDC")).toEqual({ amount: 1500, unit: "USDC" });
     expect(formatReward({ amount: 1500, unit: "USDC" })).toBe("1,500 USDC");
+  });
+});
+
+describe("The winners in words", () => {
+  it("names a place, and the entries that can win", () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 103, 111].map(placeOf)).toEqual(
+      "1st 2nd 3rd 4th 11th 12th 13th 21st 22nd 103rd 111th".split(" "),
+    );
+    expect([1, 2, 3, 10].map(topEntries)).toEqual([
+      "top entry",
+      "top two",
+      "top three",
+      "top 10",
+    ]);
   });
 });

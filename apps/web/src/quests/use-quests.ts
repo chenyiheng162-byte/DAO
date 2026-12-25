@@ -11,6 +11,7 @@ import {
 } from "@intuition-box/core/intuition/queries";
 import {
   BEST_OF,
+  DEFAULT_WINNERS,
   META,
   QUEST_COLLECTION,
   QUEST_DURATION_DAYS,
@@ -39,6 +40,7 @@ import { QUEST_ADMINS } from "@/lib/constants";
 import { useNow } from "@/lib/use-now";
 
 import { adminMetaValue } from "./ontology";
+import { questWinners } from "./reward";
 
 /** Admins whose positions the schedule reads; the indexer's account ids are checksummed. */
 const SCHEDULE_ADMINS = QUEST_ADMINS.map((a) => getAddress(a));
@@ -184,6 +186,8 @@ export interface EndedQuest {
   id: string;
   title: string;
   end: Date;
+  /** How many entries could share its reward (ADR 0180). */
+  winnersMax: number;
 }
 
 /** The quests that ended, by their dates, without the briefs `useQuests` reads. */
@@ -194,7 +198,15 @@ export function useEndedQuests(): EndedQuest[] {
     if (!subject) return [];
     const { stage, end } = questSchedule(subject.as_subject_triples, now);
     return stage === "ended" && end
-      ? [{ id: subject.term_id, title: subject.label || UNNAMED_QUEST, end }]
+      ? [
+          {
+            id: subject.term_id,
+            title: subject.label || UNNAMED_QUEST,
+            end,
+            winnersMax:
+              questWinners(subject.as_subject_triples, end) ?? DEFAULT_WINNERS,
+          },
+        ]
       : [];
   });
 }

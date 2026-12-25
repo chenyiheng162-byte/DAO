@@ -18,7 +18,7 @@ const PROPOSER = "0x00000000000000000000000000000000000000Aa";
 const read = vi.fn<() => object>();
 const schedule = vi.fn<() => object>();
 const entries = vi.fn<(questId?: string) => object[]>();
-const outcome = vi.fn<() => object>();
+const outcome = vi.fn<(quest?: object) => object>();
 const isAdmin = vi.fn<() => boolean>();
 vi.mock("./use-quests", async (original) => ({
   ...(await original<object>()),
@@ -30,7 +30,9 @@ vi.mock("./use-quest-triples", () => ({
     triplesData: { triples: entries(questId) },
   }),
 }));
-vi.mock("./use-quest-outcome", () => ({ useQuestOutcome: () => outcome() }));
+vi.mock("./use-quest-outcome", () => ({
+  useQuestOutcome: (quest: object) => outcome(quest),
+}));
 vi.mock("./use-is-admin", () => ({
   useIsAdmin: () => ({ isAdmin: isAdmin() }),
 }));
@@ -40,6 +42,10 @@ vi.mock("./use-member-names", () => ({
 vi.mock("./ontology", async (original) => ({
   ...(await original<object>()),
   useAtomIdByLabel: () => ({ data: "0xlist", isLoading: false }),
+}));
+vi.mock("@/lib/constants", async (original) => ({
+  ...(await original<object>()),
+  QUEST_ADMINS: ["0x868fe5943fc9f1f515b72601951efa20b693daf0"],
 }));
 vi.mock("@/lib/use-auth", () => ({
   useAuth: () => ({ authenticated: false }),
@@ -311,6 +317,49 @@ describe("A quest's page", () => {
     expect(screen.queryByRole("link", { name: "Submit an entry" })).toBeNull();
     expect(screen.getByText(/2 of 12 members voted/)).toBeTruthy();
     expect(screen.getByText(/Counted at block 9595542/)).toBeTruthy();
+  });
+
+  it("shares the reward between as many entries as an admin claimed (ADR 0180)", () => {
+    read.mockReturnValue({
+      ...read(),
+      atom: {
+        ...atom,
+        as_subject_triples: [
+          ...atom.as_subject_triples,
+          {
+            creator_id: "0x868fE5943fc9F1f515b72601951eFA20B693Daf0",
+            created_at: "2026-12-05T12:00:00Z",
+            predicate: { label: "number of winners" },
+            object: { label: "10" },
+          },
+          {
+            creator_id: "0x868fE5943fc9F1f515b72601951eFA20B693Daf0",
+            created_at: "2026-12-05T12:00:00Z",
+            predicate: { label: "total cash prize" },
+            object: { label: "1200 USDC" },
+          },
+        ],
+      },
+    });
+    outcome.mockReturnValue({
+      ...outcome(),
+      standings: ["0xac", "0xbc", "0xcc", "0xdc"].map((tripleId, i) => ({
+        tripleId,
+        label: `Entry ${i + 1}`,
+        split: 0.25,
+        score: 1,
+      })),
+    });
+    open("ended");
+    const asked = outcome.mock.calls.flatMap(([quest]) =>
+      quest ? [quest] : [],
+    );
+    expect(asked).toContainEqual(expect.objectContaining({ winnersMax: 10 }));
+    expect(
+      screen.getByText(/The top 10 entries share the reward/),
+    ).toBeTruthy();
+    expect(screen.getByText("4th")).toBeTruthy();
+    expect(panel().getByText("Shared by the top 10 entries")).toBeTruthy();
   });
 
   it("has its end in its activity, once it has ended", () => {

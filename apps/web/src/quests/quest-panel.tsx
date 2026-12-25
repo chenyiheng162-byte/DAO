@@ -20,7 +20,7 @@ import { useAccountNames } from "@/members/use-account-names";
 import { LaterDates } from "./later-dates";
 import { formatDays } from "./quest-dates";
 import { QuestPhaseNote } from "./quest-phase-note";
-import { formatReward, type QuestReward } from "./reward";
+import { formatReward, topEntries, type QuestReward } from "./reward";
 import { useQuestSupport } from "./use-quest-support";
 import { questLaterDates } from "./use-quests";
 
@@ -34,6 +34,8 @@ export interface QuestPanelProps {
   /** 'UTC' when the dates are timestamps: they are read as UTC days (ADR 0010). */
   timeZone?: "UTC";
   reward: QuestReward | null;
+  /** How many entries can share it. */
+  winnersMax: number;
   /** Undefined while they are read. */
   entryCount?: number;
   userAddress?: string;
@@ -47,6 +49,7 @@ export function QuestPanel({
   end,
   timeZone,
   reward,
+  winnersMax,
   entryCount,
   userAddress,
 }: QuestPanelProps) {
@@ -83,7 +86,9 @@ export function QuestPanel({
             <>
               {formatReward(reward)}
               <span className="block text-muted">
-                Shared by the top three entries
+                {winnersMax === 1
+                  ? "For the top entry"
+                  : `Shared by the ${topEntries(winnersMax)} entries`}
               </span>
             </>
           ) : (

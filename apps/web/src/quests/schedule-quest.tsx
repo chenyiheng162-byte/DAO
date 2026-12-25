@@ -1,7 +1,11 @@
 import { useId, useState, type FormEvent } from "react";
 
 import type { AtomWithTriples } from "@intuition-box/core/intuition/queries";
-import { DEFAULT_REWARD } from "@intuition-box/core/quests/constants";
+import {
+  DEFAULT_REWARD,
+  DEFAULT_WINNERS,
+  META,
+} from "@intuition-box/core/quests/constants";
 import {
   isCalendarDay,
   nextFreeWeek,
@@ -10,6 +14,7 @@ import {
   type QuestDays,
 } from "@intuition-box/core/quests/quest-days";
 import { utcDayEnd, utcDayStart } from "@intuition-box/core/quests/schedule";
+import { parseWinners } from "@intuition-box/core/quests/winners";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@waveso/ui/button";
 import {
@@ -36,6 +41,8 @@ import {
   formatReward,
   parseAmount,
   questReward,
+  questWinners,
+  topEntries,
   type QuestReward,
 } from "./reward";
 import { useIsAdmin } from "./use-is-admin";
@@ -88,7 +95,7 @@ export function ScheduleQuest({ quest }: ScheduleQuestProps) {
 }
 
 interface Problem {
-  field: "start" | "end" | "reward" | "currency";
+  field: "start" | "end" | "reward" | "currency" | "winners";
   message: string;
 }
 
@@ -96,6 +103,8 @@ interface Problem {
 function problemOf(
   { start, end }: QuestDays,
   reward: QuestReward | null,
+  winners: number | null,
+  isWinnersTaken: boolean,
   today: string,
 ): Problem | null {
   if (!isCalendarDay(start))
@@ -116,14 +125,26 @@ function problemOf(
       field: "currency",
       message: "Say what the reward is paid in, such as USDC.",
     };
+  if (!winners)
+    return {
+      field: "winners",
+      message: "Set how many entries can win, 1 or more.",
+    };
+  if (isWinnersTaken)
+    return {
+      field: "winners",
+      message:
+        "Someone who isn’t an admin already made this claim, so it wouldn’t count. Set another number.",
+    };
   return null;
 }
 
 /**
  * The days and the reward, at the next free week and the usual reward until an
  * admin changes them. Publishes (quest, starts_on, date), (quest, ends_on,
- * date) and (quest, total cash prize, "250 USDC"); how the top three share it
- * comes from the members' votes.
+ * date) and (quest, total cash prize, "250 USDC"), and
+ * (quest, number of winners, "10") when it isn't the usual three. How the
+ * winners share the reward comes from the members' votes.
  */
 function ScheduleForm({ quest }: ScheduleQuestProps) {
   const id = useId();
@@ -154,8 +175,23 @@ function ScheduleForm({ quest }: ScheduleQuestProps) {
   const claimedReward = questReward(quest.as_subject_triples);
   const reward = claimedReward ?? parseAmount(`${amount} ${ticker}`);
 
+  const [winnersTyped, setWinnersTyped] = useState(String(DEFAULT_WINNERS));
+  const claimedWinners = questWinners(quest.as_subject_triples, null);
+  const winners = claimedWinners ?? parseWinners(winnersTyped);
+  const setsWinners = !claimedWinners && winners !== DEFAULT_WINNERS;
+  // a claim exists once, under whoever made it first: an admin can't make it again
+  const isWinnersTaken =
+    setsWinners &&
+    quest.as_subject_triples.some(
+      (t) =>
+        t.predicate?.label === META.winners &&
+        t.object?.label === String(winners),
+    );
+
   const today = utcDayOf(now);
-  const problem = isFinding ? null : problemOf(days, reward, today);
+  const problem = isFinding
+    ? null
+    : problemOf(days, reward, winners, isWinnersTaken, today);
   const isReady = !isFinding && !problem;
   /** What every field shares, and says when it is the one to fix. */
   const fieldProps = (field: Problem["field"]) => ({
@@ -190,6 +226,7 @@ function ScheduleForm({ quest }: ScheduleQuestProps) {
         await scheduleQuest(quest.term_id as Hex, {
           ...days,
           reward: claimedReward ? null : reward,
+          winners: setsWinners ? winners : null,
         });
       } catch (err) {
         // stopped halfway, the reward may be set: read it before another try
@@ -263,6 +300,18 @@ function ScheduleForm({ quest }: ScheduleQuestProps) {
             </Field>
           </>
         )}
+        {!claimedWinners && (
+          <Field id={`${id}-winners`} label="Winners">
+            <Input
+              {...fieldProps("winners")}
+              inputMode="numeric"
+              autoComplete="off"
+              maxLength={4}
+              value={winnersTyped}
+              onChange={(e) => setWinnersTyped(e.target.value.trim())}
+            />
+          </Field>
+        )}
       </div>
       <div className="space-y-2 text-xs leading-relaxed text-muted">
         {isFinding && <p>Finding the next free week…</p>}
@@ -271,12 +320,12 @@ function ScheduleForm({ quest }: ScheduleQuestProps) {
             {problem.message}
           </p>
         )}
-        {isReady && reward && (
+        {isReady && reward && winners && (
           <>
             <p>
               Entries open {days.start > today ? `on ${first}` : "at once"} and
-              close at the end of {last}, in UTC. The top three share{" "}
-              {formatReward(reward)}
+              close at the end of {last}, in UTC. The {topEntries(winners)}{" "}
+              {winners === 1 ? "gets" : "share"} {formatReward(reward)}
               {claimedReward && ", which an admin has already set"}.
             </p>
             {clash && (
@@ -290,7 +339,10 @@ function ScheduleForm({ quest }: ScheduleQuestProps) {
                 free.
               </p>
             )}
-            <ScheduleCost setsReward={!claimedReward} />
+            <ScheduleCost
+              setsReward={!claimedReward}
+              setsWinners={setsWinners}
+            />
           </>
         )}
       </div>
@@ -309,7 +361,13 @@ function ScheduleForm({ quest }: ScheduleQuestProps) {
 }
 
 /** What publishing costs at most, when none of it is on the graph yet. */
-function ScheduleCost({ setsReward }: { setsReward: boolean }) {
+function ScheduleCost({
+  setsReward,
+  setsWinners,
+}: {
+  setsReward: boolean;
+  setsWinners: boolean;
+}) {
   const { data: config } = useProtocolConfig();
   if (!config)
     return (
@@ -317,7 +375,8 @@ function ScheduleCost({ setsReward }: { setsReward: boolean }) {
     );
   const { atomCost, tripleCost, minDeposit } = config;
   const dates = 2n * atomCost;
-  const claims = (setsReward ? 3n : 2n) * tripleCost;
+  const claims =
+    BigInt(2 + Number(setsReward) + Number(setsWinners)) * tripleCost;
   const stakes = 2n * minDeposit;
   return (
     <p>
@@ -328,6 +387,8 @@ function ScheduleCost({ setsReward }: { setsReward: boolean }) {
       the dates.
       {setsReward &&
         ` A reward no quest has offered before adds ${fmtTrust(atomCost)}.`}
+      {setsWinners &&
+        ` A number of winners no quest has had before adds up to ${fmtTrust(2n * atomCost)}.`}
     </p>
   );
 }

@@ -54,11 +54,13 @@ describe("useEndedQuests", () => {
         title: "Ship a video",
         // its last instant (ADR 0010)
         end: new Date("2026-12-13T23:59:59.999Z"),
+        winnersMax: 3,
       },
       {
         id: "0xunnamed",
         title: "Unnamed quest",
         end: new Date("2026-12-05T23:59:59.999Z"),
+        winnersMax: 3,
       },
     ]);
   });

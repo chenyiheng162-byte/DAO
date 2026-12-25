@@ -227,7 +227,7 @@ describe("buildResolution", () => {
     chainId: 13579,
     multivault: addr(0xaa),
     curveId: 1n,
-    quest: { id: id(0x99), label: "A quest" },
+    quest: { id: id(0x99), label: "A quest", winnersMax: 3 },
     snapshot: {
       block: 500n,
       timestamp: 1_800_000_002,
@@ -310,9 +310,9 @@ describe("buildResolution", () => {
     expect(out.memberVoters).toBe(2);
   });
 
-  it("lists the top 3 and the AGAINST position of a member", () => {
+  it("lists the winners and the AGAINST position of a member", () => {
     const out = buildResolution(input);
-    expect(out.top3.map((t) => t.entryId)).toEqual([
+    expect(out.winners.map((t) => t.entryId)).toEqual([
       entries[0].entryId,
       entries[1].entryId,
     ]);
@@ -323,6 +323,17 @@ describe("buildResolution", () => {
       [entries[2].entryId, "AGAINST", String(20n * E18)],
     ]);
     expect(out.members.map((m) => m.address)).toEqual([A, B]);
+  });
+
+  it("gives the reward to as many entries as the quest says", () => {
+    const one = buildResolution({
+      ...input,
+      quest: { ...input.quest, winnersMax: 1 },
+    });
+    expect(one.winnersMax).toBe(1);
+    expect(one.winners.map((w) => [w.entryId, w.split])).toEqual([
+      [entries[0].entryId, 1],
+    ]);
   });
 
   it("shows the part of a position a delegate cast, capped at what is still held", () => {
