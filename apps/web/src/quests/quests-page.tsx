@@ -1,8 +1,10 @@
 import { Link } from "react-router";
 
 import type { Stage } from "@intuition-box/core/dao/stage";
+import { Alert } from "@waveso/ui/alert";
 
 import { ButtonLink } from "@/components/button-link";
+import { OnOtherNetwork } from "@/components/network-switch";
 import { useComposerHref } from "@/components/use-composer-href";
 import { ViewNote } from "@/components/view";
 import { useAccountNames } from "@/members/use-account-names";
@@ -13,6 +15,7 @@ import { QuestProperties } from "./quest-properties";
 import { QUEST_VIEW, type QuestItem } from "./quest-view";
 import { PROPOSAL_CLAIM, useQuestSupport } from "./use-quest-support";
 import { useQuests } from "./use-quests";
+import { useLiveQuestElsewhere } from "./use-quests-elsewhere";
 
 /** Weighing the proposals against each other. */
 const STAKES = {
@@ -31,6 +34,8 @@ export interface QuestsPageProps {
 /** Every quest, from the proposals to the ones that ended, by stage. */
 export function QuestsPage({ userAddress }: QuestsPageProps) {
   const { quests, isLoading, error } = useQuests();
+  const hasNoLive =
+    !isLoading && !error && quests.every((quest) => quest.stage !== "live");
   const support = useQuestSupport(userAddress);
   const { nameOf } = useAccountNames(quests.map((quest) => quest.proposer));
   const items: QuestItem[] = quests.map((quest) => ({
@@ -53,6 +58,8 @@ export function QuestsPage({ userAddress }: QuestsPageProps) {
           How a week goes
         </Link>
       </p>
+
+      {hasNoLive && <LiveElsewhere />}
 
       <div className="mt-6">
         {error ? (
@@ -85,6 +92,20 @@ export function QuestsPage({ userAddress }: QuestsPageProps) {
         )}
       </div>
     </div>
+  );
+}
+
+/** With no live quest here, the way to the one the other network has. */
+function LiveElsewhere() {
+  const quest = useLiveQuestElsewhere();
+  return (
+    quest && (
+      <Alert className="mt-6">
+        <div>
+          <OnOtherNetwork {...quest} href={`/quests/${quest.id}`} />
+        </div>
+      </Alert>
+    )
   );
 }
 

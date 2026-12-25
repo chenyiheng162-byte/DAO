@@ -20,10 +20,12 @@ import {
 } from "@/components/composer-draft";
 import { ComposerForm } from "@/components/composer-form";
 import { Field } from "@/components/forms";
+import { OnOtherNetwork } from "@/components/network-switch";
 import { isHttpUrl } from "@/lib/is-http-url";
 
 import { useQuestWrites } from "./ontology";
 import { useQuests } from "./use-quests";
+import { useLiveQuestElsewhere } from "./use-quests-elsewhere";
 
 /** The draft's fields an entry fills. The quest stays, for the next entry. */
 const FIELDS: DraftField[] = ["title", "description", "link"];
@@ -84,13 +86,7 @@ export function SubmitEntry({ questId }: SubmitEntryProps) {
     };
   };
 
-  if (!isLoading && live.length === 0) {
-    return (
-      <p className="text-sm text-muted">
-        No quest is live right now. Entries open when the next quest starts.
-      </p>
-    );
-  }
+  if (!isLoading && live.length === 0) return <NoLiveQuest />;
 
   return (
     <ComposerForm
@@ -174,5 +170,21 @@ export function SubmitEntry({ questId }: SubmitEntryProps) {
         />
       </Field>
     </ComposerForm>
+  );
+}
+
+/** No quest to enter here: the other network may have one. */
+function NoLiveQuest() {
+  const elsewhere = useLiveQuestElsewhere();
+  return (
+    <div className="text-sm text-muted">
+      {elsewhere ? (
+        <OnOtherNetwork {...elsewhere} />
+      ) : (
+        <p>
+          No quest is live right now. Entries open when the next quest starts.
+        </p>
+      )}
+    </div>
   );
 }

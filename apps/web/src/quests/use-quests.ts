@@ -144,7 +144,19 @@ export function questLaterDates(
 /** What the list of quests is cached under, for the page of one of them. */
 const LIST = "quests";
 
-/** Every quest: triples `(quest, "best of", "Intuition.box Quest")`, from anyone, one per quest. */
+/** What reads every quest: triples `(quest, "best of", "Intuition.box Quest")`, from anyone, the newest first. */
+export const questClaims = (curveId: string): GetTriplesDetailedVars => ({
+  where: {
+    predicate: { label: { _eq: BEST_OF } },
+    object: { label: { _eq: QUEST_COLLECTION } },
+  },
+  limit: 200,
+  orderBy: [{ created_at: "desc" }],
+  curveId,
+  admins: SCHEDULE_ADMINS,
+});
+
+/** Every quest's claim, one per quest. */
 function useQuestClaims(enabled: boolean) {
   const curveId = useCurveId();
   const {
@@ -154,16 +166,7 @@ function useQuestClaims(enabled: boolean) {
   } = useIntuitionQuery<GetTriplesDetailedData, GetTriplesDetailedVars>(
     [LIST],
     GET_TRIPLES_DETAILED,
-    {
-      where: {
-        predicate: { label: { _eq: BEST_OF } },
-        object: { label: { _eq: QUEST_COLLECTION } },
-      },
-      limit: 200,
-      orderBy: [{ created_at: "desc" }],
-      curveId,
-      admins: SCHEDULE_ADMINS,
-    },
+    questClaims(curveId),
     { enabled, live: true },
   );
 

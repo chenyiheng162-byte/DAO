@@ -35,8 +35,14 @@ import {
   useQuestAtom,
   type QuestIpfsData,
 } from "./use-quests";
+import { useQuestElsewhere } from "./use-quests-elsewhere";
 
 const PAGE = { href: "/quests", label: "Quests" };
+const MISSING = {
+  title: "No quest at this address",
+  page: PAGE,
+  others: { href: PAGE.href, label: "See every quest" },
+};
 
 export interface QuestPageProps {
   /** The quest's atom, by its term ID. */
@@ -46,19 +52,26 @@ export interface QuestPageProps {
 
 /** One quest on one page, from its brief to its results. */
 export function QuestPage({ id, userAddress }: QuestPageProps) {
-  const { atom, ipfs, isLoading, error } = useQuestAtom(id);
+  const { atom, ipfs, isLoading, error, notFound } = useQuestAtom(id);
   if (isLoading) return <ItemPageSkeleton kind="Quest" />;
+  if (notFound) return <MissingQuest id={id} />;
   if (!atom)
     return (
-      <MissingItem
-        title="No quest at this address"
-        // an address that isn't a term ID reads as an error too, and leads nowhere
-        hasError={!!error && isTermId(id)}
-        page={PAGE}
-        others={{ href: PAGE.href, label: "See every quest" }}
-      />
+      // an address that isn't a term ID reads as an error too, and leads nowhere
+      <MissingItem {...MISSING} hasError={!!error && isTermId(id)} />
     );
   return <Quest atom={atom} ipfs={ipfs} userAddress={userAddress} />;
+}
+
+/** No quest here: the other network may have it. */
+function MissingQuest({ id }: Pick<QuestPageProps, "id">) {
+  return (
+    <MissingItem
+      {...MISSING}
+      hasError={false}
+      elsewhere={useQuestElsewhere(id)}
+    />
+  );
 }
 
 function Quest({
