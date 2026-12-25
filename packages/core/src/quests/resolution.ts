@@ -227,7 +227,8 @@ const standingSchema = z.object({
 
 /** One JSON file per quest (ADR 0022). */
 export const resolutionSchema = z.object({
-  version: z.literal(1),
+  /** 2: `top3` became `winners`, and `winnersMax` says how many there can be (ADR 0180) */
+  version: z.literal(2),
   quest: z.object({ id: hex, label: z.string() }),
   chainId: z.number().int(),
   multivault: address,
@@ -251,7 +252,9 @@ export const resolutionSchema = z.object({
   ),
   memberVoters: z.number().int(),
   standings: z.array(standingSchema),
-  top3: z.array(
+  /** how many entries can share the reward */
+  winnersMax: z.number().int(),
+  winners: z.array(
     z.object({
       rank: z.number().int(),
       entryId: hex,
@@ -267,7 +270,8 @@ export type SnapshotInput = {
   chainId: number;
   multivault: Address;
   curveId: bigint;
-  quest: { id: Hex; label: string | null };
+  /** `winnersMax`: how many entries can share its reward */
+  quest: { id: Hex; label: string | null; winnersMax: number };
   snapshot: {
     block: bigint;
     timestamp: number;
@@ -328,7 +332,7 @@ export function buildResolution(input: SnapshotInput): Resolution {
     positions: positionsOn(e.tripleId),
     counter_positions: positionsOn(e.counterId),
   }));
-  const { standings, totals } = scoreStandings(rows);
+  const { standings, totals } = scoreStandings(rows, input.quest.winnersMax);
   const memberVoters = [...totals.values()].filter((v) => v > 0).length;
 
   const memberRows = members.map((m) => ({
@@ -389,7 +393,7 @@ export function buildResolution(input: SnapshotInput): Resolution {
   });
 
   return {
-    version: 1,
+    version: 2,
     quest: { id: input.quest.id, label: input.quest.label ?? "Untitled quest" },
     chainId: input.chainId,
     multivault: getAddress(input.multivault),
@@ -404,7 +408,8 @@ export function buildResolution(input: SnapshotInput): Resolution {
     members: memberRows,
     memberVoters,
     standings: standings.map(standing),
-    top3: standings
+    winnersMax: input.quest.winnersMax,
+    winners: standings
       .filter((s) => s.split > 0)
       .map((s) => ({
         rank: s.rank,

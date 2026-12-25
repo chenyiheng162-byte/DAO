@@ -21,7 +21,8 @@ export type { Standing } from "@intuition-box/core/quests/score-standings";
  *   (FOR and AGAINST) are normalised to sum to 1, whatever the amounts. 1 TRUST
  *   over ten entries weighs the same as 1000 TRUST on one.
  * - Entry score = Σ over members of (FOR share − AGAINST share), floored at 0.
- * - The top 3 entries share the reward in proportion to their scores.
+ * - The first entries share the reward in proportion to their scores: three,
+ *   unless an admin claimed another number (ADR 0180).
  */
 
 const MEMBERS = /* GraphQL */ `
@@ -118,7 +119,10 @@ export function useQuestMembers() {
 }
 
 /** A quest's standings: the members' vote on its entries. */
-export function useQuestStandings(questId: string | undefined) {
+export function useQuestStandings(
+  questId: string | undefined,
+  winnersMax: number,
+) {
   return useClaimStandings(
     ["quest-standings"],
     questId
@@ -127,6 +131,7 @@ export function useQuestStandings(questId: string | undefined) {
           predicate: { label: { _eq: BEST_OF } },
         }
       : undefined,
+    winnersMax,
   );
 }
 
@@ -137,6 +142,7 @@ export function useQuestStandings(questId: string | undefined) {
 export function useClaimStandings(
   key: readonly unknown[],
   where: Record<string, unknown> | undefined,
+  winnersMax?: number,
 ) {
   const curveId = useCurveId();
   const {
@@ -155,7 +161,10 @@ export function useClaimStandings(
     { enabled: !!where && !loadingMembers, live: true },
   );
 
-  const { standings, totals } = scoreStandings(q.data?.triples ?? []);
+  const { standings, totals } = scoreStandings(
+    q.data?.triples ?? [],
+    winnersMax,
+  );
 
   return {
     standings,

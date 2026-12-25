@@ -87,6 +87,21 @@ describe("scoreStandings", () => {
     expect(standings.reduce((s, x) => s + x.split, 0)).toBeCloseTo(1);
   });
 
+  it("splits it between as many entries as asked, and never below zero", () => {
+    const triples = [
+      ...[5n, 4n, 3n, 2n].map((shares, i) =>
+        entry(`${i}`, [[A, shares * E18]]),
+      ),
+      entry("against", [], [[A, E18]]),
+    ];
+    const winners = (max: number) =>
+      winnersOf(scoreStandings(triples, max).standings);
+    expect(winners(1).map((w) => w.split)).toEqual([1]);
+    expect(winners(4)).toHaveLength(4);
+    expect(winners(10)).toHaveLength(4);
+    expect(winners(10).reduce((s, w) => s + w.split, 0)).toBeCloseTo(1);
+  });
+
   it("gives nothing to anyone when no entry has a positive score", () => {
     const { standings } = scoreStandings([entry("1", [], [[A, E18]])]);
     expect(standings[0].split).toBe(0);

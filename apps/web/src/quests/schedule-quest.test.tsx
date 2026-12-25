@@ -27,6 +27,10 @@ vi.mock("./ontology", () => ({
     label: string,
   ) => claims.find((c) => c.predicate.label === label)?.object.label,
 }));
+vi.mock("@/lib/constants", async (original) => ({
+  ...(await original<object>()),
+  questAdmins: () => ["0x868fe5943fc9f1f515b72601951efa20b693daf0"],
+}));
 vi.mock("@/lib/use-auth", () => ({ useAuth: () => ({ authenticated: true }) }));
 vi.mock("@/intuition/indexer", () => ({ refreshAfterTx: () => refresh() }));
 const costs = vi.fn<() => object | undefined>();
@@ -37,6 +41,13 @@ vi.mock("@/intuition/multivault", () => ({
 const reward = (label: string) => ({
   creator_id: ADMIN,
   predicate: { label: "total cash prize" },
+  object: { label },
+});
+
+const winners = (label: string, by = ADMIN) => ({
+  creator_id: by,
+  created_at: "2026-12-22T10:00:00Z",
+  predicate: { label: "number of winners" },
   object: { label },
 });
 
@@ -151,6 +162,7 @@ describe("ScheduleQuest: an admin's decision on a proposal", () => {
       start: "2027-01-04",
       end: "2027-01-17",
       reward: { amount: 1500, unit: "TRUST" },
+      winners: null,
     });
     // what is being published can't change under it
     expect(field("Starts on").disabled).toBe(true);
@@ -165,6 +177,8 @@ describe("ScheduleQuest: an admin's decision on a proposal", () => {
     ["Ends on", "2026-12-20", "The last day can’t come before the first."],
     ["Reward", "", "Set a reward above 0."],
     ["Reward", "0", "Set a reward above 0."],
+    ["Winners", "0", "Set how many entries can win, 1 or more."],
+    ["Winners", "ten", "Set how many entries can win, 1 or more."],
     ["Currency", "", "Say what the reward is paid in, such as USDC."],
   ])("refuses %s at “%s”, beside the field", (label, value, message) => {
     open();
@@ -208,7 +222,51 @@ describe("ScheduleQuest: an admin's decision on a proposal", () => {
         start: "2026-12-28",
         end: "2027-01-03",
         reward: null,
+        winners: null,
       }),
+    );
+  });
+
+  it("publishes how many entries win when it isn't three, and says it first (ADR 0180)", async () => {
+    open();
+    expect(field("Winners").value).toBe("3");
+    type("Winners", "1");
+    expect(screen.getByText(/The top entry gets 250 USDC\./)).toBeTruthy();
+    type("Winners", "10");
+    expect(screen.getByText(/The top 10 share 250 USDC\./)).toBeTruthy();
+    // one claim more, and at most two atoms
+    expect(screen.getByText(/^You pay/).textContent).toBe(
+      "You pay up to 0.62 tTRUST in four wallet transactions at most, with 0.2 tTRUST to create the dates, 0.4 tTRUST for the claims and 0.02 tTRUST staked on the dates. A reward no quest has offered before adds 0.1 tTRUST. A number of winners no quest has had before adds up to 0.2 tTRUST.",
+    );
+    fireEvent.click(publish());
+    await waitFor(() =>
+      expect(scheduleQuest).toHaveBeenCalledExactlyOnceWith(
+        ID,
+        expect.objectContaining({ winners: 10 }),
+      ),
+    );
+  });
+
+  it("refuses a number someone else already claimed, which an admin can't claim again", () => {
+    open([winners("10", "0x0478C3b20204AB3ab93241dFF3a04fA178Ae0F74")]);
+    expect(publish().disabled).toBe(false);
+    type("Winners", "10");
+    expect(publish().disabled).toBe(true);
+    expect(screen.getByText(/isn’t an admin already made this/)).toBeTruthy();
+    type("Winners", "9");
+    expect(publish().disabled).toBe(false);
+  });
+
+  it("keeps a number of winners an admin has already set", async () => {
+    open([winners("5")]);
+    expect(screen.queryByLabelText("Winners")).toBeNull();
+    expect(screen.getByText(/The top 5 share 250 USDC\./)).toBeTruthy();
+    fireEvent.click(publish());
+    await waitFor(() =>
+      expect(scheduleQuest).toHaveBeenCalledExactlyOnceWith(
+        ID,
+        expect.objectContaining({ winners: null }),
+      ),
     );
   });
 

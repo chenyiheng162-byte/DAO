@@ -66,16 +66,18 @@ export function QuestParticipation({
   start,
   end,
   timeZone,
+  winnersMax,
 }: {
   questId: string;
   start: Date;
   end: Date;
   timeZone?: string;
+  winnersMax: number;
 }) {
   const now = useNow(60_000);
   const feed = useActivityFeed({ questId, limit: EVENTS });
   const events = useMemo(() => feed.events.filter(isStake), [feed.events]);
-  const outcome = useQuestOutcome({ questId, end });
+  const outcome = useQuestOutcome({ questId, end, winnersMax });
   const data = useMemo(
     () => participation(events, { start, end, timeZone }),
     [events, start, end, timeZone],

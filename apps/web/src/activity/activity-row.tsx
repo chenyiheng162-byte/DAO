@@ -195,13 +195,17 @@ function DatesRow({
  * than that it ended.
  */
 function EndRow({
-  quest: { id, title, end },
+  quest: { id, title, end, winnersMax },
   place,
 }: {
   quest: EndedQuest;
   place: ActivityPlace;
 }) {
-  const { closed, isLoading } = useQuestAtClose({ questId: id, end });
+  const { closed, isLoading } = useQuestAtClose({
+    questId: id,
+    end,
+    winnersMax,
+  });
   const [first, ...others] = winnersOf(closed?.standings ?? []).map(
     ({ tripleId, label }) => (
       <span key={tripleId} className="font-medium text-contrast">
@@ -244,7 +248,8 @@ function EndRow({
             , won by {first}
             {others.length > 0 && ", then "}
             {others[0]}
-            {others[1] && <> and {others[1]}</>}
+            {others.length === 2 && <> and {others[1]}</>}
+            {others.length > 2 && ` and ${others.length - 1} more`}
           </>
         ) : (
           " with no winner"

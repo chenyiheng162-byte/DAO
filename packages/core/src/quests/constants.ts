@@ -15,6 +15,7 @@ export const META = {
   startsOn: "starts_on",
   endsOn: "ends_on",
   reward: "total cash prize",
+  winners: "number of winners",
 } as const;
 
 /**
@@ -27,5 +28,7 @@ export const MEMBER_ORGS = ["intuition.box", "Intuition Box"];
 
 /** One quest every week. */
 export const QUEST_DURATION_DAYS = 7;
-/** $250 per quest; the top 3 entries share it by member votes (standings.ts). */
+/** $250 per quest; its first entries share it by member votes (standings.ts). */
 export const DEFAULT_REWARD = { amount: 250, ticker: "USDC" };
+/** Entries that share a reward, unless an admin claims another number (ADR 0180). */
+export const DEFAULT_WINNERS = 3;

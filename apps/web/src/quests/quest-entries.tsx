@@ -25,11 +25,10 @@ import { StakeDistribution } from "@/voting/stake-distribution";
 import { usePerspective } from "@/voting/use-perspective";
 
 import { MemberBreakdown } from "./member-breakdown";
-import type { QuestReward } from "./reward";
+import { placeOf, topEntries, type QuestReward } from "./reward";
 import { useMemberNames } from "./use-member-names";
 import { useQuestOutcome } from "./use-quest-outcome";
 
-const PLACES = ["1st", "2nd", "3rd"];
 const fmt = (n: number) =>
   n.toLocaleString(undefined, { maximumFractionDigits: 2 });
 
@@ -55,6 +54,8 @@ export interface QuestEntriesProps {
   entries: GetTriplesWithPositionsData;
   end?: Date | null;
   reward: QuestReward | null;
+  /** How many entries can share it. */
+  winnersMax: number;
   /** The quest has ended: the ranking the members' votes left, with nothing to move. */
   isClosed: boolean;
   userAddress?: string;
@@ -70,10 +71,11 @@ export function QuestEntries({
   entries,
   end,
   reward,
+  winnersMax,
   isClosed,
   userAddress,
 }: QuestEntriesProps) {
-  const members = useQuestOutcome({ questId, end });
+  const members = useQuestOutcome({ questId, end, winnersMax });
   const nameOf = useMemberNames();
   const { authenticated } = useAuth();
   const submitHref = useComposerHref("entry", questId);
@@ -125,11 +127,15 @@ export function QuestEntries({
   const prizeOf = (tripleId: string) => {
     const i = winners.findIndex((w) => w.tripleId === tripleId);
     if (i < 0)
-      return <span className="text-sm text-muted">Not in the top three</span>;
+      return (
+        <span className="text-sm text-muted">
+          Not {winnersMax === 1 ? "the" : "in the"} {topEntries(winnersMax)}
+        </span>
+      );
     return (
       <span className="inline-flex flex-wrap items-baseline gap-x-2 text-sm">
         <span className="rounded-full border border-primary/40 bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-          {PLACES[i]} place
+          {placeOf(i + 1)} place
         </span>
         {reward && (
           <span className="text-base font-semibold text-contrast tabular-nums">

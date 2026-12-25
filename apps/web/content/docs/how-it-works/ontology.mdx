@@ -12,7 +12,10 @@ description: The atoms, predicates and triples that make up a quest, its entries
     value="1"
     label="predicate, best of, for both levels: entry to quest, quest to collection"
   />
-  <Fact value="3" label="winners share the reward, picked by members' votes" />
+  <Fact
+    value="3"
+    label="winners share the reward by default, picked by members' votes"
+  />
 </Facts>
 
 This page lists the claims, who creates each one and whose stake makes it count.
@@ -37,6 +40,7 @@ On a quest, staking FOR or AGAINST an entry's claim is the vote.
 | `(quest, starts_on, <unix time>)`                 | An admin                           | A listed admin holds shares on it | The quest's start.                                                                                                          |
 | `(quest, ends_on, <unix time>)`                   | An admin                           | A listed admin holds shares on it | The quest's end, its last second.                                                                                           |
 | `(quest, total cash prize, <amount ticker>)`      | An admin                           | An admin created it               | The reward, for example `250 USDC`.                                                                                         |
+| `(quest, number of winners, <number>)`            | An admin                           | The first an admin made in time   | How many entries share the reward, for example `10`. Three without it.                                                      |
 | `(account, is member of, intuition.box)`          | Anyone                             | An admin holds a FOR stake on it  | The account is a member: its votes pick the winners.                                                                        |
 | `(value, is value of, intuition.box)`             | Anyone                             | Existing                          | A value proposed for the DAO. Stakes FOR and AGAINST rank the values.                                                       |
 | `(budget line, is budget line of, intuition.box)` | Anyone                             | Existing                          | A line members ask the monthly budget to pay for. Each line's net stake gives its share of the split members ask for.       |
@@ -215,7 +219,7 @@ An entry's score is the sum, over members, of the member's FOR share minus its A
 
 ### Split
 
-The top 3 entries share the reward in proportion to their scores.
+The top 3 entries, or as many as `number of winners` says, share the reward in proportion to their scores.
 
 </Step>
 </Steps>

@@ -6,11 +6,12 @@ import { Skeleton } from "@waveso/ui/skeleton";
 
 import { ViewNote } from "@/components/view";
 
-import type { QuestReward } from "./reward";
+import { placeOf, topEntries, type QuestReward } from "./reward";
 import { useQuestOutcome } from "./use-quest-outcome";
 
-const PLACES = ["1st", "2nd", "3rd"];
-const BARS = ["bg-primary", "bg-primary/60", "bg-primary/30"];
+/** The first two places stand out, and the ones after them look alike. */
+const barOf = (i: number) =>
+  ["bg-primary", "bg-primary/60"][i] ?? "bg-primary/30";
 
 const fmt = (n: number) =>
   n.toLocaleString(undefined, { maximumFractionDigits: 2 });
@@ -20,12 +21,14 @@ export interface QuestResultsProps {
   /** Past it, the votes are the ones at the close. */
   end: Date;
   reward: QuestReward | null;
+  /** How many entries can share it. */
+  winnersMax: number;
   /** The quest has ended. While it runs, these are the results if it ended now. */
   isFinal: boolean;
 }
 
 /**
- * The three entries the members' votes put first, and how they share the
+ * The entries the members' votes put first, and how they share the
  * reward: live while the quest runs, then as the votes stood at its close
  * (use-quest-outcome.ts).
  */
@@ -33,9 +36,10 @@ export function QuestResults({
   questId,
   end,
   reward,
+  winnersMax,
   isFinal,
 }: QuestResultsProps) {
-  const outcome = useQuestOutcome({ questId, end });
+  const outcome = useQuestOutcome({ questId, end, winnersMax });
   const winners = winnersOf(outcome.standings);
   const percents = wholePercents(winners.map((w) => w.split));
 
@@ -69,7 +73,9 @@ export function QuestResults({
         {outcome.memberVoters} of {outcome.memberCount} members{" "}
         {isFinal ? "voted" : "have voted"}, one vote each, whatever they staked.{" "}
         {isFinal
-          ? "The top three entries share the reward by their part of those votes."
+          ? winnersMax === 1
+            ? "The top entry takes the reward."
+            : `The ${topEntries(winnersMax)} entries share the reward by their part of those votes.`
           : "If the quest ended now, the reward would be shared like this."}
       </p>
       <div
@@ -79,7 +85,7 @@ export function QuestResults({
         {winners.map((w, i) => (
           <div
             key={w.tripleId}
-            className={`${BARS[i]} border-r-2 border-foundation last:border-r-0`}
+            className={`${barOf(i)} border-r-2 border-foundation last:border-r-0`}
             style={{ width: `${w.split * 100}%` }}
           />
         ))}
@@ -94,9 +100,9 @@ export function QuestResults({
               <span className="flex items-center gap-2 font-medium">
                 <span
                   aria-hidden
-                  className={`size-2.5 rounded-full ${BARS[i]}`}
+                  className={`size-2.5 rounded-full ${barOf(i)}`}
                 />
-                {PLACES[i]}
+                {placeOf(i + 1)}
               </span>
               <span className="tabular-nums">{percents[i]}%</span>
             </div>

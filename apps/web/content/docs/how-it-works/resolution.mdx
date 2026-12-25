@@ -16,7 +16,7 @@ description: How a quest's result is fixed at a snapshot block from members' pos
     value="0"
     label="keys needed, transactions sent: the script is read only"
   />
-  <Fact value="3" label="top entries share the reward" />
+  <Fact value="3" label="top entries share the reward by default" />
 </Facts>
 
 Positions on the graph keep moving after a quest ends: anyone can still stake or withdraw. A result therefore has to be read at one fixed block.
@@ -101,7 +101,7 @@ The entries are the quest's `best of` claims created by the snapshot time. These
 
 1. Each member's stakes on the quest, valued at the snapshot's share prices, are normalized to 1.
 2. An entry's score is the sum of the members' FOR shares minus their AGAINST shares, floored at 0.
-3. The top 3 entries share the reward in proportion to their scores.
+3. The top 3 entries, or as many as the quest's `number of winners` claim says, share the reward in proportion to their scores.
 
 Every member weighs the same, whatever amount it staked.
 
@@ -163,7 +163,7 @@ One file per quest, validated against a schema before it is written. Amounts in 
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "quest": { "id": "0x...", "label": "..." },
   "chainId": 13579,
   "multivault": "0x...",
@@ -222,7 +222,8 @@ One file per quest, validated against a schema before it is written. Amounts in 
       "membersAgainst": 0
     }
   ],
-  "top3": [
+  "winnersMax": 3,
+  "winners": [
     {
       "rank": 1,
       "entryId": "0x...",
@@ -250,8 +251,9 @@ One file per quest, validated against a schema before it is written. Amounts in 
 | `memberVoters`                                          | How many members hold a stake on the quest                            |
 | `standings[].score`                                     | The sum of member shares for the entry, floored at 0                  |
 | `standings[].net`                                       | The same before flooring                                              |
-| `standings[].split`                                     | The entry's share of the reward, 0 to 1; non-zero for the top 3 only  |
-| `top3`                                                  | The winners and their split                                           |
+| `standings[].split`                                     | The entry's share of the reward, 0 to 1; non-zero for winners only    |
+| `winnersMax`                                            | How many entries can win                                              |
+| `winners`                                               | The winners and their split                                           |
 
 <Callout type="info">
   The decision that introduced the script also lists two more outputs: the

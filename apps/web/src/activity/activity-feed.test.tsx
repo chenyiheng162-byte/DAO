@@ -680,6 +680,7 @@ describe("who won a quest (ADR 0172)", () => {
     id: "atom:Ship a video",
     title: "Ship a video",
     end: new Date("2026-12-13T23:59:59.999Z"),
+    winnersMax: 3,
   };
   /** The standings at the close, the first ones sharing the reward. */
   const standings = (...winners: string[]) =>
@@ -699,6 +700,10 @@ describe("who won a quest (ADR 0172)", () => {
     [["A film"], "won by A film"],
     [["A film", "A clip"], "won by A film, then A clip"],
     [["A film", "A clip", "A reel"], "won by A film, then A clip and A reel"],
+    [
+      ["A film", "A clip", "A reel", "A song"],
+      "won by A film, then A clip and 2 more",
+    ],
   ])("names %j in order", async (winners, words) => {
     rows.signals = [];
     closedWith(...winners);

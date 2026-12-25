@@ -56,7 +56,8 @@ _Avoid_: refill (in the code), self-transfer.
 
 ## Quests
 
-**Quest**: a weekly assignment with a brief and a cash reward shared by three winners.
+**Quest**: a weekly assignment with a brief and a cash reward shared by its winners, three unless an admin
+sets another number.
 _Avoid_: challenge, hackathon, bounty.
 
 **Proposal**: a quest on the Intuition.box Quest list that no admin has scheduled yet.

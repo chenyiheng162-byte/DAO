@@ -38,6 +38,8 @@ const SESSION = {
 export interface QuestToCount {
   questId: string | undefined;
   end: Date | null | undefined;
+  /** How many entries can share its reward (ADR 0180). */
+  winnersMax: number;
 }
 
 /**
@@ -50,7 +52,7 @@ export interface QuestToCount {
  * false while the quest runs, and where the snapshot cannot be read (no
  * deployment manifest on the chain, or a failed read).
  */
-export function useQuestAtClose({ questId, end }: QuestToCount) {
+export function useQuestAtClose({ questId, end, winnersMax }: QuestToCount) {
   const curveId = useCurveId();
   const { client, deployment } = useDelegationEnv();
   const endDate = end ? end.toISOString() : "";
@@ -97,7 +99,7 @@ export function useQuestAtClose({ questId, end }: QuestToCount) {
       snapshot.data,
       [],
     );
-    const { standings, totals } = scoreStandings([...triples]);
+    const { standings, totals } = scoreStandings([...triples], winnersMax);
     return {
       standings,
       votes: memberVotes(triples),
@@ -106,7 +108,7 @@ export function useQuestAtClose({ questId, end }: QuestToCount) {
       memberVoters: [...totals.values()].filter((v) => v > 0).length,
       block: snapshot.data.block,
     };
-  }, [snapshot.data, questId]);
+  }, [snapshot.data, questId, winnersMax]);
 
   const canRead = wanted && !error;
   return { ended, closed, canRead, isLoading: canRead && !closed, error };
@@ -118,16 +120,16 @@ export function useQuestAtClose({ questId, end }: QuestToCount) {
  * Where the close cannot be read, the standings fall back to current positions
  * and say so with `source: 'live'`.
  */
-export function useQuestOutcome({ questId, end }: QuestToCount) {
+export function useQuestOutcome({ questId, end, winnersMax }: QuestToCount) {
   const {
     ended,
     closed,
     canRead,
     isLoading,
     error: snapshotError,
-  } = useQuestAtClose({ questId, end });
+  } = useQuestAtClose({ questId, end, winnersMax });
   // current positions: a running quest, or an ended one whose snapshot cannot be read
-  const live = useQuestStandings(canRead ? undefined : questId);
+  const live = useQuestStandings(canRead ? undefined : questId, winnersMax);
   const liveVotes = useMemo(() => memberVotes(live.triples), [live.triples]);
 
   if (canRead) {
