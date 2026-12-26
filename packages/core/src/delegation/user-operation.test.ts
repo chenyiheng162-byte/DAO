@@ -13,6 +13,7 @@ import {
   parseTransaction,
   recoverAddress,
   sliceHex,
+  toFunctionSelector,
   toHex,
   zeroAddress,
   type Account,
@@ -553,6 +554,25 @@ describe("runUserOp", () => {
       }),
       "FailedOpWithRevert(0, AA23 reverted, 0xf645eedf)",
       "The account refused this operation while validating it.",
+    ],
+    [
+      "a FailedOpWithRevert by the account’s own error",
+      encodeErrorResult({
+        abi: parseAbi([
+          "error FailedOpWithRevert(uint256 opIndex, string reason, bytes inner)",
+        ]),
+        errorName: "FailedOpWithRevert",
+        args: [
+          0n,
+          "AA23 reverted",
+          encodeErrorResult({
+            abi: parseAbi(["error NotASigner()"]),
+            errorName: "NotASigner",
+          }),
+        ],
+      }),
+      `FailedOpWithRevert(0, AA23 reverted, ${toFunctionSelector("NotASigner()")})`,
+      "This key is not a signer of the delegation account.",
     ],
     [
       "any other revert as a refusal",
