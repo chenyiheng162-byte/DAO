@@ -12,7 +12,6 @@ import { z } from "zod";
 import { shortAddress } from "@/components/account";
 import { fmtTrust } from "@/components/amount";
 import { TxError } from "@/components/forms";
-import { useTxAction } from "@/components/use-tx-action";
 import { useView } from "@/components/use-view";
 import { View, ViewNote } from "@/components/view";
 import { groupBy, isFoundIn } from "@/components/view-groups";
@@ -23,6 +22,7 @@ import { useAuth } from "@/lib/use-auth";
 import { usePeople } from "@/members/use-people";
 
 import type { useCarriedVoices } from "./use-carried-voices";
+import { usePassOn } from "./use-pass-on";
 
 /** Its search alone is in the address: there is nothing else to pick. */
 const VOICES_VIEW = viewAddress(null, z.object({}));
@@ -35,17 +35,15 @@ const VOICES_VIEW = viewAddress(null, z.object({}));
  * would loop back or whose cap rounds to zero is skipped, and the row says why (ADR 0018).
  */
 function PassOn({
-  owner,
+  voice: { hash, owner },
   plan,
   publisher,
-  run,
+  passOn,
 }: {
-  owner: Address;
+  voice: Pick<CarriedVoice, "hash" | "owner">;
   plan: RelayChanges | null;
-  publisher: boolean;
-  run: () => Promise<void>;
-}) {
-  const { state, run: start } = useTxAction();
+} & Pick<VoicesICarryProps, "publisher" | "passOn">) {
+  const { isBusy, error, start } = usePassOn(hash, passOn);
   if (!plan) return null;
   if (plan.skipped.length > 0) {
     return (
@@ -61,15 +59,13 @@ function PassOn({
       <Button
         variant="outline"
         size="xs"
-        disabled={state.kind === "busy"}
-        onClick={() => start(run)}
+        disabled={isBusy}
+        onClick={start}
         aria-label={
-          state.kind === "busy"
-            ? undefined
-            : `Pass on to my delegates: ${owner}’s voice`
+          isBusy ? undefined : `Pass on to my delegates: ${owner}’s voice`
         }
       >
-        {state.kind === "busy" ? "Passing on…" : "Pass on to my delegates"}
+        {isBusy ? "Passing on…" : "Pass on to my delegates"}
       </Button>
       <span className="text-xs text-subtle">
         At your current shares, this browser’s key signs{" "}
@@ -89,10 +85,13 @@ function PassOn({
         )}
         . Until then you cast it yourself.
       </span>
-      {state.kind === "error" && <TxError message={state.message} />}
+      {error && <TxError message={error} />}
     </div>
   );
 }
+
+/** Everyone a voice came through, its owner first. The wallet that carries it ends the chain. */
+const peopleIn = ({ chain }: CarriedVoice) => chain.slice(0, -1);
 
 /** The voices under whoever handed them to the wallet, their own before the ones they pass on. */
 const byGiver = (
@@ -142,12 +141,17 @@ export function VoicesICarry({
   const { q, search } = useView(VOICES_VIEW);
   const { user } = useAuth();
   const voices = data?.kind === "found" ? data.voices : [];
-  const people = usePeople([...new Set(voices.flatMap(({ chain }) => chain))]);
+  const people = usePeople([...new Set(voices.flatMap(peopleIn))]);
   const nameOf = (address: Address) => people.of(address).name;
   const isSearch = q.trim() !== "";
   const found = isSearch
-    ? voices.filter(({ chain }) =>
-        isFoundIn(chain.flatMap((a) => [a, nameOf(a)]).join(" "), q),
+    ? voices.filter((voice) =>
+        isFoundIn(
+          peopleIn(voice)
+            .flatMap((a) => [a, nameOf(a)])
+            .join(" "),
+          q,
+        ),
       )
     : voices;
   if (error)
@@ -206,7 +210,8 @@ export function VoicesICarry({
         );
       }}
     >
-      {({ hash, owner, chain, domainId, cap, budget }) => {
+      {(voice) => {
+        const { hash, owner, chain, domainId, cap, budget } = voice;
         // the ones between its owner and whoever handed it over, whom the bar names
         const between = chain.slice(1, -2);
         return (
@@ -235,10 +240,10 @@ export function VoicesICarry({
             }
             foot={
               <PassOn
-                owner={owner}
+                voice={voice}
                 plan={passOnPlan(hash)}
                 publisher={publisher}
-                run={() => passOn(hash)}
+                passOn={passOn}
               />
             }
           >

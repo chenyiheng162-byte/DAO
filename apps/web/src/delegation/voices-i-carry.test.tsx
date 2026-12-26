@@ -1,17 +1,30 @@
 import { createMemoryRouter, RouterProvider } from "react-router";
 
 import type { RelayChanges } from "@intuition-box/core/delegation/relay-plan";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  onlineManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import type { Address, Hex } from "viem";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { VoicesICarry } from "./voices-i-carry";
 
 vi.mock("@/components/account", () => ({
   shortAddress: (a: string) => a,
 }));
+const auth = vi.hoisted(() => ({ authenticated: true }));
+const login = vi.hoisted(() => vi.fn<() => void>());
 vi.mock("@/lib/use-auth", () => ({
-  useAuth: () => ({ authenticated: true, login: () => {}, user: null }),
+  useAuth: () => ({ ...auth, login, user: null }),
 }));
 vi.mock("@/members/use-account-names", () => ({
   useAccountNames: () => ({ nameOf: (a: string) => a, hasName: () => false }),
@@ -83,13 +96,28 @@ const open = (
       publisher
     />
   );
-  render(
-    <RouterProvider
-      router={createMemoryRouter([{ path: "/", element: page }])}
-    />,
+  return render(
+    <QueryClientProvider client={client}>
+      <RouterProvider
+        router={createMemoryRouter([{ path: "/", element: page }])}
+      />
+    </QueryClientProvider>,
   );
 };
 const passOn = vi.fn<(hash: Hex) => Promise<void>>();
+/** The app's, which outlives the page. */
+let client: QueryClient;
+beforeEach(() => {
+  client = new QueryClient();
+  passOn.mockReset();
+  auth.authenticated = true;
+  onlineManager.setOnline(true);
+});
+const search = (value: string) =>
+  fireEvent.change(screen.getByRole("searchbox"), { target: { value } });
+/** Folds or unfolds the only bar. */
+const fold = () =>
+  fireEvent.click(screen.getByRole("button", { name: /^seven\.box/ }));
 const bars = () =>
   screen.getAllByRole("heading", { level: 3 }).map((bar) => bar.textContent);
 const lines = () =>
@@ -142,12 +170,88 @@ describe("The voices one carries", () => {
     expect(passOn).toHaveBeenCalledWith(voice("1", [A7, ME]).hash);
   });
 
-  it("are found by anyone they came through", () => {
+  it("are passed on one by one, and again after a failure", async () => {
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    passOn.mockRejectedValueOnce(new Error("The key has no gas"));
+    open([voice("1", [A7, ME]), voice("5", [A5, ME])], () => PLAN);
+    const offered = () => screen.getAllByRole("button", { name: /^Pass on/ });
+    fireEvent.click(offered()[0]);
+    expect(await screen.findByText("The key has no gas")).toBeTruthy();
+
+    passOn.mockReturnValue(new Promise(() => {}));
+    fireEvent.click(offered()[0]);
+    expect(
+      await screen.findByRole("button", { name: "Passing on…" }),
+    ).toBeTruthy();
+    expect(screen.queryByText("The key has no gas")).toBeNull();
+    // the other one is still offered
+    expect(offered()).toHaveLength(1);
+  });
+
+  it("ask for a wallet first, and don't wait for a connection to be passed on", async () => {
+    const press = () =>
+      act(async () =>
+        fireEvent.click(screen.getByRole("button", { name: /^Pass on/ })),
+      );
+    auth.authenticated = false;
+    const { unmount } = open([voice("1", [A7, ME])], () => PLAN);
+    await press();
+    expect(login).toHaveBeenCalledOnce();
+    expect(passOn).not.toHaveBeenCalled();
+    unmount();
+
+    auth.authenticated = true;
+    onlineManager.setOnline(false);
+    open([voice("1", [A7, ME])], () => PLAN);
+    await press();
+    expect(passOn).toHaveBeenCalledOnce();
+  });
+
+  it("are being passed on whatever the page shows meanwhile, and once", async () => {
+    let fail: (error: Error) => void = () => {};
+    passOn.mockReturnValue(
+      new Promise((_, reject) => {
+        fail = reject;
+      }),
+    );
+    const one = [voice("1", [A7, ME])];
+    const offered = () => screen.queryByRole("button", { name: /^Pass on/ });
+    const isBusy = () =>
+      screen.getByRole<HTMLButtonElement>("button", { name: "Passing on…" })
+        .disabled;
+    const { unmount } = open(one, () => PLAN);
+    // twice, before the button could say that it is busy
+    fireEvent.click(offered()!);
+    fireEvent.click(offered()!);
+    await waitFor(() => expect(isBusy()).toBe(true));
+    fold();
+    expect(lines()).toEqual([]);
+    fold();
+    expect(isBusy()).toBe(true);
+    search("nobody");
+    search("");
+    expect(isBusy()).toBe(true);
+    // to another tab of the profile, and back
+    unmount();
+    open(one, () => PLAN);
+    expect(isBusy()).toBe(true);
+    expect(passOn).toHaveBeenCalledOnce();
+
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    fail(new Error("The key has no gas\nat line 1"));
+    await waitFor(() => expect(offered()).toBeTruthy());
+    // why it failed stays too
+    fold();
+    fold();
+    expect(screen.getByText("The key has no gas")).toBeTruthy();
+  });
+
+  it("are found by anyone they came through, and not by the wallet that carries them all", () => {
     open([voice("2", [A6, A7, ME]), voice("5", [A5, ME])]);
-    fireEvent.change(screen.getByRole("searchbox"), {
-      target: { value: "seven" },
-    });
+    search("seven");
     expect(lines()).toHaveLength(1);
+    search(ME);
+    expect(lines()).toEqual([]);
   });
 
   it("say so when there is none", () => {
