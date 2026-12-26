@@ -19,8 +19,8 @@ a minute.
 
 ## Decision
 
-- **Space shows an item in a panel over the end of its view**, the one in focus or under the pointer. So do a
-  button that shows at the end of a row or a card where one points, and ⌥ (Alt) with a click.
+- **Space shows an item in a panel over the end of its view**, the one in focus or under the pointer, whichever
+  moved last. So do a button that shows at the end of a row or a card where one points, and ⌥ (Alt) with a click.
 - **It is the item's own page**, laid out for a narrow column, without the way back, the browser tab's title
   and the links to its sections. One reads it, stakes and votes there as on the page.
 - **The view stays in use beside it.** `J` and `K`, and the arrows at the top of the panel, go to the next

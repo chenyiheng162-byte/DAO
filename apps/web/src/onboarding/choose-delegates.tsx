@@ -290,7 +290,7 @@ export function ChooseDelegates({
                   <Users aria-hidden className="size-4 shrink-0 text-muted" />
                 ),
                 items: listedNow.map((c) => ({ ...c, id: c.account })),
-                count: matching.length,
+                all: matching.map((c) => c.account),
                 summary: isNarrowed && (
                   <span role="status" aria-label="Matches">
                     {matching.length} of {shown.length}

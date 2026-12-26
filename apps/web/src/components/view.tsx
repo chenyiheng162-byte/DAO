@@ -78,21 +78,17 @@ export function View<T extends ViewEntry>({
       return next;
     });
   // the keys go through what is shown, and a drawing has its own
-  const order = (drawing ? [] : groups)
-    .filter(({ id }) => layout === "board" || !folded.has(id))
-    .flatMap((group) => group.items.map((item) => item.id));
-  const { content, peeked, peekOrder, onPeek, onClose } = usePeek({
+  const unfolded = (drawing ? [] : groups).filter(
+    ({ id }) => layout === "board" || !folded.has(id),
+  );
+  const order = unfolded.flatMap((group) => group.items.map(({ id }) => id));
+  const { content, peeked, peekOrder, canPeek, onPeek, onClose } = usePeek({
     items,
     order,
     href: (item) => page?.(item)?.href,
   });
   const peekedPage = peeked && page?.(peeked);
   const hasNone = groups.every((group) => group.items.length === 0);
-  // the ones not shown yet, at the end of a long list
-  const later = groups.reduce(
-    (sum, { items: shown, count = shown.length }) => sum + count - shown.length,
-    0,
-  );
 
   return (
     <div className="space-y-4">
@@ -134,7 +130,9 @@ export function View<T extends ViewEntry>({
       <Peek
         item={peeked && peekedPage && { id: peeked.id, ...peekedPage }}
         order={peekOrder}
-        count={peekOrder.length + later}
+        all={unfolded
+          .flatMap(({ items: shown, all = shown.map(({ id }) => id) }) => all)
+          .filter(canPeek)}
         onPeek={onPeek}
         onClose={onClose}
       >

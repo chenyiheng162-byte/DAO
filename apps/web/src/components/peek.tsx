@@ -26,10 +26,10 @@ export interface PeekedItem {
 export interface PeekProps {
   /** The item in it; none while it is closed. */
   item?: PeekedItem;
-  /** The items of its view, by ID, in their order. */
+  /** The items its view shows, by ID, in their order: the arrows go through them. */
   order: readonly string[];
-  /** How many there are in all. */
-  count: number;
+  /** The same with the ones it doesn't show yet, to say where an item stands. */
+  all: readonly string[];
   onPeek: (id: string) => void;
   onClose: () => void;
   /** What it shows of an item, by its ID: its page. */
@@ -45,7 +45,7 @@ export interface PeekProps {
 export function Peek({
   item,
   order,
-  count,
+  all,
   onPeek,
   onClose,
   children,
@@ -68,7 +68,7 @@ export function Peek({
   }, [shown]);
 
   if (!isHydrated || !latest || !shown) return null;
-  const at = order.indexOf(latest.id);
+  const at = all.indexOf(latest.id);
   const previous = stepFrom(order, latest.id, -1);
   const next = stepFrom(order, latest.id, 1);
   return createPortal(
@@ -103,7 +103,7 @@ export function Peek({
             className="ml-1 text-sm text-muted tabular-nums"
           >
             <span className="sr-only">{latest.title}, </span>
-            {at + 1} of {count}
+            {at + 1} of {all.length}
           </p>
         )}
         <ButtonLink

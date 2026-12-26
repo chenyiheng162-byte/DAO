@@ -29,11 +29,10 @@ export function usePeek<T extends ViewEntry>({
   const navigate = useNavigate();
   const [asksFor, onPeek] = useRestingParam("peek");
   const pages = new Map(items.map((item) => [item.id, href(item)]));
-  const peeked = items.find(
-    (item) => isSame(item.id, asksFor) && pages.get(item.id),
-  );
+  const canPeek = (id: string) => !!pages.get(id);
+  const peeked = items.find(({ id }) => isSame(id, asksFor) && canPeek(id));
   const peekedId = peeked?.id ?? "";
-  const peekOrder = order.filter((id) => pages.get(id));
+  const peekOrder = order.filter(canPeek);
   useEffect(() => {
     if (peekedId) showItem(content.current, peekedId);
   }, [peekedId]);
@@ -52,5 +51,5 @@ export function usePeek<T extends ViewEntry>({
       if (page) void navigate(page);
     },
   });
-  return { content, peeked, peekOrder, onPeek, onClose };
+  return { content, peeked, peekOrder, canPeek, onPeek, onClose };
 }

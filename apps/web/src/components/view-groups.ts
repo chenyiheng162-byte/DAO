@@ -12,8 +12,8 @@ export interface ViewGroup<T extends ViewEntry> {
   /** What stands before its name: a stage's circle, a calendar, a face. */
   icon: ReactNode;
   items: readonly T[];
-  /** How many there are, when its items are only the first of them. */
-  count?: number;
+  /** Every one of them by ID, in their order, while its items are only some: the rest shows as one scrolls. */
+  all?: readonly string[];
   /** At the end of its bar in a list, what its items come to: a month's total. */
   summary?: ReactNode;
   /** At the end of its bar, its own action. */

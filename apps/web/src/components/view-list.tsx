@@ -60,7 +60,7 @@ export function ViewList<T extends ViewEntry>({
                 {group.icon}
                 <span className="truncate">{group.label}</span>
                 <span className="font-normal text-muted tabular-nums">
-                  {group.count ?? group.items.length}
+                  {(group.all ?? group.items).length}
                 </span>
               </CollapsibleTrigger>
             </Name>

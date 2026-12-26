@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, type RefObject } from "react";
+import { useEffect, useEffectEvent, useRef, type RefObject } from "react";
 
 import { isTyping } from "@/lib/is-typing";
 import { isPageKey, singleKeyOf } from "@/lib/single-keys";
@@ -61,9 +61,9 @@ export const showItem = (view: HTMLElement | null, id: string) =>
 /**
  * A view from the keyboard, as in Linear. J and K move through its items and
  * Enter opens the one in focus, as any link. Space peeks at the one in focus or
- * under the pointer; while the peek is open, J and K move it, Enter goes to
- * the item's page, and Space or Escape closes it. `/` goes to the search, and
- * Enter or the down arrow from there to the first item found.
+ * under the pointer, whichever moved last; while the peek is open, J and K move
+ * it, Enter goes to the item's page, and Space or Escape closes it. `/` goes to
+ * the search, and Enter or the down arrow from there to the first item found.
  */
 export function useViewKeys(
   view: RefObject<HTMLElement | null>,
@@ -73,14 +73,36 @@ export function useViewKeys(
     (view.current?.contains(element ?? null) &&
       element?.closest<HTMLElement>("[data-view-item]")?.dataset.viewItem) ||
     "";
+  const pointed = () =>
+    itemOf(view.current?.querySelector("[data-view-item]:hover"));
+
+  /** Whether the pointer moved last, and not the keys. One looks where the last of them went. */
+  const isPointing = useRef(false);
+  /** Whether the keys put the focus where it is. A click leaves it on what it pressed, and one may look elsewhere since. */
+  const isFocusByKeys = useRef(false);
+  const goByKeys = () => {
+    isPointing.current = false;
+    isFocusByKeys.current = true;
+  };
+  /** Space went down for the view, and is still down. */
+  const isSpaceTaken = useRef(false);
+
+  /** Lands on the item a step from another, past the ones that open nothing, which can't take the focus. */
+  const land = (from: string, step: 1 | -1) => {
+    goByKeys();
+    let next = stepFrom(order, from, step);
+    while (next && !openerOf(view.current, next))
+      next = stepFrom(order, next, step);
+    if (next) openerOf(view.current, next)?.focus();
+    return !!next;
+  };
 
   const move = (step: 1 | -1) => {
-    const from = peeked || itemOf(document.activeElement);
-    const next = stepFrom(peeked ? peekOrder : order, from, step);
-    if (!next) return false;
-    if (peeked) onPeek(next);
-    else openerOf(view.current, next)?.focus();
-    return true;
+    if (!peeked) return land(itemOf(document.activeElement), step);
+    isPointing.current = false;
+    const next = stepFrom(peekOrder, peeked, step);
+    if (next) onPeek(next);
+    return !!next;
   };
 
   const toggle = () => {
@@ -89,16 +111,21 @@ export function useViewKeys(
       return true;
     }
     const focused = itemOf(document.activeElement);
-    const pointed = itemOf(
-      view.current?.querySelector("[data-view-item]:hover"),
-    );
-    // the keyboard's place comes first, unless it is only where a click left it
-    const isByKeys = !!document.activeElement?.matches(":focus-visible");
-    const id = isByKeys ? focused || pointed : pointed || focused;
+    const id = isPointing.current ? pointed() || focused : focused || pointed();
     const canPeek = peekOrder.includes(id);
     if (canPeek) onPeek(id);
     return canPeek;
   };
+
+  /**
+   * Whether Space is for the box or the button in focus: the keys went to it,
+   * it is in the peek, or there is no item to look at.
+   */
+  const isForControl = (target: Element | null) =>
+    !!target?.matches(ANSWERS_SPACE) &&
+    (isFocusByKeys.current ||
+      !!target.closest("[data-peek]") ||
+      (!peeked && !pointed()));
 
   const search = () => {
     const field = viewSearch();
@@ -109,12 +136,6 @@ export function useViewKeys(
     return !!field;
   };
 
-  const leaveSearch = () => {
-    const first = openerOf(view.current, order[0] ?? "");
-    first?.focus();
-    return !!first;
-  };
-
   /** Whether the key was the view's. */
   const answer = (e: KeyboardEvent, target: Element | null) => {
     const { key, repeat } = e;
@@ -123,15 +144,13 @@ export function useViewKeys(
     if (single === "k") return move(-1);
     if (single === "/") return search();
     if (target?.matches(SEARCH) && ["Enter", "ArrowDown"].includes(key))
-      return leaveSearch();
+      return land("", 1);
     const isInPeek = !!target?.closest("[data-peek]");
     // letters are typed, and Escape clears the search; from a field of the peek it closes the peek
     if (isTyping(target) && !(key === "Escape" && isInPeek)) return false;
-    if (key === " ") {
-      if (target?.matches(ANSWERS_SPACE)) return false;
+    if (key === " ")
       // held down, it would open and close it over and over
-      return repeat ? !!peeked : toggle();
-    }
+      return repeat ? isSpaceTaken.current : !isForControl(target) && toggle();
     if (!peeked) return false;
     if (key === "Escape") onClose();
     // from the panel itself, not from a link or a button in it
@@ -141,23 +160,45 @@ export function useViewKeys(
   };
 
   const handleKeyDown = useEffectEvent((e: KeyboardEvent) => {
-    if (!isPageKey(e)) return;
-    if (answer(e, e.target instanceof Element ? e.target : null))
-      e.preventDefault();
+    if (e.key === "Tab") goByKeys();
+    const isTaken =
+      isPageKey(e) && answer(e, e.target instanceof Element ? e.target : null);
+    if (e.key === " ") isSpaceTaken.current = isTaken;
+    if (isTaken) e.preventDefault();
   });
   useEffect(() => {
+    // on their way down: a tooltip open in the peek would keep Escape for
+    // itself, and a box Space
+    const isEarly = ({ key }: KeyboardEvent) => ["Escape", " "].includes(key);
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") handleKeyDown(e);
+      if (!isEarly(e)) handleKeyDown(e);
     };
-    // on its way down: a tooltip open in the peek would keep it for itself
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") handleKeyDown(e);
+    const handleEarlyKey = (e: KeyboardEvent) => {
+      if (isEarly(e)) handleKeyDown(e);
+    };
+    // a box is ticked as Space comes up, even one that got the focus after it went down
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.key === " " && isSpaceTaken.current) e.preventDefault();
+    };
+    const handlePointerMove = ({ movementX, movementY }: PointerEvent) => {
+      // a page that scrolls under a still pointer may say that it moved
+      if (movementX !== 0 || movementY !== 0) isPointing.current = true;
+    };
+    const handlePointerDown = () => {
+      isPointing.current = true;
+      isFocusByKeys.current = false;
     };
     window.addEventListener("keydown", handleKey);
-    window.addEventListener("keydown", handleEscape, true);
+    window.addEventListener("keydown", handleEarlyKey, true);
+    window.addEventListener("keyup", handleKeyUp, true);
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerdown", handlePointerDown, true);
     return () => {
       window.removeEventListener("keydown", handleKey);
-      window.removeEventListener("keydown", handleEscape, true);
+      window.removeEventListener("keydown", handleEarlyKey, true);
+      window.removeEventListener("keyup", handleKeyUp, true);
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerdown", handlePointerDown, true);
     };
   }, []);
 }

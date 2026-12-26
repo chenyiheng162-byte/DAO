@@ -72,6 +72,20 @@ const isPeekingAt = (id: string) =>
 /** Presses a key where the focus is, and says whether the view took it. */
 const press = (key: string, init: KeyboardEventInit = {}) =>
   !fireEvent.keyDown(document.activeElement ?? document.body, { key, ...init });
+/** Moves the pointer over an item. */
+const pointAt = (id: string) => {
+  const item = link(id).closest("li");
+  if (!item) throw new Error("an item is a list item");
+  fireEvent.mouseOver(item);
+  fireEvent.pointerMove(item);
+};
+/** Presses a button with the pointer, which leaves the focus on it. */
+const click = (button: HTMLElement) => {
+  fireEvent.mouseOver(button);
+  fireEvent.pointerDown(button);
+  button.focus();
+  fireEvent.click(button);
+};
 /** Long enough for a held key, or the address, to come to rest. */
 const rest = () => act(() => void vi.advanceTimersByTime(300));
 const address = () => screen.getByRole("status").textContent;
@@ -122,6 +136,53 @@ describe("The peek", () => {
     expect(screen.getByText("The page of b")).toBeTruthy();
     rest();
     expect(isPeekingAt("c")).toBe(true);
+  });
+
+  it("looks where the pointer or the keys went last", () => {
+    open();
+    const peeksAt = (id: string) => {
+      press(" ");
+      rest();
+      expect(isPeekingAt(id)).toBe(true);
+      press(" ");
+      expect(peek()).toBeNull();
+    };
+    pointAt("a");
+    peeksAt("a");
+    // the focus is back on "a"
+    pointAt("c");
+    peeksAt("c");
+    press("k");
+    peeksAt("b");
+    // moved while the panel is open, the pointer still on "a"
+    pointAt("a");
+    press(" ");
+    press("j");
+    rest();
+    press(" ");
+    peeksAt("b");
+  });
+
+  it("takes Space from the button a click left in focus, not from one the keys went to", () => {
+    open();
+    const bar = within(
+      screen.getByRole("heading", { name: /Ended/ }),
+    ).getByRole("button");
+    click(bar);
+    // with nothing to look at, it is the button's
+    expect(press(" ")).toBe(false);
+    pointAt("b");
+    expect(press(" ")).toBe(true);
+    rest();
+    expect(isPeekingAt("b")).toBe(true);
+    click(bar);
+    expect(press(" ")).toBe(true);
+    expect(peek()).toBeNull();
+
+    press("Tab");
+    bar.focus();
+    pointAt("b");
+    expect(press(" ")).toBe(false);
   });
 
   it("skips the items of a folded stage", () => {
@@ -213,13 +274,21 @@ describe("The peek", () => {
     expect(peek()).toBeNull();
   });
 
-  it("leaves Space to a button, and doesn't open and close while it is held", () => {
+  it("leaves Space to a button of its own", () => {
     open("/things?peek=a");
-    act(() => screen.getByRole("button", { name: "Next" }).focus());
+    click(screen.getByRole("button", { name: "Next" }));
     expect(press(" ")).toBe(false);
-    act(() => peek()?.focus());
+  });
+
+  it("opens, or closes, once while Space is held", () => {
+    open();
+    press("j");
+    press(" ");
     expect(press(" ", { repeat: true })).toBe(true);
     expect(isPeekingAt("a")).toBe(true);
+    press(" ");
+    expect(press(" ", { repeat: true })).toBe(true);
+    expect(peek()).toBeNull();
   });
 
   it("leaves the keys to what stands over the page", () => {
