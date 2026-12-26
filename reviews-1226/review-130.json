@@ -1,0 +1,5 @@
+{
+  "event": "COMMENT",
+  "commit_id": "a29ab8b4f1cb51a7c3d23395fcecf8960c297376",
+  "body": "No problem found; the numbers in the description reproduce.\n\nSimulated on Linux with `core.autocrlf=true` and `core.eol=crlf`:\n\n| | dev | this PR |\n|---|---|---|\n| files checked out with CRLF | 849 | 0 |\n| `bun run format:check` | fails on 670 files | passes |\n\n- `git add --renormalize .` changes nothing, and no file is stored with CRLF in the index.\n- Existing clone: after checking out this commit, the 849 files are still CRLF; `git rm -r --cached . && git reset --hard` brings it to 0, and an untracked file is left in place.\n\nOptional: since pulling alone does not convert an existing clone, that command could also go in the README, where it stays findable after the merge.\n\nRan (Linux, Node 26.7.0, bun 1.4.5): `bun install --frozen-lockfile`, `lint`, `format:check`, `typecheck`, `test`, `build` all exit 0 (web 855 tests, core 1050 passed / 74 skipped).\n\nNot run: Windows itself, PowerShell or cmd, Git for Windows.\n\n_AI-assisted: written with Claude Code; the results above come from local runs._"
+}
