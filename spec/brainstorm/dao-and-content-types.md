@@ -218,6 +218,10 @@ One list engine shows every content type, the way Linear shows every issue.
 - **Space peeks at an item** (2026-12-23, ADR 0173), whose page shows in a panel beside the list or the
   board. It works for every content type, and shows what the list has read already, so `J` and `K` go
   through the proposals as fast as one reads.
+- **Everything else the app lists is on it** (2026-12-26, ADR 0180), the activity, the inbox, the
+  delegations, the treasury's transfers, the delegates one picks and the voices one carries. Each page
+  names its groups, a day, a month or a person where these have a stage. Cards are a third layout, and a
+  page may draw what it lists, as the graph of the delegations.
 - **Not yet.** Filters by proposer's name and by my votes. The members' vote on the proposals and the
   nominations, where a member's old stakes on quests that ended would count too. The views across
   content types.
@@ -255,7 +259,7 @@ ADR 0174).
   the menu is for admins only any more.
 - **A person is on the same layout** (ADR 0143), with the question first on a nomination and last on a
   member. The names on it lead to other people's pages. What others say of them is the one detailed view
-  of a person, which the delegate cards and "My delegates" open in a dialog.
+  of a person, which "My delegates" opens in a dialog, and the peek shows beside the people one picks.
 - **The browser's tab names the item.**
 - **Every item has its activity** (ADR 0170), and `/activity` holds the whole DAO's by day, or one
   type's. One transaction is one line, and an admin's stake on a membership reads "approved".

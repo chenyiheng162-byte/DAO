@@ -12,7 +12,7 @@ import { useQuestMembers } from "@/quests/standings";
 
 import { useAccountNames } from "./use-account-names";
 
-/** What the onboarding's delegate card shows of a person (ADR 0084). */
+/** What the lists and the cards of people show of each. */
 export type Person = {
   account: Address;
   name: string;
@@ -23,7 +23,7 @@ export type Person = {
 };
 
 /**
- * Everything a list of person cards needs, read once for the whole list
+ * Everything a list of people needs, read once for the whole list
  * (ADR 0084): the reads the onboarding's choice makes (candidates for the
  * votes and Atlas labels, the reputation for Atlas and the voices carried,
  * the Intuition names), shared through their query cache.
