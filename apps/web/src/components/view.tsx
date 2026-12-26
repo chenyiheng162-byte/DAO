@@ -30,6 +30,8 @@ export interface ViewProps<T extends ViewEntry> {
   /** What it lists now, group by group, in the order they are shown. */
   groups: readonly ViewGroup<T>[];
   layout?: ViewLayout;
+  /** In place of the list or the board, a drawing of all it lists: the graph of the delegations. */
+  drawing?: ReactNode;
   isLoading: boolean;
   /** What to say when there is nothing to list. */
   empty: ReactNode;
@@ -57,6 +59,7 @@ export function View<T extends ViewEntry>({
   items,
   groups,
   layout = "list",
+  drawing,
   isLoading,
   empty,
   narrowed,
@@ -73,7 +76,8 @@ export function View<T extends ViewEntry>({
       else next.delete(group);
       return next;
     });
-  const order = groups
+  // the keys go through what is shown, and a drawing has its own
+  const order = (drawing ? [] : groups)
     .filter(({ id }) => layout === "board" || !folded.has(id))
     .flatMap((group) => group.items.map((item) => item.id));
   const { content, peeked, peekOrder, onPeek, onClose } = usePeek({
@@ -104,6 +108,8 @@ export function View<T extends ViewEntry>({
             </ViewNote>
           ) : hasNone ? (
             empty
+          ) : drawing ? (
+            drawing
           ) : layout === "board" ? (
             <ViewBoard groups={groups}>{children}</ViewBoard>
           ) : (

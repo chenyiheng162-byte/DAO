@@ -197,8 +197,8 @@ the composer, or the tab, loses nothing. It is never on the graph, so a proposal
 _Avoid_: unsaved changes, local copy.
 
 **View**: the one way the app lists things, in groups, as a list or a board, with the same controls
-above it. Its search, filters, groups and order are kept in the page's address, so a link shares it
-(ADR 0180).
+above it. A page may draw them in its place, as the graph of the delegations. Its search, filters,
+groups and order are kept in the page's address, so a link shares it (ADR 0180).
 _Avoid_: table, grid, feed.
 
 **Group**: what a view puts together under one bar, which folds. A stage, a day, a person, or how recent it is

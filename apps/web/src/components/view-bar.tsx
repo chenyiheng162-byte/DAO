@@ -22,6 +22,8 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@waveso/ui/toggle-group";
 import { Search, SlidersHorizontal } from "lucide-react";
 
+import { cn } from "@/lib/misc";
+
 import { VIEW_SEARCH } from "./use-view-keys";
 import type { ViewChoice, ViewOption } from "./view-choice";
 
@@ -90,7 +92,7 @@ export function ViewBar({
         className={`flex flex-wrap items-center gap-2 ${tabs ? "" : "@4xl:flex-1"}`}
       >
         <div
-          className={`min-w-32 flex-1 @4xl:w-52 @4xl:flex-none ${tabs ? "" : "@4xl:mr-auto"}`}
+          className={`min-w-28 flex-1 @4xl:w-52 @4xl:flex-none ${tabs ? "" : "@4xl:mr-auto"}`}
         >
           <InputGroup size="sm">
             <InputGroupAddon>
@@ -179,6 +181,12 @@ function ChoiceSelect({
         size="sm"
         aria-label={labelledBy ? undefined : label}
         aria-labelledby={labelledBy}
+        // a filter shares its line with the search and Display, on a phone too:
+        // a longer name, a quest's, is cut there
+        className={cn(
+          "*:data-[slot=select-value]:block *:data-[slot=select-value]:truncate",
+          !labelledBy && "max-w-42 @xl:max-w-72",
+        )}
       >
         <SelectValue />
       </SelectTrigger>

@@ -13,8 +13,12 @@ import { StageIcon } from "./stage-icon";
 import type { ViewItem } from "./view-items";
 import { ViewLink } from "./view-link";
 
+/** What a row says of an item. Its stage only shows without a face or an icon of its own. */
+export type RowItem = Pick<ViewItem, "id" | "title" | "isTitleData" | "tag"> &
+  Partial<Pick<ViewItem, "description" | "stage">>;
+
 export interface ItemRowProps {
-  item: ViewItem;
+  item: RowItem;
   /** Its page. */
   href: string;
   /** What stands before its title, a person's face; its stage's circle by default. */
@@ -36,7 +40,7 @@ export function ItemRow({
   return (
     <ViewLink item={item} href={href}>
       <ItemMedia className="size-5">
-        {media ?? <StageIcon stage={item.stage} />}
+        {media ?? (item.stage && <StageIcon stage={item.stage} />)}
       </ItemMedia>
       <ItemContent>
         <ItemTitle

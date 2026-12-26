@@ -6,7 +6,8 @@
 **Details:** `apps/web/src/components/view.tsx` and the `view-*.ts(x)` beside it,
 `apps/web/src/components/stage-view.tsx`, `apps/web/src/components/page-header.tsx`,
 `apps/web/src/activity/activity-view.tsx`, `apps/web/src/activity/activity-line.ts`,
-`apps/web/src/inbox/inbox-page.tsx`, `apps/web/src/inbox/inbox-line.ts`
+`apps/web/src/inbox/inbox-page.tsx`, `apps/web/src/inbox/inbox-line.ts`,
+`apps/web/src/delegation/delegations-page.tsx`, `apps/web/src/delegation/delegation-view.ts`
 
 ## Context
 
@@ -25,9 +26,12 @@ then they will use well all other sections of the app".
   and says what a row or a card shows.
 - **A content type's items are grouped by stage** (`StageView`), as they were. The activity and the History are
   grouped by day, or by person, which Display changes. The inbox is grouped by how recent its lines are (today,
-  yesterday, the previous 7 days, the previous 30), since it has few of them for each day.
+  yesterday, the previous 7 days, the previous 30), since it has few of them for each day. The delegations are
+  grouped by who gives them.
 - **The controls stand in the same place on every page.** Tabs narrow the view first. Then come the search, a
   filter, and Display, which holds the layout, the groups and the order. What has nothing to pick isn't there.
+- **A page may draw what it lists**, in place of the list and under the same controls. The graph of the
+  delegations is one of their displays, and a search lights up what it finds in it.
 - **A row opens what it is about.** `ViewLink` is a row that is all one link. `ViewLine` is a sentence with
   links of its own, who did it and in which transaction. The link to what it is about covers the line, and the
   others stay over it. A line about several things unfolds onto them instead.

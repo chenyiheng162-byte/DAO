@@ -4,12 +4,19 @@ import { act, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { useView } from "./use-view";
-import { STAGE_VIEW } from "./view-state";
+import {
+  STAGE_VIEW,
+  type StageViewState,
+  type ViewAddress,
+} from "./view-state";
 
-const render = (at = "/quests") =>
+const render = (
+  at = "/quests",
+  address: ViewAddress<StageViewState> = STAGE_VIEW,
+) =>
   renderHook(
     () => ({
-      view: useView(STAGE_VIEW),
+      view: useView(address),
       query: useLocation().search,
       path: useLocation().pathname,
       navigate: useNavigate(),
@@ -64,6 +71,14 @@ describe("useView", () => {
     // and stays there: nothing typed waits to be written
     act(() => void vi.advanceTimersByTime(600));
     expect(result.current.query).toBe("");
+  });
+
+  it("leaves no step to go back through without tabs", () => {
+    const { result } = render("/quests", { ...STAGE_VIEW, tab: null });
+    act(() => result.current.view.change({ stage: "proposed" }));
+    expect(result.current.query).toBe("?stage=proposed");
+    act(() => void result.current.navigate(-1));
+    expect(result.current.path).toBe("/");
   });
 
   it("takes the search a link brings", () => {

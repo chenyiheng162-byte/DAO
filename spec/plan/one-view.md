@@ -9,7 +9,7 @@ teaches the others. Each step is a branch and a pull request of its own, merged 
 |---|---|---|---|
 | 1 | The view itself, with the activity, the History and the activity on an item's page. One page header for every page | By day, or by person | built, 2026-12-26 |
 | 2 | The inbox, which has the rows and the peek already | By how recent it is, with a tab for what is unread | built, 2026-12-26 |
-| 3 | The delegations, in place of the table under the graph. The graph becomes one of the displays | By who gives their voice | to do |
+| 3 | The delegations, in place of the table under the graph. The graph becomes one of the displays | By who gives their voice | built, 2026-12-26 |
 | 4 | The treasury's transfers, one list in place of three tables | By month, with the month's total | to do |
 | 5 | Cards as a third display, for the quests, the members, the values, the budget lines and the delegations. Then the delegates one picks as a newcomer, and the voices one carries | As each does | to do |
 

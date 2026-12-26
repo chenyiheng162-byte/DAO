@@ -23,7 +23,7 @@ export function useView<S extends ViewParams>(
     view: address.read(params),
     change: (change) =>
       setParams((prev) => address.write(prev, change), {
-        replace: !(address.tab in change),
+        replace: address.tab === null || !(address.tab in change),
         preventScrollReset: true,
       }),
     q,

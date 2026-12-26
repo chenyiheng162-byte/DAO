@@ -10,8 +10,8 @@ export type ViewParams = Record<string, string | null>;
  * knows, reads as the default. The words searched are apart (use-view.ts).
  */
 export interface ViewAddress<S extends ViewParams> {
-  /** What its tabs change, "stage". */
-  tab: keyof S;
+  /** What its tabs change, "stage"; null without tabs. */
+  tab: keyof S | null;
   read: (params: URLSearchParams) => S;
   /** The address with some of the view changed: defaults are left out, and so are other params left alone. */
   write: (params: URLSearchParams, change: Partial<S>) => URLSearchParams;
@@ -19,7 +19,7 @@ export interface ViewAddress<S extends ViewParams> {
 
 /** The address of a kind of view, by its params. Each reads anything, and falls back to its default. */
 export function viewAddress<S extends ViewParams, Input>(
-  tab: keyof S,
+  tab: keyof S | null,
   schema: z.ZodObject<
     z.ZodRawShape,
     z.UnknownKeysParam,
