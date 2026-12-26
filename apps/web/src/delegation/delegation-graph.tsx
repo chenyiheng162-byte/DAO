@@ -10,7 +10,7 @@ import {
 import { INTUITION } from "@intuition-box/core/intuition/network";
 import { formatEther } from "viem";
 
-import { sharePercent } from "./delegation-view";
+import { endDayOf, sharePercent } from "./delegation-view";
 
 /**
  * The delegation graph, drawn like the explainer's liquid voting scene:
@@ -48,12 +48,6 @@ function along(x1: number, y1: number, x2: number, y2: number, t: number) {
 
 const clip = (s: string, n: number) =>
   s.length > n ? `${s.slice(0, n - 1)}…` : s;
-const day = (d: string | Date) =>
-  new Date(d).toLocaleDateString(undefined, {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 export interface DelegationGraphProps {
@@ -105,9 +99,7 @@ export function DelegationGraph({
     return share !== null && `${sharePercent(share)} of what it delegates · `;
   };
   const expiryOf = (l: GraphLink) =>
-    l.expiresAt === null
-      ? "No expiry"
-      : day(new Date(Number(l.expiresAt) * 1000));
+    l.expiresAt === null ? "No expiry" : endDayOf(l.expiresAt);
 
   const touches = (e: GraphEdge) =>
     active !== null && (e.from === active || e.to === active);

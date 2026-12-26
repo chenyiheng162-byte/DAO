@@ -142,12 +142,12 @@ describe("the Delegations page", () => {
     read([
       link("0x1", ZET, MAX, {
         capPerQuest: null,
-        expiresAt: BigInt(Date.UTC(2026, 11, 30, 12) / 1000),
+        expiresAt: BigInt(Date.UTC(2027, 11, 30, 12) / 1000),
       }),
     ]);
     open();
     expect(rows()).toEqual([
-      "0x2222…2222 | Until Dec 30 | Cap unknown | Since Dec 11",
+      "0x2222…2222 | Until Dec 30, 2027 | Cap unknown | Since Dec 11",
     ]);
   });
 

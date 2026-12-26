@@ -4,7 +4,7 @@ import { Badge } from "@waveso/ui/badge";
 import { fmtTrust } from "@/components/amount";
 import { PartBar } from "@/components/part-bar";
 
-import { sharePercent } from "./delegation-view";
+import { endDayOf, sharePercent } from "./delegation-view";
 
 export interface DelegationPropertiesProps {
   link: DelegationLink;
@@ -15,9 +15,6 @@ export interface DelegationPropertiesProps {
   /** Someone's name, or their short address. */
   nameOf: (address: string) => string;
 }
-
-const dayOf = (date: Date) =>
-  date.toLocaleDateString(undefined, { day: "numeric", month: "short" });
 
 /**
  * What a view shows of a delegation beside whom it is given to: the most it
@@ -33,9 +30,7 @@ export function DelegationProperties({
   return (
     <>
       {isOneQuest && <Badge variant="outline">This quest only</Badge>}
-      {expiresAt !== null && (
-        <span>Until {dayOf(new Date(Number(expiresAt) * 1000))}</span>
-      )}
+      {expiresAt !== null && <span>Until {endDayOf(expiresAt)}</span>}
       <span className="whitespace-nowrap tabular-nums">
         {capPerQuest === null
           ? "Cap unknown"
@@ -59,7 +54,10 @@ export function DelegationProperties({
       </span>
       <span className="hidden @2xl:inline">
         <span className="sr-only">Since </span>
-        {dayOf(new Date(publishedAt))}
+        {new Date(publishedAt).toLocaleDateString(undefined, {
+          day: "numeric",
+          month: "short",
+        })}
       </span>
     </>
   );

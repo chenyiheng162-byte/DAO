@@ -18,6 +18,14 @@ export const DELEGATION_VIEW = viewAddress(
 export const sharePercent = (share: number) =>
   `${Math.round(share * 1000) / 10}%`;
 
+/** The day a delegation ends, "Dec 30, 2027", from its time in seconds. It may be years away. */
+export const endDayOf = (expiresAt: bigint): string =>
+  new Date(Number(expiresAt) * 1000).toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+  });
+
 /** The largest cap first, the unknown ones last. */
 const byCap = (a: DelegationLink, b: DelegationLink) => {
   const [x, y] = [a.capPerQuest ?? -1n, b.capPerQuest ?? -1n];
