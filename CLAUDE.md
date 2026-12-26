@@ -160,6 +160,9 @@ spec/                      glossary, plans, ADRs, research
   and Wave UI's tokens.
 - **Components own their look.** A page passes a component its data and callbacks, never a size,
   a color or a copy of its behavior, and never a string of classes standing in for a component.
+- **Every list is a `View`** (`apps/web/src/components/view.tsx`), with the controls, the bars that
+  fold, the keys and the peek they all share. Its page gives it the groups and what a row shows
+  (ADR 0180). Every page starts with a `PageHeader`.
 - **Themes.** Paper and Graphite follow the system, and every screen works in both.
 - **Copy.** Sentence case for titles, labels and buttons. Capitals only for acronyms, tickers
   (TRUST) and short badges, never for a title or a sentence. One short sentence per message, in

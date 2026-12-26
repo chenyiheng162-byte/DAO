@@ -154,6 +154,12 @@ describe("The quests", () => {
     expect(headings()).toHaveLength(3);
   });
 
+  it("clears the filter and the stage with the search", () => {
+    renderAt("?stage=ended&mine=backed&q=map", ME);
+    fireEvent.click(screen.getByRole("button", { name: "Clear the filters" }));
+    expect(headings()).toHaveLength(3);
+  });
+
   it("offers the visitor's own once a wallet is connected", () => {
     const { unmount } = renderAt();
     expect(screen.queryByRole("combobox", { name: "Whose quests" })).toBeNull();

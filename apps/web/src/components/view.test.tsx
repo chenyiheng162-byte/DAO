@@ -10,7 +10,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { View } from "./view";
+import { StageView } from "./stage-view";
 import { newest, type ViewItem, type ViewType } from "./view-items";
 
 const TYPE: ViewType<ViewItem> = {
@@ -45,7 +45,7 @@ const Address = () => {
 const open = (at = "/things") =>
   render(
     <MemoryRouter initialEntries={[at]}>
-      <View
+      <StageView
         type={TYPE}
         items={ITEMS}
         isLoading={false}

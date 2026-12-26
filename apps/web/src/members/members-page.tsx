@@ -5,6 +5,7 @@ import { AccountAvatar } from "@intuition-box/ui/account-avatar";
 import { getAddress } from "viem";
 
 import { ButtonLink } from "@/components/button-link";
+import { PageHeader } from "@/components/page-header";
 import { useComposerHref } from "@/components/use-composer-href";
 import { ViewNote } from "@/components/view";
 import { StakeView } from "@/voting/stake-view";
@@ -43,20 +44,11 @@ export function MembersPage({ userAddress }: MembersPageProps) {
 
   return (
     <div className="w-full py-6">
-      <h1 className="text-3xl font-semibold tracking-tight text-contrast">
-        Members
-      </h1>
-      <p className="mt-2 max-w-prose text-base leading-relaxed text-muted">
+      <PageHeader title="Members">
         Members pick the quest winners, and each one’s vote counts once,
         whatever they stake. Anyone can{" "}
-        <Link
-          to={nominateHref}
-          className="text-contrast underline underline-offset-4"
-        >
-          nominate someone
-        </Link>
-        .
-      </p>
+        <Link to={nominateHref}>nominate someone</Link>.
+      </PageHeader>
       <div className="mt-4">
         <InterimRule />
       </div>

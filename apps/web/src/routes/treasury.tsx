@@ -11,6 +11,7 @@ import { safeAppUrl } from "@intuition-box/core/treasury/safes";
 import { transfersOf } from "@intuition-box/core/treasury/transfers";
 import { Alert, AlertDescription, AlertTitle } from "@waveso/ui/alert";
 
+import { PageHeader } from "@/components/page-header";
 import { pageMeta } from "@/lib/page-meta";
 import { formatUsd, formatUtcDay, formatUtcMinute } from "@/treasury/format";
 import { MissionsCard } from "@/treasury/missions-card";
@@ -95,13 +96,10 @@ export default function TreasuryPage({ loaderData }: Route.ComponentProps) {
 
   return (
     <div className="w-full py-6">
-      <h1 className="text-3xl font-semibold tracking-tight text-contrast">
-        Treasury
-      </h1>
-      <p className="mt-2 max-w-prose text-base leading-relaxed text-muted">
+      <PageHeader title="Treasury">
         The DAO’s funds sit in two Safe accounts on Ethereum, and a transfer out
         of either needs several signers. This page reads both from the chain.
-      </p>
+      </PageHeader>
       <p className="mt-2 text-sm text-subtle">
         Read on{" "}
         <time dateTime={treasury.readAt}>

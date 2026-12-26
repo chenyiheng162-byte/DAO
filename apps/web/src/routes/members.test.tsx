@@ -34,18 +34,16 @@ const claimOf = (account: Address, creator = M1) => ({
 });
 const claims = vi.fn<() => object>();
 vi.mock("@/members/members", () => ({ useMembershipClaims: () => claims() }));
-vi.mock("@/activity/activity-feed", () => ({
-  ActivityFeed: ({
-    title,
+vi.mock("@/activity/latest-activity", () => ({
+  LatestActivity: ({
     account,
     claimId,
   }: {
-    title: string;
     account: string;
     claimId?: string;
   }) => (
     <section>
-      <h2>{title}</h2>
+      <h2>Activity</h2>
       <p>What {account} did</p>
       <p>What was done on {claimId ?? "no claim"}</p>
     </section>

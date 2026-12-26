@@ -11,6 +11,7 @@ import {
 } from "@waveso/ui/select";
 import { getAddress, isAddress } from "viem";
 
+import { PageHeader } from "@/components/page-header";
 import { DelegationGraph } from "@/delegation/delegation-graph";
 import { useDelegationGraph } from "@/delegation/use-delegation-graph";
 import { pageMeta } from "@/lib/page-meta";
@@ -88,14 +89,11 @@ export default function Delegations() {
 
   return (
     <div className="w-full py-6">
-      <h1 className="text-3xl font-semibold tracking-tight text-contrast">
-        Delegations
-      </h1>
-      <p className="mt-2 max-w-prose text-base leading-relaxed text-muted">
+      <PageHeader title="Delegations">
         Who hands its voice to whom. A wallet can delegate part of its vote to
         others, and a delegate can pass a voice on. Every member still counts
         once on a quest, and can vote itself at any time.
-      </p>
+      </PageHeader>
 
       <div className="mt-6 rounded-lg border border-edge bg-surface p-5 md:p-6">
         {!graph.deployed ? (

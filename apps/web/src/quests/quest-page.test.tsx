@@ -5,7 +5,7 @@ import type { Standing } from "@intuition-box/core/quests/score-standings";
 import { act, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ActivityFeedProps } from "@/activity/activity-feed";
+import type { LatestActivityProps } from "@/activity/latest-activity";
 import { PeekContext } from "@/components/peek-context";
 import { daoClaim } from "@/test/dao-claims";
 
@@ -51,10 +51,10 @@ vi.mock("@/members/use-account-names", () => ({
 vi.mock("./quest-participation", () => ({
   QuestParticipation: () => <p>the charts</p>,
 }));
-vi.mock("@/activity/activity-feed", () => ({
-  ActivityFeed: ({ title, ended = [] }: ActivityFeedProps) => (
+vi.mock("@/activity/latest-activity", () => ({
+  LatestActivity: ({ ended = [] }: LatestActivityProps) => (
     <>
-      <h2>{title}</h2>
+      <h2>Activity</h2>
       {ended.map((quest) => (
         <p key={quest.id}>the end of {quest.title}</p>
       ))}

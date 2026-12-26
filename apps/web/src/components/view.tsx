@@ -1,128 +1,126 @@
 import { useState, type ReactNode } from "react";
 
-import type { Stage } from "@intuition-box/core/dao/stage";
 import { Button } from "@waveso/ui/button";
 import { Skeleton } from "@waveso/ui/skeleton";
 
 import { Peek } from "./peek";
 import { usePeek } from "./use-peek";
-import { useView } from "./use-view";
-import { ViewBar } from "./view-bar";
-import { ViewBoard, type ViewBoardProps } from "./view-board";
-import {
-  findItems,
-  groupByStage,
-  type ViewItem,
-  type ViewType,
-} from "./view-items";
+import { ViewBar, type ViewBarProps } from "./view-bar";
+import { ViewBoard } from "./view-board";
+import type { ViewEntry, ViewGroup } from "./view-groups";
 import { ViewList } from "./view-list";
-import type { ViewState } from "./view-state";
+import { ViewPeekContext } from "./view-peek-context";
 
-export interface ViewProps<T extends ViewItem> extends Omit<
-  ViewBoardProps<T>,
-  "groups"
-> {
-  type: ViewType<T>;
+/** How a view lays out what it lists. */
+export type ViewLayout = "list" | "board";
+
+/** What a view opens of an item, and its peek shows: its page, by its name. */
+export interface ViewPage {
+  href: string;
+  title: string;
+}
+
+export interface ViewProps<T extends ViewEntry> {
+  /** What it lists, in the plural, "quests". */
+  noun: string;
+  /** Its controls. None when there is nothing to search, narrow or order. */
+  bar?: Omit<ViewBarProps, "noun">;
+  /** All it may list, whatever it is narrowed to: what the peek shows stays. */
   items: readonly T[];
+  /** What it lists now, group by group, in the order they are shown. */
+  groups: readonly ViewGroup<T>[];
+  layout?: ViewLayout;
   isLoading: boolean;
-  /** The visitor's address, for what is theirs. */
-  me?: string;
-  /** What to say of a stage with no item, or of a view with none at all (null). */
-  empty: (stage: Stage | null) => ReactNode;
+  /** What to say when there is nothing to list. */
+  empty: ReactNode;
+  /** While it is narrowed by its search or its filter: what to say when nothing matches, and the way out of both. */
+  narrowed?: { title: string; hint: string; onClear: () => void };
+  /** Where an item opens. One that has no page can't be peeked at. */
+  page: (item: T) => ViewPage | undefined;
   /** An item's page, by its ID, for the peek. */
   peek: (id: string) => ReactNode;
+  /** Under a title of its own on the page, whose groups' names come a level lower. */
+  isSection?: boolean;
+  /** An item in it: a row in a list, a card on a board. */
+  children: (item: T) => ReactNode;
 }
 
 /**
- * The one list of a content type's items (glossary, View): by stage, as a
- * list or a board, with a search and filters kept in the address. J and K move
- * through it, and Space peeks at an item beside it.
+ * The one way the app lists things (glossary, View): in groups, as a list or
+ * a board, with the same controls above it. J and K move through it, and
+ * Space peeks at an item beside it. What it is narrowed to and how it is
+ * shown is its page's to keep in the address (use-view.ts).
  */
-export function View<T extends ViewItem>({
-  type,
+export function View<T extends ViewEntry>({
+  noun,
+  bar,
   items,
+  groups,
+  layout = "list",
   isLoading,
-  me,
   empty,
+  narrowed,
+  page,
   peek,
-  ...layout
+  isSection,
+  children,
 }: ViewProps<T>) {
-  const [asked, change] = useView();
-  // a stage its items don't go through, or an order it doesn't offer, as in a
-  // link made by hand, reads as the default
-  const view: ViewState = {
-    ...asked,
-    stage: asked.stage && type.stages[asked.stage] ? asked.stage : null,
-    order: type.orders[asked.order] ? asked.order : "next",
-  };
-  const { noun } = type;
-  const found = findItems(items, view, me);
-  const groups = groupByStage(found, view, type);
-  const isFiltered = view.q.trim() !== "" || view.mine !== null;
-  const hasNone = groups.every((group) => group.items.length === 0);
-  const [folded, setFolded] = useState<ReadonlySet<Stage>>(new Set());
-  const fold = (stage: Stage, isFolded: boolean) =>
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const fold = (group: string, isFolded: boolean) =>
     setFolded((prev) => {
       const next = new Set(prev);
-      if (isFolded) next.add(stage);
-      else next.delete(stage);
+      if (isFolded) next.add(group);
+      else next.delete(group);
       return next;
     });
-
   const order = groups
-    .filter(({ stage }) => view.layout === "board" || !folded.has(stage))
+    .filter(({ id }) => layout === "board" || !folded.has(id))
     .flatMap((group) => group.items.map((item) => item.id));
-  const { content, peeked, onPeek, onClose } = usePeek({
+  const { content, peeked, peekOrder, onPeek, onClose } = usePeek({
     items,
     order,
-    href: layout.href,
+    href: (item) => page(item)?.href,
   });
-  const peeking = { peeked: peeked?.id ?? "", onPeek };
+  const peekedPage = peeked && page(peeked);
+  const hasNone = groups.every((group) => group.items.length === 0);
 
   return (
     <div className="space-y-4">
-      {/* with no item at all, there is nothing to search, filter or order */}
-      {(isLoading || items.length > 0) && (
-        <ViewBar type={type} view={view} onChange={change} hasWallet={!!me} />
-      )}
+      {bar && <ViewBar noun={noun} {...bar} />}
       <div ref={content}>
-        {isLoading ? (
-          <ViewSkeleton layout={view.layout} />
-        ) : hasNone && isFiltered ? (
-          <ViewNote title={`No ${noun} match`}>
-            <p>Try other words, or look at everyone’s, in every stage.</p>
-            <Button
-              variant="outline"
-              className="mt-4"
-              onClick={() => change({ q: "", mine: null, stage: null })}
+        <ViewPeekContext value={{ peeked: peeked?.id ?? "", onPeek }}>
+          {isLoading ? (
+            <ViewSkeleton layout={layout} />
+          ) : hasNone && narrowed ? (
+            <ViewNote title={narrowed.title}>
+              <p>{narrowed.hint}</p>
+              <Button
+                variant="outline"
+                className="mt-4"
+                onClick={narrowed.onClear}
+              >
+                Clear the filters
+              </Button>
+            </ViewNote>
+          ) : hasNone ? (
+            empty
+          ) : layout === "board" ? (
+            <ViewBoard groups={groups}>{children}</ViewBoard>
+          ) : (
+            <ViewList
+              groups={groups}
+              folded={folded}
+              onFold={fold}
+              isSection={isSection}
             >
-              Clear the filters
-            </Button>
-          </ViewNote>
-        ) : hasNone ? (
-          empty(items.length === 0 ? null : view.stage)
-        ) : view.layout === "board" ? (
-          <ViewBoard groups={groups} {...layout} {...peeking} />
-        ) : (
-          <ViewList
-            groups={groups}
-            hasDescriptions={type.hasDescriptions}
-            folded={folded}
-            onFold={fold}
-            {...layout}
-            {...peeking}
-          />
-        )}
+              {children}
+            </ViewList>
+          )}
+        </ViewPeekContext>
       </div>
       <Peek
-        item={
-          peeked && {
-            id: peeked.id,
-            title: peeked.title,
-            href: layout.href(peeked),
-          }
-        }
-        order={order}
+        item={peeked && peekedPage && { id: peeked.id, ...peekedPage }}
+        order={peekOrder}
         onPeek={onPeek}
         onClose={onClose}
       >
@@ -148,7 +146,7 @@ export function ViewNote({ title, children }: ViewNoteProps) {
 }
 
 /** The view's shape while its items are read. */
-function ViewSkeleton({ layout }: { layout: "list" | "board" }) {
+function ViewSkeleton({ layout }: { layout: ViewLayout }) {
   if (layout === "board")
     return (
       <div className="flex gap-3 overflow-hidden">

@@ -6,6 +6,9 @@ import { isPageKey, singleKeyOf } from "@/lib/single-keys";
 /** What a view's items carry, so the keys find the one in focus, or under the pointer. */
 export const viewItem = (id: string) => ({ "data-view-item": id }) as const;
 
+/** What opens an item: the link to its page, or the button that unfolds it. The keys land on it. */
+export const VIEW_OPENER = { "data-view-opener": "" } as const;
+
 /** What the peek's panel carries: the page's keys work from it too. */
 export const PEEK_PANEL = { "data-peek": "" } as const;
 
@@ -23,6 +26,8 @@ const ANSWERS_SPACE = "button, input, select, textarea, summary, [role]";
 export interface ViewKeys {
   /** The items shown, by ID, in their order. */
   order: readonly string[];
+  /** The ones among them the peek can show. */
+  peekOrder: readonly string[];
   /** The item in the peek; empty while it is closed. */
   peeked: string;
   onPeek: (id: string) => void;
@@ -35,9 +40,9 @@ export interface ViewKeys {
 const placeOf = (view: HTMLElement | null, id: string) =>
   view?.querySelector<HTMLElement>(`[data-view-item="${id}"]`);
 
-/** The link of an item in a view, which leads to its page. */
-export const linkOf = (view: HTMLElement | null, id: string) =>
-  placeOf(view, id)?.querySelector("a");
+/** What opens an item in a view (`VIEW_OPENER`). */
+export const openerOf = (view: HTMLElement | null, id: string) =>
+  placeOf(view, id)?.querySelector<HTMLElement>("[data-view-opener]");
 
 /** The item a step from another, in their order; from none of them, the first or the last. */
 export const stepFrom = (
@@ -62,7 +67,7 @@ export const showItem = (view: HTMLElement | null, id: string) =>
  */
 export function useViewKeys(
   view: RefObject<HTMLElement | null>,
-  { order, peeked, onPeek, onClose, onOpen }: ViewKeys,
+  { order, peekOrder, peeked, onPeek, onClose, onOpen }: ViewKeys,
 ) {
   const itemOf = (element: Element | null | undefined) =>
     (view.current?.contains(element ?? null) &&
@@ -71,10 +76,10 @@ export function useViewKeys(
 
   const move = (step: 1 | -1) => {
     const from = peeked || itemOf(document.activeElement);
-    const next = stepFrom(order, from, step);
+    const next = stepFrom(peeked ? peekOrder : order, from, step);
     if (!next) return false;
     if (peeked) onPeek(next);
-    else linkOf(view.current, next)?.focus();
+    else openerOf(view.current, next)?.focus();
     return true;
   };
 
@@ -90,8 +95,9 @@ export function useViewKeys(
     // the keyboard's place comes first, unless it is only where a click left it
     const isByKeys = !!document.activeElement?.matches(":focus-visible");
     const id = isByKeys ? focused || pointed : pointed || focused;
-    if (id) onPeek(id);
-    return !!id;
+    const canPeek = peekOrder.includes(id);
+    if (canPeek) onPeek(id);
+    return canPeek;
   };
 
   const search = () => {
@@ -104,7 +110,7 @@ export function useViewKeys(
   };
 
   const leaveSearch = () => {
-    const first = linkOf(view.current, order[0] ?? "");
+    const first = openerOf(view.current, order[0] ?? "");
     first?.focus();
     return !!first;
   };

@@ -3,19 +3,18 @@ import { useEffect } from "react";
 import type { InboxItem, InboxLine } from "@intuition-box/core/dao/inbox";
 import { Button } from "@waveso/ui/button";
 import { Skeleton } from "@waveso/ui/skeleton";
-import { getAddress } from "viem";
 
+import { PageHeader } from "@/components/page-header";
 import { Peek } from "@/components/peek";
 import { usePeek } from "@/components/use-peek";
 import { ViewNote } from "@/components/view";
 import { isSame } from "@/components/view-items";
-import { BudgetLinePage } from "@/dao/budget-line-page";
-import { ValuePage } from "@/dao/value-page";
+import { ViewPeekContext } from "@/components/view-peek-context";
+import { PageOf } from "@/dao/page-of";
+import type { PageRef } from "@/dao/page-ref";
 import { useAuth } from "@/lib/use-auth";
 import { useNow } from "@/lib/use-now";
-import { PersonPage } from "@/members/person-page";
 import { useAccountNames } from "@/members/use-account-names";
-import { QuestPage } from "@/quests/quest-page";
 import { useQuestMembers } from "@/quests/standings";
 
 import { useInbox } from "./inbox-context";
@@ -32,23 +31,22 @@ export function InboxPage({ userAddress }: InboxPageProps) {
   const { ready, authenticated, login } = useAuth();
   return (
     <div className="w-full py-6">
-      <div className="flex min-h-9 flex-wrap items-center justify-between gap-3">
-        <h1 className="text-3xl font-semibold tracking-tight text-contrast">
-          Inbox
-        </h1>
-        {unread > 0 && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => markRead(lines ?? [])}
-          >
-            Mark all as read
-          </Button>
-        )}
-      </div>
-      <p className="mt-2 max-w-prose text-base leading-relaxed text-muted">
+      <PageHeader
+        title="Inbox"
+        aside={
+          unread > 0 && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => markRead(lines ?? [])}
+            >
+              Mark all as read
+            </Button>
+          )
+        }
+      >
         What happened to what is yours, and what you can still do about it.
-      </p>
+      </PageHeader>
       <div className="mt-6">
         {/* a wallet known from the last visit is shown while it reconnects */}
         {!wallet || (ready && !authenticated) ? (
@@ -117,20 +115,20 @@ function InboxList({ me, lines, userAddress }: InboxListProps) {
   };
   return (
     <div ref={content}>
-      <ul className="-mx-3">
-        {lines.map((line) => (
-          <InboxRow
-            key={line.id}
-            line={line}
-            words={words}
-            isUnread={isUnread(line)}
-            isMember={(address) => members.some((m) => m === address)}
-            now={now}
-            peeked={peeked?.id ?? ""}
-            onPeek={onPeek}
-          />
-        ))}
-      </ul>
+      <ViewPeekContext value={{ peeked: peeked?.id ?? "", onPeek }}>
+        <ul className="-mx-3">
+          {lines.map((line) => (
+            <InboxRow
+              key={line.id}
+              line={line}
+              words={words}
+              isUnread={isUnread(line)}
+              isMember={(address) => members.some((m) => m === address)}
+              now={now}
+            />
+          ))}
+        </ul>
+      </ViewPeekContext>
       <Peek
         item={
           peeked && {
@@ -146,7 +144,7 @@ function InboxList({ me, lines, userAddress }: InboxListProps) {
         {(id) => {
           const line = lines.find((l) => l.id === id);
           return (
-            line && <LinePage item={line.item} userAddress={userAddress} />
+            line && <PageOf {...pageOf(line.item)} userAddress={userAddress} />
           );
         }}
       </Peek>
@@ -154,27 +152,17 @@ function InboxList({ me, lines, userAddress }: InboxListProps) {
   );
 }
 
-/** The page of what a line is about, as the peek shows it. */
-function LinePage({
-  item,
-  userAddress,
-}: {
-  item: InboxItem;
-  userAddress?: string;
-}) {
-  switch (item.kind) {
+/** What has the page a line is about, for the peek: an entry is on its quest's. */
+function pageOf({ kind, id, questId }: InboxItem): PageRef {
+  switch (kind) {
     case "quest":
-      return <QuestPage id={item.id} userAddress={userAddress} />;
-    case "entry":
-      return <QuestPage id={item.questId ?? ""} userAddress={userAddress} />;
     case "value":
-      return <ValuePage id={item.id} userAddress={userAddress} />;
     case "budgetLine":
-      return <BudgetLinePage id={item.id} userAddress={userAddress} />;
+      return { kind, id };
+    case "entry":
+      return { kind: "quest", id: questId ?? "" };
     default:
-      return (
-        <PersonPage address={getAddress(item.id)} userAddress={userAddress} />
-      );
+      return { kind: "person", id };
   }
 }
 

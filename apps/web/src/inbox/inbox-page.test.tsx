@@ -328,4 +328,11 @@ describe("The inbox", () => {
     expect(await screen.findByText(`the page of ${MAX}`)).toBeTruthy();
     expect(markRead).toHaveBeenLastCalledWith([lines[1]]);
   });
+
+  it("peeks at the quest of an entry, which has no page of its own", async () => {
+    const entry = line("entry", "0xe", opened(), "A film");
+    inbox([{ ...entry, item: { ...entry.item, questId: "0xq" } }]);
+    fireEvent.click(screen.getByRole("button", { name: "Peek at A film" }));
+    expect(await screen.findByText("the page of quest 0xq")).toBeTruthy();
+  });
 });

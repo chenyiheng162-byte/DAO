@@ -3,15 +3,16 @@ import { useNavigate } from "react-router";
 
 import { useRestingParam } from "@/lib/use-resting-param";
 
-import { linkOf, showItem, useViewKeys } from "./use-view-keys";
+import { openerOf, showItem, useViewKeys } from "./use-view-keys";
+import type { ViewEntry } from "./view-groups";
 import { isSame } from "./view-items";
 
-export interface PeekOptions<T extends { id: string }> {
+export interface PeekOptions<T extends ViewEntry> {
   items: readonly T[];
   /** The ones shown, by ID, in their order: J and K go through them. */
   order: readonly string[];
-  /** Where an item opens. */
-  href: (item: T) => string;
+  /** Where an item opens. One that has no page can't be peeked at. */
+  href: (item: T) => string | undefined;
 }
 
 /**
@@ -19,7 +20,7 @@ export interface PeekOptions<T extends { id: string }> {
  * that move through both. `content` is the list, whose items carry their ID
  * (`viewItem`); the rest goes to its links and to the `Peek` beside it.
  */
-export function usePeek<T extends { id: string }>({
+export function usePeek<T extends ViewEntry>({
   items,
   order,
   href,
@@ -27,23 +28,29 @@ export function usePeek<T extends { id: string }>({
   const content = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const [asksFor, onPeek] = useRestingParam("peek");
-  const peeked = items.find((item) => isSame(item.id, asksFor));
+  const pages = new Map(items.map((item) => [item.id, href(item)]));
+  const peeked = items.find(
+    (item) => isSame(item.id, asksFor) && pages.get(item.id),
+  );
   const peekedId = peeked?.id ?? "";
+  const peekOrder = order.filter((id) => pages.get(id));
   useEffect(() => {
     if (peekedId) showItem(content.current, peekedId);
   }, [peekedId]);
   const onClose = () => {
     onPeek("");
-    linkOf(content.current, peekedId)?.focus({ preventScroll: true });
+    openerOf(content.current, peekedId)?.focus({ preventScroll: true });
   };
   useViewKeys(content, {
     order,
+    peekOrder,
     peeked: peekedId,
     onPeek,
     onClose,
     onOpen: () => {
-      if (peeked) void navigate(href(peeked));
+      const page = pages.get(peekedId);
+      if (page) void navigate(page);
     },
   });
-  return { content, peeked, onPeek, onClose };
+  return { content, peeked, peekOrder, onPeek, onClose };
 }

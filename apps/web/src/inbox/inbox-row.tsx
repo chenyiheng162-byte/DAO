@@ -9,7 +9,7 @@ import {
 } from "@waveso/ui/item";
 
 import { StageIcon } from "@/components/stage-icon";
-import { ViewLink, type ViewLinkProps } from "@/components/view-link";
+import { ViewLink } from "@/components/view-link";
 import { timeAgo } from "@/lib/relative-time";
 
 import { isPerson, lineHref, titleOf, type InboxWords } from "./inbox-line";
@@ -43,10 +43,7 @@ const stageOf = ({ news }: InboxLine): Stage =>
       ? "upcoming"
       : "live";
 
-export interface InboxRowProps extends Pick<
-  ViewLinkProps,
-  "peeked" | "onPeek"
-> {
+export interface InboxRowProps {
   line: InboxLine;
   words: InboxWords;
   isUnread: boolean;
@@ -65,8 +62,6 @@ export function InboxRow({
   isUnread,
   isMember,
   now,
-  peeked,
-  onPeek,
 }: InboxRowProps) {
   const { id, item, at } = line;
   const title = titleOf(item, words);
@@ -75,8 +70,6 @@ export function InboxRow({
     <ViewLink
       item={{ id, title }}
       href={lineHref(line)}
-      peeked={peeked}
-      onPeek={onPeek}
       className="flex-nowrap items-start gap-3 pl-6"
     >
       {isUnread && <UnreadDot className="top-4.5 left-2">Unread</UnreadDot>}
