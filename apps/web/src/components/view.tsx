@@ -90,7 +90,7 @@ export function View<T extends ViewEntry>({
       <div ref={content}>
         <ViewPeekContext value={{ peeked: peeked?.id ?? "", onPeek }}>
           {isLoading ? (
-            <ViewSkeleton layout={layout} />
+            <ViewSkeleton noun={noun} layout={layout} />
           ) : hasNone && narrowed ? (
             <ViewNote title={narrowed.title}>
               <p>{narrowed.hint}</p>
@@ -145,22 +145,28 @@ export function ViewNote({ title, children }: ViewNoteProps) {
   );
 }
 
-/** The view's shape while its items are read. */
-function ViewSkeleton({ layout }: { layout: ViewLayout }) {
-  if (layout === "board")
-    return (
-      <div className="flex gap-3 overflow-hidden">
-        {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} className="h-72 min-w-64 flex-1 rounded-lg" />
-        ))}
-      </div>
-    );
+interface ViewSkeletonProps extends Pick<ViewProps<never>, "noun"> {
+  layout: ViewLayout;
+}
+
+/** The view's shape while its items are read, in words for who doesn't see it. */
+function ViewSkeleton({ noun, layout }: ViewSkeletonProps) {
   return (
-    <div className="space-y-2">
-      <Skeleton className="h-10 rounded-md" />
-      {[0, 1, 2, 3].map((i) => (
-        <Skeleton key={i} className="h-9 rounded-md" />
-      ))}
+    <div role="status" aria-label={`Reading ${noun}`}>
+      {layout === "board" ? (
+        <div className="flex gap-3 overflow-hidden">
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-72 min-w-64 flex-1 rounded-lg" />
+          ))}
+        </div>
+      ) : (
+        <div className="space-y-2">
+          <Skeleton className="h-10 rounded-md" />
+          {[0, 1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-9 rounded-md" />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

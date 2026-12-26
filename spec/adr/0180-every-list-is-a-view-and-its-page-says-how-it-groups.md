@@ -5,7 +5,8 @@
 **Extends:** 0143, 0144 (the view of the content types), 0170 (the activity), 0173 (the peek)
 **Details:** `apps/web/src/components/view.tsx` and the `view-*.ts(x)` beside it,
 `apps/web/src/components/stage-view.tsx`, `apps/web/src/components/page-header.tsx`,
-`apps/web/src/activity/activity-view.tsx`, `apps/web/src/activity/activity-line.ts`
+`apps/web/src/activity/activity-view.tsx`, `apps/web/src/activity/activity-line.ts`,
+`apps/web/src/inbox/inbox-page.tsx`, `apps/web/src/inbox/inbox-line.ts`
 
 ## Context
 
@@ -23,7 +24,8 @@ then they will use well all other sections of the app".
   list and the board, the keys and the peek. Its page gives it groups, each with a name, an icon and its items,
   and says what a row or a card shows.
 - **A content type's items are grouped by stage** (`StageView`), as they were. The activity and the History are
-  grouped by day, or by person, which Display changes.
+  grouped by day, or by person, which Display changes. The inbox is grouped by how recent its lines are (today,
+  yesterday, the previous 7 days, the previous 30), since it has few of them for each day.
 - **The controls stand in the same place on every page.** Tabs narrow the view first. Then come the search, a
   filter, and Display, which holds the layout, the groups and the order. What has nothing to pick isn't there.
 - **A row opens what it is about.** `ViewLink` is a row that is all one link. `ViewLine` is a sentence with
@@ -56,4 +58,6 @@ and the voting sliders stay as they are.
 - While one points at a line, an arrow to its transaction stands in place of its time, beside the button that
   peeks, as the button takes the place of the date on the other lists.
 - The peek goes past a line that has no page to show, one about several things.
+- The inbox has a tab for what is unread, and a line read there stays until one leaves the tab. The peek reads the
+  line it shows, which would otherwise leave the list and take `J` and `K` with it.
 - The bars of a list under a title of its own are a level lower for a screen reader (`isSection`).

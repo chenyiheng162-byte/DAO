@@ -5,7 +5,7 @@ import {
 } from "@intuition-box/core/delegation/history-casts";
 
 import { accountName, shortAddress } from "@/components/account";
-import type { ViewGroup } from "@/components/view-groups";
+import { groupBy, type ViewGroup } from "@/components/view-groups";
 import { isSame } from "@/components/view-items";
 import type { PageRef } from "@/dao/page-ref";
 import { dayName } from "@/lib/relative-time";
@@ -149,22 +149,10 @@ export interface LineGroup extends Omit<ViewGroup<ActivityLine>, "icon"> {
   person?: string;
 }
 
-/** The lines in groups, each where its newest line is. */
-function groupBy(
+export const byDay = (
   lines: readonly ActivityLine[],
-  groupOf: (line: ActivityLine) => Omit<LineGroup, "items">,
-): LineGroup[] {
-  const groups = new Map<string, LineGroup & { items: ActivityLine[] }>();
-  for (const line of lines) {
-    const group = groupOf(line);
-    const known = groups.get(group.id);
-    if (known) known.items.push(line);
-    else groups.set(group.id, { ...group, items: [line] });
-  }
-  return [...groups.values()];
-}
-
-export const byDay = (lines: readonly ActivityLine[], now: number) =>
+  now: number,
+): LineGroup[] =>
   groupBy(lines, (line) => {
     const day = timeOf(line);
     return { id: day.toDateString(), label: dayName(day, now) };
@@ -174,7 +162,7 @@ export const byPerson = (
   lines: readonly ActivityLine[],
   nameOf: (address: string) => string,
   you?: string,
-) =>
+): LineGroup[] =>
   groupBy(lines, (line) => {
     if (line.kind === "end") return { id: "ended", label: "Quests that ended" };
     const person = doerOf(line);

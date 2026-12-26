@@ -294,7 +294,8 @@ expire. The same events feed the Discord bot of
 ### Built (2026-12-25)
 
 - **It is at `/inbox`** (ADR 0179), under Search in the menu with the number of unread lines, and `G I`. One line
-  per item says the last thing that happened and what one can still do. Space peeks at the item beside it.
+  per item says the last thing that happened and what one can still do. It is a view as the other lists are
+  (ADR 0180), by how recent the lines are, with a tab for the unread ones.
 - **All of the above is in it**, and the voices one is given, the time delegates can vote, the stakes on what one
   proposed, and for an admin what waits to be decided.
 - **What is read is kept in the browser**, and being on an item's page reads its line.

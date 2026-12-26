@@ -155,6 +155,18 @@ describe("InboxProvider", () => {
     expect(shown()).toBe("quest:0xq | 0 unread");
   });
 
+  it.each(["/inbox?peek=quest:0xq", "/quests?peek=0xq"])(
+    "takes it for read in a peek too, at %s",
+    async (address) => {
+      open("/inbox?peek=quest:another");
+      await pass(100);
+      expect(shown()).toBe("quest:0xq | 1 unread");
+      act(() => go(address));
+      await pass(100);
+      expect(shown()).toBe("quest:0xq | 0 unread");
+    },
+  );
+
   it("tells of the voices only where delegates vote, and of whoever passed them on", async () => {
     const { unmount } = open("/inbox");
     await pass(100);

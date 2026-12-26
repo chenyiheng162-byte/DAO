@@ -78,8 +78,8 @@ export interface InboxProviderProps {
 
 /**
  * The visitor's inbox (glossary, Inbox; ADR 0179), for every page of the app.
- * It is read once the page has what it needs, or at once on its own. Being
- * on the page of an item reads its line, however one got there.
+ * It is read once the page has what it needs, or at once on its own. Seeing an
+ * item reads its line, on its page or in a peek, however one got there.
  */
 export function InboxProvider({ children }: InboxProviderProps) {
   const { address: wallet } = useAuth();

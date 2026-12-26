@@ -16,6 +16,21 @@ export interface ViewGroup<T extends ViewEntry> {
   action?: ReactNode;
 }
 
+/** Items in the groups a view shows, each group where its first item is. */
+export function groupBy<T extends ViewEntry, G extends { id: string }>(
+  items: readonly T[],
+  groupOf: (item: T) => G,
+): Array<G & { items: T[] }> {
+  const groups = new Map<string, G & { items: T[] }>();
+  for (const item of items) {
+    const group = groupOf(item);
+    const known = groups.get(group.id);
+    if (known) known.items.push(item);
+    else groups.set(group.id, { ...group, items: [item] });
+  }
+  return [...groups.values()];
+}
+
 /** Whether every word searched is in a text. */
 export function isFoundIn(text: string, search: string): boolean {
   const found = text.toLowerCase();

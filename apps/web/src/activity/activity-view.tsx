@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 
 import { AccountAvatar } from "@intuition-box/ui/account-avatar";
-import { CalendarDays } from "lucide-react";
 
+import { CalendarIcon } from "@/components/calendar-icon";
 import { StageIcon } from "@/components/stage-icon";
 import type { ViewControls } from "@/components/use-view";
 import { View, type ViewProps } from "@/components/view";
@@ -136,8 +136,7 @@ function iconOf(
     isMember,
   }: { isByDay: boolean; isMember: (address: string) => boolean },
 ): ReactNode {
-  if (isByDay)
-    return <CalendarDays aria-hidden className="size-4 shrink-0 text-muted" />;
+  if (isByDay) return <CalendarIcon />;
   if (person)
     return (
       <AccountAvatar address={person} size="inline" member={isMember(person)} />
