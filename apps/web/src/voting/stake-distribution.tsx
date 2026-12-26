@@ -2,10 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { INTUITION } from "@intuition-box/core/intuition/network";
 import {
-  sharesOf,
   vaultOf,
   type GetTriplesWithPositionsData,
-  type TripleWithPositions,
 } from "@intuition-box/core/intuition/queries";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -30,12 +28,12 @@ import { useMultivault, useProtocolConfig } from "@/intuition/multivault";
 import { useAuth } from "@/lib/use-auth";
 import { useQuestAtom } from "@/quests/use-quests";
 
-import { calculateStakeValue } from "./calculate-stake-value";
 import {
   handleSliderChange as handleSliderChangeWithValidation,
   resetAllSliders as resetAllSlidersWithValidation,
   resetSingleSlider as resetSingleSliderWithValidation,
 } from "./handle-slider-change";
+import { heldOn } from "./held-stake";
 import { OneClaimForm } from "./one-claim-form";
 import {
   PendingOperationsPanel,
@@ -107,19 +105,6 @@ interface VotingPageProps {
   isSingle?: boolean;
 }
 
-/** User's position on a triple, valued in assets (wei) via the share price. */
-const userPositionOf = (triple: TripleWithPositions) => {
-  const forShares = sharesOf(triple.positions);
-  const againstShares = sharesOf(triple.counter_positions);
-  const forPrice = vaultOf(triple.term)?.current_share_price ?? "0";
-  const againstPrice = vaultOf(triple.counter_term)?.current_share_price ?? "0";
-  const forWei = BigInt(calculateStakeValue(forShares.toString(), forPrice));
-  const againstWei = BigInt(
-    calculateStakeValue(againstShares.toString(), againstPrice),
-  );
-  return { forShares, againstShares, forWei, againstWei };
-};
-
 export const StakeDistribution = ({
   isSingle = false,
   triplesData,
@@ -161,8 +146,7 @@ export const StakeDistribution = ({
     return triplesData.triples.map((triple) => {
       const forVault = vaultOf(triple.term);
       const againstVault = vaultOf(triple.counter_term);
-      const { forShares, againstShares, forWei, againstWei } =
-        userPositionOf(triple);
+      const stake = heldOn(triple);
 
       const override = ranking?.stats?.get(triple.term_id);
       const tvlFor = override?.tvlFor ?? BigInt(forVault?.total_assets ?? "0");
@@ -171,19 +155,6 @@ export const StakeDistribution = ({
       const numFor = override?.numFor ?? forVault?.position_count ?? 0;
       const numAgainst =
         override?.numAgainst ?? againstVault?.position_count ?? 0;
-
-      let positionDirection;
-      let userPosition: string | undefined;
-      let userShares: string | undefined;
-      if (againstShares > 0n) {
-        positionDirection = ClaimPosition.claimAgainst;
-        userShares = againstShares.toString();
-        userPosition = againstWei.toString();
-      } else if (forShares > 0n) {
-        positionDirection = ClaimPosition.claimFor;
-        userShares = forShares.toString();
-        userPosition = forWei.toString();
-      }
 
       return {
         id: triple.term_id as Hex,
@@ -201,9 +172,9 @@ export const StakeDistribution = ({
         predicate: triple.predicate?.label ?? "",
         object: triple.object?.label ?? "",
         votesCount: numFor + numAgainst,
-        userShares,
-        userPosition,
-        positionDirection,
+        userShares: stake?.shares.toString(),
+        userPosition: stake?.wei.toString(),
+        positionDirection: stake?.side,
         forSharePrice: forVault?.current_share_price ?? "0",
         againstSharePrice: againstVault?.current_share_price ?? "0",
       };
@@ -708,6 +679,7 @@ export const StakeDistribution = ({
     return (
       <OneClaimForm
         item={single}
+        held={triplesData ? heldOn(triplesData.triples[0]) : null}
         side={side}
         onSideChange={(next) => pick(single.id, next)}
         amount={ethAmount}
