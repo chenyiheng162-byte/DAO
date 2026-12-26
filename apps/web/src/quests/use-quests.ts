@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 
+import type { InboxQuest } from "@intuition-box/core/dao/inbox";
 import type { Stage } from "@intuition-box/core/dao/stage";
 import {
   GET_ATOM,
@@ -18,6 +19,7 @@ import {
 import {
   laterDateHolders,
   resolveQuestSchedule,
+  scheduledBy,
   scheduleWitnessCandidates,
   type LaterDateHolder,
   type ScheduleTriple,
@@ -144,8 +146,14 @@ export function questLaterDates(
 /** What the list of quests is cached under, for the page of one of them. */
 const LIST = "quests";
 
+interface QuestClaimsOptions {
+  enabled?: boolean;
+  /** Kept current as the graph changes, for what is about the quests; the rest reads them now and then. */
+  live?: boolean;
+}
+
 /** Every quest: triples `(quest, "best of", "Intuition.box Quest")`, from anyone, one per quest. */
-function useQuestClaims(enabled: boolean) {
+function useQuestClaims({ enabled = true, live = true }: QuestClaimsOptions) {
   const curveId = useCurveId();
   const {
     data: triplesData,
@@ -164,7 +172,7 @@ function useQuestClaims(enabled: boolean) {
       curveId,
       admins: scheduleAdmins(),
     },
-    { enabled, live: true },
+    { enabled, live },
   );
 
   // Several "best of" atoms could exist: one quest per subject.
@@ -179,6 +187,46 @@ function useQuestClaims(enabled: boolean) {
   return { triples, isLoading, error };
 }
 
+/** Every quest by its dates, without the briefs `useQuests` reads. */
+export function useDatedQuests(options: QuestClaimsOptions = {}): {
+  quests: Array<InboxQuest & { stage: Stage }>;
+  isLoading: boolean;
+  error: Error | null;
+} {
+  const { triples, isLoading, error } = useQuestClaims(options);
+  const minute = useNow(60_000);
+  const quests = useMemo(
+    () =>
+      triples.flatMap(({ subject, ...claim }) => {
+        if (!subject) return [];
+        const dates = subject.as_subject_triples;
+        const { stage, start, end, timeZone } = questSchedule(
+          dates,
+          new Date(minute),
+        );
+        return [
+          {
+            id: subject.term_id,
+            title: subject.label || UNNAMED_QUEST,
+            claimId: claim.term_id,
+            proposer: claim.creator_id,
+            proposedAt: new Date(claim.created_at),
+            stage,
+            start,
+            end,
+            hasWindow: timeZone === "UTC",
+            scheduled: scheduledBy(dates, {
+              admins: questAdmins(),
+              startsOn: META.startsOn,
+            }),
+          },
+        ];
+      }),
+    [triples, minute],
+  );
+  return { quests, isLoading, error };
+}
+
 /** A quest that ended. */
 export interface EndedQuest {
   id: string;
@@ -186,17 +234,11 @@ export interface EndedQuest {
   end: Date;
 }
 
-/** The quests that ended, by their dates, without the briefs `useQuests` reads. */
+/** The quests that ended. */
 export function useEndedQuests(): EndedQuest[] {
-  const { triples } = useQuestClaims(true);
-  const now = new Date(useNow(60_000));
-  return triples.flatMap(({ subject }) => {
-    if (!subject) return [];
-    const { stage, end } = questSchedule(subject.as_subject_triples, now);
-    return stage === "ended" && end
-      ? [{ id: subject.term_id, title: subject.label || UNNAMED_QUEST, end }]
-      : [];
-  });
+  return useDatedQuests().quests.flatMap(({ id, title, stage, end }) =>
+    stage === "ended" && end ? [{ id, title, end }] : [],
+  );
 }
 
 /**
@@ -205,7 +247,9 @@ export function useEndedQuests(): EndedQuest[] {
  * shares on (see schedule.ts).
  */
 export function useQuests(options: { enabled?: boolean } = {}) {
-  const { triples, isLoading, error } = useQuestClaims(options.enabled ?? true);
+  const { triples, isLoading, error } = useQuestClaims(options);
+  // a quest opens and ends on a page left open too
+  const now = new Date(useNow(60_000));
 
   // Description and brief URL are not indexed: fetch each quest's IPFS JSON.
   const ipfsResults = useQueries({
@@ -216,7 +260,7 @@ export function useQuests(options: { enabled?: boolean } = {}) {
     const subject = triple.subject!;
     const ipfs = ipfsResults[i]?.data ?? null;
     const meta = subject.as_subject_triples;
-    const schedule = questSchedule(meta);
+    const schedule = questSchedule(meta, now);
 
     return {
       id: subject.term_id,
@@ -285,10 +329,8 @@ export function useQuestAtom(termId: string | undefined) {
     atom,
     ipfs: ipfsQuery.data ?? null,
     isLoading: valid && atomQuery.isLoading,
-    isLoadingIpfs: ipfsQuery.isLoading && ipfsQuery.fetchStatus !== "idle",
     error: !valid
       ? new Error(`Invalid quest id: ${termId ?? "(none)"}`)
       : atomQuery.error,
-    notFound: valid && atomQuery.isSuccess && !atom,
   };
 }

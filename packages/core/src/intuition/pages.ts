@@ -5,7 +5,12 @@ import type { GraphqlRequest } from "../quests/schedule";
  * for (seen on both networks, 2026-12-23). It says nothing of what it left out,
  * so a read that needs every row goes page after page.
  */
-export const PAGE_SIZE = { triples: 250, positions: 100 } as const;
+export const PAGE_SIZE = {
+  triples: 250,
+  positions: 100,
+  signals: 250,
+  deposits: 250,
+} as const;
 
 /** Pages asked for together at most, so a long list sends the indexer no burst. */
 const PAGES_AT_ONCE = 8;

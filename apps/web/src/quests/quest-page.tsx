@@ -17,6 +17,7 @@ import {
 } from "@/components/item-page";
 import { useComposerHref } from "@/components/use-composer-href";
 import { WhenNear } from "@/components/when-near";
+import { useNow } from "@/lib/use-now";
 
 import { Countdown } from "./countdown";
 import { ProposalSupport } from "./proposal-support";
@@ -74,6 +75,8 @@ function Quest({
   const title = atom.label || ipfs?.name || UNNAMED_QUEST;
   // the countdown opens the quest as it reaches 0
   const [, refresh] = useReducer((n: number) => n + 1, 0);
+  // and a page left open turns to the results as the quest ends
+  useNow(60_000);
   const { stage, start, end, timeZone } = questSchedule(
     atom.as_subject_triples,
   );

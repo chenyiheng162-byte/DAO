@@ -1,21 +1,17 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { useNavigate } from "react-router";
+import { useState, type ReactNode } from "react";
 
 import type { Stage } from "@intuition-box/core/dao/stage";
 import { Button } from "@waveso/ui/button";
 import { Skeleton } from "@waveso/ui/skeleton";
 
-import { useRestingParam } from "@/lib/use-resting-param";
-
 import { Peek } from "./peek";
+import { usePeek } from "./use-peek";
 import { useView } from "./use-view";
-import { linkOf, showItem, useViewKeys } from "./use-view-keys";
 import { ViewBar } from "./view-bar";
 import { ViewBoard, type ViewBoardProps } from "./view-board";
 import {
   findItems,
   groupByStage,
-  isSame,
   type ViewItem,
   type ViewType,
 } from "./view-items";
@@ -64,8 +60,6 @@ export function View<T extends ViewItem>({
   const groups = groupByStage(found, view, type);
   const isFiltered = view.q.trim() !== "" || view.mine !== null;
   const hasNone = groups.every((group) => group.items.length === 0);
-  const content = useRef<HTMLDivElement>(null);
-  const navigate = useNavigate();
   const [folded, setFolded] = useState<ReadonlySet<Stage>>(new Set());
   const fold = (stage: Stage, isFolded: boolean) =>
     setFolded((prev) => {
@@ -75,29 +69,15 @@ export function View<T extends ViewItem>({
       return next;
     });
 
-  const [asksFor, setAsksFor] = useRestingParam("peek");
-  const peeked = items.find((item) => isSame(item.id, asksFor));
   const order = groups
     .filter(({ stage }) => view.layout === "board" || !folded.has(stage))
     .flatMap((group) => group.items.map((item) => item.id));
-  const peekedId = peeked?.id ?? "";
-  useEffect(() => {
-    if (peekedId) showItem(content.current, peekedId);
-  }, [peekedId]);
-  const onClose = () => {
-    setAsksFor("");
-    linkOf(content.current, peekedId)?.focus({ preventScroll: true });
-  };
-  useViewKeys(content, {
+  const { content, peeked, onPeek, onClose } = usePeek({
+    items,
     order,
-    peeked: peekedId,
-    onPeek: setAsksFor,
-    onClose,
-    onOpen: () => {
-      if (peeked) void navigate(layout.href(peeked));
-    },
+    href: layout.href,
   });
-  const peeking = { peeked: peekedId, onPeek: setAsksFor };
+  const peeking = { peeked: peeked?.id ?? "", onPeek };
 
   return (
     <div className="space-y-4">
@@ -143,7 +123,7 @@ export function View<T extends ViewItem>({
           }
         }
         order={order}
-        onPeek={setAsksFor}
+        onPeek={onPeek}
         onClose={onClose}
       >
         {peek}

@@ -20,6 +20,8 @@ export interface Vote {
 
 /** The vote someone holds. */
 export interface HeldVote extends Vote {
+  /** The shares of each claim held, by its term ID, with their side. */
+  shares: Record<string, string>;
   /** Changes with the shares held, and not with what they are worth. */
   key: string;
 }
@@ -65,6 +67,18 @@ const partsOf = (share: number) => BigInt(Math.round(Math.abs(share) * 1e7));
 const divideUp = (a: bigint, b: bigint) => (a + b - 1n) / b;
 /** Up to the 4 decimals `fmtTrust` shows. */
 const roundUp = (wei: bigint) => divideUp(wei, 10n ** 14n) * 10n ** 14n;
+const abs = (wei: bigint) => (wei < 0n ? -wei : wei);
+
+/** What a vote stakes on a claim, in wei, AGAINST under 0. */
+function stakeOn({ total, split }: Vote, id: string): bigint {
+  const share = split[id] ?? 0;
+  const stake = (parseAmount(total).wei * partsOf(share)) / PARTS;
+  return share < 0 ? -stake : stake;
+}
+
+/** A total in TRUST, to 6 decimals, to be read in the field. */
+const readable = (total: number) =>
+  String(Number(total.toFixed(6)) || FIRST_TOTAL);
 
 /** The vote someone holds on these claims, as the form shows it. */
 export function heldVote(items: readonly VoteItem[]): HeldVote {
@@ -77,18 +91,102 @@ export function heldVote(items: readonly VoteItem[]): HeldVote {
     },
   );
   const staked = held.reduce((sum, { stake }) => sum + Math.abs(stake), 0);
-  // 6 decimals, to be read in the field
-  const total = Number(staked.toFixed(6)) || FIRST_TOTAL;
+  const total = readable(staked);
   const split: Vote["split"] = {};
-  for (const { id, stake } of held) split[id] = (stake / total) * 100;
+  const shares: HeldVote["shares"] = {};
+  for (const claim of held) {
+    split[claim.id] = (claim.stake / Number(total)) * 100;
+    shares[claim.id] = `${claim.stake > 0 ? "+" : "-"}${claim.shares}`;
+  }
+  return { total, split, shares, key: Object.entries(shares).join() };
+}
+
+/** Whether two votes read the same in the form, which shows a share to 2 decimals. */
+export const isSameVote = (a: Vote, b: Vote): boolean =>
+  parseAmount(a.total).wei === parseAmount(b.total).wei &&
+  Object.keys({ ...a.split, ...b.split }).every(
+    (id) =>
+      Math.round((a.split[id] ?? 0) * 100) ===
+      Math.round((b.split[id] ?? 0) * 100),
+  );
+
+/** Stakes as shares of a total. */
+const sharesOf = (stakes: Array<[id: string, wei: bigint]>, total: string) => {
+  const inAll = Number(parseAmount(total).wei);
+  return Object.fromEntries(
+    stakes.map(([id, wei]) => [id, (Number(wei) / inAll) * 100]),
+  );
+};
+
+/**
+ * A vote that stays in the form, being set or not all of it sent, moved onto
+ * what is held now. A claim nobody touched is as it is held. Any other keeps
+ * the stake set on it, and is left alone once it got that, less a fee. The
+ * total stays as typed, and grows when they don't fit in it any more.
+ *
+ * `from` is what is held, as shares of that total. A claim the vote leaves
+ * alone has the same number in both, which `planVote` goes by.
+ */
+export function carryOver(
+  vote: Vote,
+  from: HeldVote,
+  held: HeldVote,
+): { vote: Vote; from: HeldVote } {
+  const claims = Object.keys({ ...vote.split, ...held.split }).map((id) => {
+    const set = stakeOn(vote, id);
+    const was = stakeOn(from, id);
+    const now = stakeOn(held, id);
+    const isUntouched = abs(set - was) <= abs(was) / 1000n;
+    const hasChanged = from.shares[id] !== held.shares[id];
+    const isReached = hasChanged && abs(now - set) <= abs(now) / 50n;
+    const next = isUntouched && hasChanged ? now : set;
+    return { id, next, held: isUntouched || isReached ? next : now };
+  });
+  const typed = parseAmount(vote.total).wei;
+  const needed = claims.reduce((sum, { next }) => sum + abs(next), 0n);
+  const total =
+    needed > typed ? readable(Number(formatEther(needed))) : vote.total;
   return {
-    total: String(total),
-    split,
-    key: held
-      .map(({ id, stake, shares }) => `${id}${stake > 0 ? "+" : "-"}${shares}`)
-      .join(),
+    vote: {
+      total,
+      split: sharesOf(
+        claims.map((c) => [c.id, c.next]),
+        total,
+      ),
+    },
+    from: {
+      ...held,
+      total,
+      split: sharesOf(
+        claims.map((c) => [c.id, c.held]),
+        total,
+      ),
+    },
   };
 }
+
+/** The vote without what was set on one claim, which is as it is held again. */
+export const leaveAlone = (vote: Vote, from: HeldVote, id: string): Vote => ({
+  ...vote,
+  split: { ...vote.split, ...sharesOf([[id, stakeOn(from, id)]], vote.total) },
+});
+
+/** What the page says is held of a term, FOR or AGAINST a claim, in shares. */
+export interface HeldShares {
+  termId: Hex;
+  shares: bigint;
+}
+
+/** What the page says is held on both sides of each claim, the side with nothing too. */
+export const heldShares = (items: readonly VoteItem[]): HeldShares[] =>
+  items.flatMap(({ id, counterTermId, userShares, positionDirection }) => {
+    const shares = BigInt(userShares ?? "0");
+    const isAgainst = positionDirection === ClaimPosition.claimAgainst;
+    return [
+      { termId: id, shares: isAgainst ? 0n : shares },
+      { termId: counterTermId, shares: isAgainst ? shares : 0n },
+    ];
+  });
 
 /** One claim's part in a vote. */
 interface Stake {
@@ -126,7 +224,7 @@ function neededTotal(stakes: Stake[], from: bigint, minDeposit: bigint) {
 export interface PlanVoteOptions {
   items: readonly VoteItem[];
   vote: Vote;
-  /** The held vote the form opened on, while it shows one's own. */
+  /** The held vote it was set from, while the form shows one's own. */
   from?: Vote;
   /** The least MultiVault takes at once, in wei. */
   minDeposit: bigint;
@@ -193,8 +291,8 @@ export function planVote({
     const stake: Stake = { kept, parts, noise: kept / (from ? 1000n : 50n) };
     if (side) stakes.push(stake);
 
-    const isAsHeld = vote.total === from?.total && share === from.split[id];
-    if (heldSide && isAsHeld) continue;
+    // nobody touched it: whatever became of it since isn't this vote's doing
+    if (from && stakeOn(vote, id) === stakeOn(from, id)) continue;
 
     if (!side) {
       if (!heldSide) continue;
@@ -249,7 +347,7 @@ export function planVote({
         kind: "flip",
         text: `Pending flip: withdraw ${fmtTrust(current)} ${was}, then stake ${fmtTrust(target)} ${to}`,
       };
-    } else if (added > 0n && added >= minDeposit) {
+    } else if (added > (from ? 0n : stake.noise) && added >= minDeposit) {
       plan.deposits.push({
         termId: termOf(side),
         side,

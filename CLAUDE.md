@@ -94,7 +94,7 @@ apps/web/                  the app, built and served by the Dockerfile
   src/
     routes.ts              every URL, one line and a comment each
     routes/                one thin module per page (loader, action, meta, the page)
-    quests/  voting/  delegation/  members/  profile/  onboarding/  activity/  docs/  home/
+    quests/  voting/  delegation/  members/  profile/  onboarding/  activity/  inbox/  docs/  home/
                            one folder per module, with its components, hooks and server code
     intuition/             the app's side of Intuition (queries, MultiVault hooks, indexer, pins)
     components/            the shell, and the controls several modules share (account picker, forms)

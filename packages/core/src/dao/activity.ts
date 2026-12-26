@@ -119,6 +119,19 @@ export interface ItemClaim {
   id: string;
 }
 
+/** The same, with who made it, when, and what it is about. */
+export interface KnownClaim extends ItemClaim {
+  /** The term ID of its AGAINST side. */
+  counterId: string;
+  /** Who made it, by address: who proposed the item, or nominated the account. */
+  creator: string;
+  at: Date;
+  /** What it is about: an entry's or a value's atom, or the account a membership names, in `data`. */
+  subject: { id: string; label: string; data: string | null };
+  /** What it says it of: the quest of an entry, the DAO for the others. */
+  objectId: string;
+}
+
 const ITEM_CLAIMS = /* GraphQL */ `
   query ItemClaims($where: triples_bool_exp!, $limit: Int!, $offset: Int!) {
     triples(
@@ -128,23 +141,36 @@ const ITEM_CLAIMS = /* GraphQL */ `
       offset: $offset
     ) {
       term_id
+      counter_term_id
+      created_at
+      creator_id
+      subject {
+        term_id
+        label
+        data
+      }
       predicate {
         label
       }
       object {
+        term_id
         label
       }
     }
   }
 `;
 
-const labeled = z.object({ label: z.string().nullable() }).nullable();
+const label = z.string().nullable();
 const itemClaimsData = z.object({
   triples: z.array(
     z.object({
       term_id: z.string(),
-      predicate: labeled,
-      object: labeled,
+      counter_term_id: z.string(),
+      created_at: z.string(),
+      creator_id: z.string(),
+      subject: z.object({ term_id: z.string(), label, data: label }).nullable(),
+      predicate: z.object({ label }).nullable(),
+      object: z.object({ term_id: z.string(), label }).nullable(),
     }),
   ),
 });
@@ -152,7 +178,7 @@ const itemClaimsData = z.object({
 /** Every claim members decide something on, from anyone. */
 export async function readItemClaims(
   gql: GraphqlRequest,
-): Promise<ItemClaim[]> {
+): Promise<KnownClaim[]> {
   const claims = await readAllPages(
     gql,
     ITEM_CLAIMS,
@@ -165,7 +191,23 @@ export async function readItemClaims(
   );
   return claims.flatMap((claim) => {
     const kind = itemKindOf(claim);
-    return kind ? [{ kind, id: claim.term_id }] : [];
+    const { subject, object } = claim;
+    if (!kind || !subject || !object) return [];
+    return [
+      {
+        kind,
+        id: claim.term_id,
+        counterId: claim.counter_term_id,
+        creator: claim.creator_id,
+        at: new Date(claim.created_at),
+        subject: {
+          id: subject.term_id,
+          label: subject.label ?? "",
+          data: subject.data,
+        },
+        objectId: object.term_id,
+      },
+    ];
   });
 }
 

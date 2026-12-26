@@ -15,6 +15,7 @@ import { parse } from "cookie";
 import { useAccount, useSwitchChain } from "wagmi";
 
 import { ErrorPage } from "@/components/error-page";
+import { LoadingBar } from "@/components/loading-bar";
 import { Providers } from "@/components/providers";
 import { RootLayout, SIDEBAR_COOKIE } from "@/components/root-layout";
 import { getEnv } from "@/lib/env.server";
@@ -143,6 +144,7 @@ export function Layout({ children }: { children: ReactNode }) {
 export default function App({ loaderData }: Route.ComponentProps) {
   return (
     <RenderedAt value={loaderData.renderedAt}>
+      <LoadingBar />
       <Toaster position="top-right" />
       <Providers
         walletConnectProjectId={loaderData.env.WALLETCONNECT_PROJECT_ID}

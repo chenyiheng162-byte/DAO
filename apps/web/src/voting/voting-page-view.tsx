@@ -87,6 +87,8 @@ interface VotingPageViewProps {
   currency: SupportedCurrency;
   setDebouncedSliderValues: (values: { [key: string]: number }) => void;
   userAddress: string;
+  /** "Redeem now" took out some of a claim's stake, or all of it. */
+  onRedeemed: (id: string) => void;
   isSubmitting?: boolean;
   /** The vote has ended: same cards and percentages, nothing to move or submit. */
   readOnly?: boolean;
@@ -122,6 +124,7 @@ export const VotingPageView = ({
   data,
   currency,
   userAddress,
+  onRedeemed,
   isSubmitting = false,
   readOnly = false,
   renderExtra,
@@ -146,6 +149,7 @@ export const VotingPageView = ({
     const shares = item.userShares ?? "0";
     setRedeemModalState({
       isOpen: true,
+      id: item.id,
       termId: isFor ? item.id : item.counterTermId,
       shares,
       maxStakeWei: BigInt(
@@ -159,12 +163,15 @@ export const VotingPageView = ({
 
   const closedRedeemState = {
     isOpen: false,
+    id: "",
     termId: "0x" as Hex,
     shares: "0",
     maxStakeWei: 0n,
   };
   const [redeemModalState, setRedeemModalState] = useState<{
     isOpen: boolean;
+    /** the claim's */
+    id: string;
     /** term the user holds shares in (triple or counter-triple) */
     termId: Hex;
     /** user's shares in that term (wei string) */
@@ -469,6 +476,7 @@ export const VotingPageView = ({
         userAddress={userAddress}
         totalShares={redeemModalState.shares}
         currency={currency}
+        onRedeemed={() => onRedeemed(redeemModalState.id)}
       />
     </div>
   );

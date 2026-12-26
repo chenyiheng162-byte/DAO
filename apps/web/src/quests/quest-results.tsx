@@ -124,7 +124,7 @@ export function QuestResults({
         <p className="mt-3 text-sm text-muted">
           {outcome.source === "snapshot"
             ? `Counted at block ${String(outcome.block)}, the last of the quest. Later changes don’t count.`
-            : "Counted from current positions, which can still move. The vote at the close couldn’t be read here."}
+            : "Counted from current positions, which can still move. The vote at the close couldn’t be read. Refresh the page to try again."}
         </p>
       )}
     </>

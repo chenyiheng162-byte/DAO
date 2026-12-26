@@ -14,6 +14,8 @@ export interface ClaimFixture {
   createdAt?: string;
   /** The visitor's own stake, in wei, at a share price of 1. */
   held?: { side: "for" | "against"; wei: bigint };
+  /** The price of a share, in thousandths; 1 unless told otherwise. */
+  price?: bigint;
 }
 
 /** A value's or a budget line's claim, as the list query returns it. */
@@ -25,12 +27,13 @@ export const daoClaim = ({
   description = "",
   createdAt = "2026-12-13T00:00:00Z",
   held,
+  price = 1000n,
 }: ClaimFixture) => {
   const side = (trust: bigint) => ({
     vaults: [
       {
         total_assets: (trust * ETHER).toString(),
-        current_share_price: ETHER.toString(),
+        current_share_price: ((ETHER * price) / 1000n).toString(),
         // a stake has a holder
         position_count: trust > 0n ? 1 : 0,
       },

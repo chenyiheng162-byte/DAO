@@ -47,6 +47,7 @@ const ADMIN_POSITIONS = /* GraphQL */ `
     account_id
     shares
     curve_id
+    created_at
   }
 `;
 
@@ -75,6 +76,8 @@ export type PositionLite = {
   account_id: string;
   shares: string;
   curve_id: string;
+  /** when the account first took it, where the query asks (`$admins`) */
+  created_at?: string;
 };
 
 export type SubjectTriple = {

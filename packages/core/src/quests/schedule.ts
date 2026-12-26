@@ -63,7 +63,12 @@ export type ScheduleTriple = {
   predicate: { label: string | null } | null;
   object: { label: string | null; data: string | null } | null;
   /** positions on the triple's FOR side, default curve, of the listed admins */
-  positions?: Array<{ account_id: string; shares: string }> | null;
+  positions?: Array<{
+    account_id: string;
+    shares: string;
+    /** when the admin took it, which gave the quest this date */
+    created_at?: string;
+  }> | null;
 };
 
 export type ScheduleOptions = {
@@ -108,6 +113,34 @@ function heldTimestamp(
     .map((t) => parseTimestampAtomText(t.object?.data))
     .filter((s): s is number => s !== null);
   return times.length ? Math.max(...times) : null;
+}
+
+/**
+ * Who scheduled a quest, and when: the first admin to stake on the start that
+ * counts. Null for a proposal, and for a quest dated before ADR 0002.
+ */
+export function scheduledBy(
+  triples: ScheduleTriple[] | null | undefined,
+  { admins, startsOn }: Pick<ScheduleOptions, "admins" | "startsOn">,
+): { admin: Address; at: Date } | null {
+  const meta = triples ?? [];
+  const adminSet = new Set(admins.map((a) => a.toLowerCase()));
+  const start = heldTimestamp(meta, startsOn, adminSet);
+  if (start === null) return null;
+  const [first] = meta
+    .filter(
+      (t) =>
+        t.predicate?.label === startsOn &&
+        parseTimestampAtomText(t.object?.data) === start,
+    )
+    .flatMap((t) => t.positions ?? [])
+    .flatMap(({ account_id, shares, created_at }) =>
+      created_at && adminHolds({ account_id, shares }, adminSet)
+        ? [{ admin: getAddress(account_id), at: new Date(created_at) }]
+        : [],
+    )
+    .sort((a, b) => a.at.getTime() - b.at.getTime());
+  return first ?? null;
 }
 
 /** An admin holding shares on a timestamp schedule triple: what the enforcer's args witness (ADR 0008). */
