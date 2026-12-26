@@ -152,7 +152,19 @@ interface QuestClaimsOptions {
   live?: boolean;
 }
 
-/** Every quest: triples `(quest, "best of", "Intuition.box Quest")`, from anyone, one per quest. */
+/** What reads every quest: triples `(quest, "best of", "Intuition.box Quest")`, from anyone, the newest first. */
+export const questClaims = (curveId: string): GetTriplesDetailedVars => ({
+  where: {
+    predicate: { label: { _eq: BEST_OF } },
+    object: { label: { _eq: QUEST_COLLECTION } },
+  },
+  limit: 200,
+  orderBy: [{ created_at: "desc" }],
+  curveId,
+  admins: SCHEDULE_ADMINS,
+});
+
+/** Every quest's claim, one per quest. */
 function useQuestClaims({ enabled = true, live = true }: QuestClaimsOptions) {
   const curveId = useCurveId();
   const {
@@ -162,16 +174,7 @@ function useQuestClaims({ enabled = true, live = true }: QuestClaimsOptions) {
   } = useIntuitionQuery<GetTriplesDetailedData, GetTriplesDetailedVars>(
     [LIST],
     GET_TRIPLES_DETAILED,
-    {
-      where: {
-        predicate: { label: { _eq: BEST_OF } },
-        object: { label: { _eq: QUEST_COLLECTION } },
-      },
-      limit: 200,
-      orderBy: [{ created_at: "desc" }],
-      curveId,
-      admins: SCHEDULE_ADMINS,
-    },
+    questClaims(curveId),
     { enabled, live },
   );
 
@@ -332,5 +335,7 @@ export function useQuestAtom(termId: string | undefined) {
     error: !valid
       ? new Error(`Invalid quest id: ${termId ?? "(none)"}`)
       : atomQuery.error,
+    // read, and this network has no such atom (ADR 0181)
+    notFound: valid && !!atomQuery.data && !atom,
   };
 }
