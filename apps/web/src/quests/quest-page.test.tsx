@@ -62,6 +62,9 @@ vi.mock("@/activity/latest-activity", () => ({
   ),
 }));
 vi.mock("@/delegation/carried-voices", () => ({ CarriedVoices: () => null }));
+vi.mock("@/voting/redeem-stake-modal", () => ({
+  RedeemStakeModal: () => null,
+}));
 vi.mock("@/voting/stake-distribution", () => ({
   StakeDistribution: ({
     triplesData,
@@ -272,6 +275,31 @@ describe("A quest's page", () => {
     proposal.unmount();
     open("upcoming");
     expect(schedule()).toBeNull();
+  });
+
+  it("shows a visitor what they staked on it as a proposal, whatever its stage", () => {
+    entries.mockImplementation((id) =>
+      id === "0xlist"
+        ? [
+            daoClaim({
+              id: ID,
+              name: atom.label,
+              held: { side: "for", wei: 1n },
+            }),
+          ]
+        : [],
+    );
+    for (const stage of ["upcoming", "live", "ended"] as const) {
+      schedule.mockReturnValue(SCHEDULE[stage]);
+      const { unmount } = render(
+        <MemoryRouter initialEntries={[`/quests/${ID}`]}>
+          <QuestPage id={ID} userAddress={PROPOSER} />
+        </MemoryRouter>,
+      );
+      expect(panel().getByText("Your stake"), stage).toBeTruthy();
+      expect(panel().getByRole("button", { name: /^Redeem now/ })).toBeTruthy();
+      unmount();
+    }
   });
 
   it("counts down to an upcoming quest", () => {
