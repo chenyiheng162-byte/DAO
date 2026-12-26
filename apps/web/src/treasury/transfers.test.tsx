@@ -14,7 +14,7 @@ import { describe, expect, it } from "vitest";
 
 import { Transfers } from "./transfers";
 
-const [OPERATIONS] = SAFES;
+const [OPERATIONS, TREASURY] = SAFES;
 const FUNDER: Address = `0x${"4c".repeat(20)}`;
 /** Whom the DAO pays regularly, so by a name. */
 const PIXI: Address = "0x9aFf7065f2734f1Bfe3f9b0E6b9576f425305ED8";
@@ -145,6 +145,11 @@ describe("The transfers", () => {
     ]);
   });
 
+  it("count only what a search found, so what someone was paid each month", () => {
+    open("/treasury?q=mission");
+    expect(bars()).toEqual(["December 20261 | $500 out"]);
+  });
+
   it("open their transaction, and the other side its address", () => {
     open();
     const [stream, mission] = lines();
@@ -242,6 +247,24 @@ describe("The transfers", () => {
     press("Clear the filters");
     await waitFor(() => expect(lines()).toHaveLength(6));
     expect(router.state.location.search).not.toMatch(/show|safe/);
+  });
+
+  it.each<[string, Partial<Transfer>]>([
+    ["the sending one's list", {}],
+    // as when the sending one's can't be read
+    [
+      "the receiving one's alone",
+      {
+        safe: "operations",
+        direction: "in",
+        counterparty: TREASURY.address,
+      },
+    ],
+  ])("say which way money went between the Safes, by %s", (_, seen) => {
+    open("/treasury", [{ ...REFILL, ...seen }]);
+    expect(said()).toEqual([
+      "Internal transfer from Treasury to Operations | 10,000.00 USDC | Nov 9",
+    ]);
   });
 
   it("say one payment as one", () => {

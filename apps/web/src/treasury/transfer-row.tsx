@@ -66,6 +66,8 @@ export function TransferRow({ line }: TransferRowProps) {
   const [first] = transfers;
   const Icon = ICON[kind];
   const isStream = kind === "stream";
+  // not by its kind: one between the Safes may be known from the receiver's list alone
+  const isReceived = first.direction === "in";
   const title = titleOf(line);
   return (
     <ViewLine
@@ -119,17 +121,9 @@ export function TransferRow({ line }: TransferRowProps) {
       ) : (
         <>
           from{" "}
-          {kind === "in" ? (
-            <Party address={first.counterparty} />
-          ) : (
-            safeName(safe)
-          )}{" "}
+          {isReceived ? <Party address={first.counterparty} /> : safeName(safe)}{" "}
           to{" "}
-          {kind === "in" ? (
-            safeName(safe)
-          ) : (
-            <Party address={first.counterparty} />
-          )}
+          {isReceived ? safeName(safe) : <Party address={first.counterparty} />}
         </>
       )}
       {isStream && (

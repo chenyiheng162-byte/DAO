@@ -82,6 +82,7 @@ export function Transfers({ transfers, since }: TransfersProps) {
           label: formatMonth(id),
           icon: <CalendarIcon />,
           items,
+          // of what is found: after a search for someone, what they were paid
           summary: flowOf(items),
         }))}
         isLoading={false}
