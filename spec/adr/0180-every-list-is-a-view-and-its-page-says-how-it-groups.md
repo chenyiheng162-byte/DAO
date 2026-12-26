@@ -39,7 +39,7 @@ then they will use well all other sections of the app".
 - **Cards are a third layout**, in a grid under the same bars. A card is all one link, as a row is, and says a
   little more: a person's with their address, who trusts them and what they are good at. Where a board would have
   one column it is cards already, so such a page offers the list and the cards. While a peek is open the cards keep
-  to the room beside it, or it would cover the one it shows.
+  to the room beside it from 1024 px up, or it would cover the one it shows. A narrower screen has no such room.
 - **An item can be picked in place of opened** (`ViewPick`), with a box to tick. The people a newcomer delegates
   to are picked so, on cards or in a list, and the peek shows their page. It takes the place of the delegate card
   of ADR 0084 and of its "See who". ADR 0143 kept that card out of the view for the buttons inside it.

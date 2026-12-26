@@ -84,7 +84,8 @@ export function Transfers({ transfers, since, isWhole }: TransfersProps) {
         items={lines}
         groups={byMonth(found).map(({ id, items }) => ({
           id,
-          label: formatMonth(id),
+          // short, for a phone to have room for it beside what it comes to
+          label: formatMonth(id, "short"),
           icon: <CalendarIcon />,
           items,
           // of what is found: after a search for someone, what they were paid

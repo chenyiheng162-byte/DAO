@@ -8,6 +8,8 @@ import {
   ItemHeader,
 } from "@waveso/ui/item";
 
+import { cn } from "@/lib/misc";
+
 import type { RowItem } from "./item-row";
 import { ViewLink } from "./view-link";
 import { PickBox, ViewPick, type Pressing } from "./view-pick";
@@ -58,10 +60,17 @@ export function ItemCard({
         </ItemHeader>
       )}
       <ItemContent className="gap-1">
-        <span className="flex items-center gap-2 leading-snug font-medium text-contrast">
+        <span
+          className={cn(
+            "flex items-center gap-2 leading-snug font-medium text-contrast",
+            // clear of the button that peeks, which stays there on a touch screen
+            pick && "pr-7",
+          )}
+        >
           {pick && <PickBox title={item.title} {...pick} />}
           {media}
-          <span className="min-w-0">
+          {/* a name may be one long word, or an address */}
+          <span className="min-w-0 wrap-anywhere">
             <span className="flex flex-wrap items-center gap-x-2">
               <span className={item.isTitleData ? "font-mono" : undefined}>
                 {item.title}
@@ -69,7 +78,7 @@ export function ItemCard({
               {item.tag && <Badge variant="outline">{item.tag}</Badge>}
             </span>
             {subtitle && (
-              <span className="block font-mono text-xs font-normal text-subtle">
+              <span className="block font-mono text-xs font-normal text-muted">
                 {subtitle}
               </span>
             )}

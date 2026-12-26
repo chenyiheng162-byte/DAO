@@ -45,7 +45,8 @@ export function ItemRow({
       <ItemMedia className="size-5">
         {media ?? (item.stage && <StageIcon stage={item.stage} />)}
       </ItemMedia>
-      <ItemContent>
+      {/* clear of the button that peeks, which stays there on a touch screen */}
+      <ItemContent className={pick && "pr-7"}>
         <ItemTitle
           title={item.title}
           className={item.isTitleData ? "font-mono" : undefined}

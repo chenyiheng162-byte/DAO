@@ -140,16 +140,16 @@ describe("The transfers", () => {
   it("are under their month, with what entered the DAO and what left it", () => {
     open();
     expect(bars()).toEqual([
-      "December 20262 | $700 out",
+      "Dec 20262 | $700 out",
       // between the Safes and from one token to another: nothing did
-      "November 20262",
-      "August 20262 | $20,000 in, $100 out",
+      "Nov 20262",
+      "Aug 20262 | $20,000 in, $100 out",
     ]);
   });
 
   it("count only what a search found, so what someone was paid each month", () => {
     open("/treasury?q=mission");
-    expect(bars()).toEqual(["December 20261 | $500 out"]);
+    expect(bars()).toEqual(["Dec 20261 | $500 out"]);
   });
 
   it("open their transaction, and the other side its address", () => {
@@ -200,7 +200,7 @@ describe("The transfers", () => {
     );
     press("Moved");
     await waitFor(() => expect(titles()).toEqual(["Internal", "Swap"]));
-    expect(bars()).toEqual(["November 20262"]);
+    expect(bars()).toEqual(["Nov 20262"]);
   });
 
   it("are narrowed to one Safe, one between the two in both", () => {
@@ -288,19 +288,11 @@ describe("The transfers", () => {
   it("have no total for a month that isn't read whole", () => {
     // from the middle of August on
     open("/treasury", ALL, { since: "2026-08-14T09:30:00.000Z" });
-    expect(bars()).toEqual([
-      "December 20262 | $700 out",
-      "November 20262",
-      "August 20262",
-    ]);
+    expect(bars()).toEqual(["Dec 20262 | $700 out", "Nov 20262", "Aug 20262"]);
     document.body.replaceChildren();
     // one of the Safes is missing
     open("/treasury", ALL, { isWhole: false });
-    expect(bars()).toEqual([
-      "December 20262",
-      "November 20262",
-      "August 20262",
-    ]);
+    expect(bars()).toEqual(["Dec 20262", "Nov 20262", "Aug 20262"]);
   });
 
   it("say that a Safe couldn't be read, and not that nothing matches", () => {
