@@ -22,6 +22,7 @@ import { BudgetLines } from "@/dao/budget-lines";
 import { getUser } from "@/lib/auth.server";
 import { pageMeta } from "@/lib/page-meta";
 import { skipQueryChanges } from "@/lib/skip-query-changes";
+import { formatMonth } from "@/treasury/format";
 import { getTreasury } from "@/treasury/treasury.server";
 
 import type { Route } from "./+types/budget";
@@ -61,13 +62,6 @@ export const meta: Route.MetaFunction = ({ matches }) =>
 const usd = (amount: number) =>
   `$${amount.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 const percent = (share: number) => `${Math.round(share * 100)}%`;
-/** "2026-11" as "November 2026", the same on the server and in every browser. */
-const monthName = (month: string) =>
-  new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-US", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
 
 /** How many months of flows the page lists. */
 const MONTHS_SHOWN = 6;
@@ -151,7 +145,10 @@ export default function Budget({ loaderData }: Route.ComponentProps) {
         <p className="mt-1 max-w-prose text-base leading-relaxed text-muted">
           Money that entered and left the DAO’s two Safes each month, read from
           Ethereum. Transfers between the two Safes are not counted.{" "}
-          <Link to="/treasury" className="text-primary hover:underline">
+          <Link
+            to="/treasury#transfers"
+            className="text-primary hover:underline"
+          >
             See every transfer
           </Link>
           .
@@ -183,7 +180,7 @@ export default function Budget({ loaderData }: Route.ComponentProps) {
                 {months.map((flow) => (
                   <TableRow key={flow.month}>
                     <TableHead scope="row" className="font-medium">
-                      {monthName(flow.month)}
+                      {formatMonth(flow.month)}
                     </TableHead>
                     <TableCell className="text-right tabular-nums">
                       {usd(flow.in)}

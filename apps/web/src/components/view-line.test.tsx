@@ -80,6 +80,24 @@ describe("A line of a view", () => {
     expect(opener("c")?.textContent).toBe("Open books");
   });
 
+  it("leads out of the app in a new tab, with nothing to peek at", () => {
+    const opens = { ...BOOKS, href: "https://scan/tx/1", isExternal: true };
+    show(
+      <ViewLine id="c" opens={opens} media={null}>
+        <LineLink>Open books</LineLink>
+      </ViewLine>,
+    );
+    const link = screen.getByRole("link", { name: "Open books" });
+    expect(link.getAttribute("href")).toBe("https://scan/tx/1");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toBe("noreferrer");
+    expect(opener("c")).toBe(link);
+    expect(screen.queryByRole("button")).toBeNull();
+    onPeek.mockClear();
+    fireEvent.click(link, { altKey: true });
+    expect(onPeek).not.toHaveBeenCalled();
+  });
+
   it("has no button to peek out of a view, and no link on the page of what it is about", () => {
     show(
       <>

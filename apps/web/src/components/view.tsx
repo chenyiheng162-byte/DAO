@@ -37,10 +37,10 @@ export interface ViewProps<T extends ViewEntry> {
   empty: ReactNode;
   /** While it is narrowed by its search or its filter: what to say when nothing matches, and the way out of both. */
   narrowed?: { title: string; hint: string; onClear: () => void };
-  /** Where an item opens. One that has no page can't be peeked at. */
-  page: (item: T) => ViewPage | undefined;
+  /** Where an item opens. One that has no page can't be peeked at, as when they all lead out of the app. */
+  page?: (item: T) => ViewPage | undefined;
   /** An item's page, by its ID, for the peek. */
-  peek: (id: string) => ReactNode;
+  peek?: (id: string) => ReactNode;
   /** Under a title of its own on the page, whose groups' names come a level lower. */
   isSection?: boolean;
   /** An item in it: a row in a list, a card on a board. */
@@ -83,9 +83,9 @@ export function View<T extends ViewEntry>({
   const { content, peeked, peekOrder, onPeek, onClose } = usePeek({
     items,
     order,
-    href: (item) => page(item)?.href,
+    href: (item) => page?.(item)?.href,
   });
-  const peekedPage = peeked && page(peeked);
+  const peekedPage = peeked && page?.(peeked);
   const hasNone = groups.every((group) => group.items.length === 0);
 
   return (
@@ -130,7 +130,7 @@ export function View<T extends ViewEntry>({
         onPeek={onPeek}
         onClose={onClose}
       >
-        {peek}
+        {(id) => peek?.(id)}
       </Peek>
     </div>
   );

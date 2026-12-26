@@ -7,7 +7,7 @@ import {
   CollapsibleTrigger,
 } from "@waveso/ui/collapsible";
 import { Item, ItemContent, ItemMedia } from "@waveso/ui/item";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, type LucideIcon } from "lucide-react";
 
 import { cn } from "@/lib/misc";
 
@@ -19,8 +19,11 @@ import { useViewLine, ViewLineContext } from "./view-line-context";
 
 export interface ViewLineProps {
   id: string;
-  /** What it opens, by its page and its name. None when it is about several things, or about the page it is on. */
-  opens?: { href: string; title: string };
+  /**
+   * What it opens, by its page and its name. None when it is about several
+   * things, or about the page it is on. Out of the app, there is no peek.
+   */
+  opens?: { href: string; title: string; isExternal?: boolean };
   /** What stands before its words, a face or an icon. */
   media: ReactNode;
   /** Its words. What it opens is a `LineLink` among them, what it unfolds a `LineToggle`. */
@@ -48,7 +51,7 @@ export function ViewLine({
   isNew = false,
 }: ViewLineProps) {
   return (
-    <ViewLineContext value={{ id, href: opens?.href }}>
+    <ViewLineContext value={{ id, ...opens }}>
       <Collapsible
         render={<li {...viewItem(id)} />}
         className="group/view-item @container relative isolate scroll-my-4"
@@ -74,7 +77,9 @@ export function ViewLine({
             </CollapsibleContent>
           )}
         </Item>
-        {opens && <PeekButton id={id} title={opens.title} />}
+        {opens && !opens.isExternal && (
+          <PeekButton id={id} title={opens.title} />
+        )}
       </Collapsible>
     </ViewLineContext>
   );
@@ -90,15 +95,22 @@ export interface LineLinkProps {
 
 /** What a line opens, by its name in the sentence. On its own page it is a name like another. */
 export function LineLink({ children }: LineLinkProps) {
-  const { id, href } = useViewLine();
+  const { id, href, isExternal } = useViewLine();
   const opener = useViewOpener(id);
   if (!href) return <LineName>{children}</LineName>;
-  return (
-    <Link
-      to={href}
-      {...opener}
-      className={`font-medium text-contrast ${COVERS}`}
+  const look = `font-medium text-contrast ${COVERS}`;
+  return isExternal ? (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer"
+      {...VIEW_OPENER}
+      className={look}
     >
+      {children}
+    </a>
+  ) : (
+    <Link to={href} {...opener} className={look}>
       {children}
     </Link>
   );
@@ -129,6 +141,41 @@ export function LineToggle({ children }: LineLinkProps) {
         className="size-3.5 text-muted transition-transform duration-(--duration-sm) group-data-panel-open/toggle:rotate-180"
       />
     </CollapsibleTrigger>
+  );
+}
+
+export interface LineTimeProps {
+  at: string;
+  /** Where it leads, or the line does: out of the app, or to another of its pages. None when it leads nowhere. */
+  arrow?: LucideIcon;
+  /** When it was, in words. */
+  children: ReactNode;
+}
+
+/**
+ * When a line was. On a wide page, while one points at the line, an arrow
+ * stands in its place and says that it leads somewhere, beside the button that
+ * peeks.
+ */
+export function LineTime({ at, arrow: Arrow, children }: LineTimeProps) {
+  return (
+    <>
+      <time
+        dateTime={at}
+        className={cn(
+          "whitespace-nowrap tabular-nums",
+          Arrow && "@2xl:group-hover/view-item:sr-only",
+        )}
+      >
+        {children}
+      </time>
+      {Arrow && (
+        <Arrow
+          aria-hidden
+          className="hidden size-4 @2xl:group-hover/view-item:inline @2xl:group-has-data-view-peek/view-item:mr-7"
+        />
+      )}
+    </>
   );
 }
 

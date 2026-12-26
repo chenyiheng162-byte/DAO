@@ -14,13 +14,13 @@ export interface RowEndProps {
  * What a row says beside its title. It goes under the title on a narrow
  * column. On a wide one it ends the line, the stakes and the last of them
  * lined up down the list, and the last gives its place to the button that
- * peeks, unless it is a link.
+ * peeks, where there is one, unless it is a link.
  */
 export function RowEnd({ isTop = false, children }: RowEndProps) {
   return (
     <ItemActions
       className={cn(
-        "basis-full flex-wrap gap-x-3 gap-y-1 pl-7.5 text-xs text-muted @2xl:basis-auto @2xl:gap-x-4 @2xl:pl-0 @2xl:*:last:not-[a]:min-w-12 @2xl:*:last:not-[a]:text-right @2xl:group-hover/view-item:*:last:not-[a]:opacity-0 @2xl:group-has-[button:focus-visible]/view-item:*:last:not-[a]:opacity-0 @4xl:*:data-[slot=support]:min-w-60",
+        "basis-full flex-wrap gap-x-3 gap-y-1 pl-7.5 text-xs text-muted @2xl:basis-auto @2xl:gap-x-4 @2xl:pl-0 @2xl:*:last:not-[a]:min-w-12 @2xl:*:last:not-[a]:text-right @2xl:group-has-data-view-peek/view-item:group-hover/view-item:*:last:not-[a]:opacity-0 @2xl:group-has-[button:focus-visible]/view-item:*:last:not-[a]:opacity-0 @4xl:*:data-[slot=support]:min-w-60",
         isTop && "leading-5 @2xl:self-start",
       )}
     >

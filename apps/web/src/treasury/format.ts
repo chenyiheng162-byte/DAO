@@ -50,6 +50,22 @@ export function formatTokenAmount(amount: string, token: TokenSymbol): string {
 export const formatUtcDay = (iso: string) =>
   new Date(iso).toISOString().slice(0, 10);
 
+/** The UTC day of an ISO date in a list, as "Nov 3". */
+export const formatUtcShortDay = (iso: string) =>
+  new Date(iso).toLocaleDateString("en-US", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+
+/** A month, "2026-11", as "November 2026", or "Nov 2026". */
+export const formatMonth = (month: string, name: "long" | "short" = "long") =>
+  new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-US", {
+    month: name,
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
 /** The UTC day and minute of an ISO date, as "2026-11-03 14:05 UTC". */
 export function formatUtcMinute(iso: string): string {
   const utc = new Date(iso).toISOString();

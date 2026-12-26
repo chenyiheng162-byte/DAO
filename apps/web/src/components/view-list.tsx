@@ -51,6 +51,11 @@ export function ViewList<T extends ViewEntry>({
                 </span>
               </CollapsibleTrigger>
             </Name>
+            {group.summary && (
+              <span className="shrink-0 pr-1.5 text-xs text-muted tabular-nums">
+                {group.summary}
+              </span>
+            )}
             {group.action}
           </div>
           <CollapsibleContent>

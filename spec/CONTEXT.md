@@ -201,8 +201,8 @@ above it. A page may draw them in its place, as the graph of the delegations. It
 groups and order are kept in the page's address, so a link shares it (ADR 0180).
 _Avoid_: table, grid, feed.
 
-**Group**: what a view puts together under one bar, which folds. A stage, a day, a person, or how recent it is
-(ADR 0180).
+**Group**: what a view puts together under one bar, which folds. A stage, a day, a month, a person, or how
+recent it is (ADR 0180).
 _Avoid_: section, category.
 
 **Peek**: a quick look at an item without leaving its view, its page in a panel beside the list. Space opens

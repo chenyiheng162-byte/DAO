@@ -7,7 +7,7 @@ import type { HistoryCast } from "@intuition-box/core/delegation/history-casts";
 import { INTUITION } from "@intuition-box/core/intuition/network";
 import { winnersOf } from "@intuition-box/core/quests/score-standings";
 import { AccountAvatar } from "@intuition-box/ui/account-avatar";
-import { ArrowRight, ArrowUpRight, type LucideIcon } from "lucide-react";
+import { ArrowRight, ArrowUpRight } from "lucide-react";
 
 import { accountName, shortAddress } from "@/components/account";
 import { fmtTrust } from "@/components/amount";
@@ -17,6 +17,7 @@ import {
   LineDetail,
   LineLink,
   LineName,
+  LineTime,
   LineToggle,
   ViewLine,
   type ViewLineProps,
@@ -230,7 +231,9 @@ function EndRow({
           title={`${end.toLocaleString()}. See the results`}
           className={WHEN}
         >
-          <Moment at={end} now={place.now} arrow={ArrowRight} />
+          <LineTime at={end.toISOString()} arrow={ArrowRight}>
+            {moment(end, place.now)}
+          </LineTime>
           <span className="sr-only">, see the results</span>
         </Link>
       }
@@ -567,35 +570,9 @@ const CLOCK = new Intl.DateTimeFormat(undefined, {
 const WHEN =
   "-my-1 rounded-sm py-1 underline-offset-4 hover:text-contrast hover:underline focus-visible:ring-3 focus-visible:ring-focus/50 focus-visible:outline-hidden @2xl:min-w-16 @2xl:text-right";
 
-/**
- * On a wide page, while one points at the line, an arrow stands in place of
- * the time and says that it leads somewhere, beside the button that peeks.
- */
-function Moment({
-  at,
-  now,
-  arrow: Arrow,
-}: {
-  at: Date;
-  now?: number;
-  /** Out of the app, or to another of its pages. */
-  arrow: LucideIcon;
-}) {
-  return (
-    <>
-      <time
-        dateTime={at.toISOString()}
-        className="whitespace-nowrap tabular-nums @2xl:group-hover/view-item:sr-only"
-      >
-        {now === undefined ? CLOCK.format(at) : timeAgo(at, now)}
-      </time>
-      <Arrow
-        aria-hidden
-        className="hidden size-4 @2xl:group-hover/view-item:inline @2xl:group-has-data-view-peek/view-item:mr-7"
-      />
-    </>
-  );
-}
+/** The hour it was under its day, or how long ago. */
+const moment = (at: Date, now?: number) =>
+  now === undefined ? CLOCK.format(at) : timeAgo(at, now);
 
 /** When it was, which leads to the transaction. */
 function When({
@@ -613,7 +590,9 @@ function When({
       title={`${at.toLocaleString()}. See the transaction`}
       className={WHEN}
     >
-      <Moment at={at} now={now} arrow={ArrowUpRight} />
+      <LineTime at={at.toISOString()} arrow={ArrowUpRight}>
+        {moment(at, now)}
+      </LineTime>
       <span className="sr-only">, see the transaction</span>
     </a>
   );

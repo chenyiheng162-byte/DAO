@@ -7,7 +7,8 @@
 `apps/web/src/components/stage-view.tsx`, `apps/web/src/components/page-header.tsx`,
 `apps/web/src/activity/activity-view.tsx`, `apps/web/src/activity/activity-line.ts`,
 `apps/web/src/inbox/inbox-page.tsx`, `apps/web/src/inbox/inbox-line.ts`,
-`apps/web/src/delegation/delegations-page.tsx`, `apps/web/src/delegation/delegation-view.ts`
+`apps/web/src/delegation/delegations-page.tsx`, `apps/web/src/delegation/delegation-view.ts`,
+`apps/web/src/treasury/transfers.tsx`, `packages/core/src/treasury/transfer-lines.ts`
 
 ## Context
 
@@ -27,7 +28,8 @@ then they will use well all other sections of the app".
 - **A content type's items are grouped by stage** (`StageView`), as they were. The activity and the History are
   grouped by day, or by person, which Display changes. The inbox is grouped by how recent its lines are (today,
   yesterday, the previous 7 days, the previous 30), since it has few of them for each day. The delegations are
-  grouped by who gives them.
+  grouped by who gives them, and the treasury's transfers by month, with what entered the DAO and what left it at
+  the end of each bar.
 - **The controls stand in the same place on every page.** Tabs narrow the view first. Then come the search, a
   filter, and Display, which holds the layout, the groups and the order. What has nothing to pick isn't there.
 - **A page may draw what it lists**, in place of the list and under the same controls. The graph of the
@@ -35,6 +37,8 @@ then they will use well all other sections of the app".
 - **A row opens what it is about.** `ViewLink` is a row that is all one link. `ViewLine` is a sentence with
   links of its own, who did it and in which transaction. The link to what it is about covers the line, and the
   others stay over it. A line about several things unfolds onto them instead.
+- **A line can lead out of the app**, in a new tab, as a transfer does to its transaction. It has no page here, so
+  nothing to peek at.
 - **What a view shows is in the address**, under the params its page names (`viewAddress`).
 - **Every page starts with the same header** (`PageHeader`), its name and what it is for.
 
@@ -62,6 +66,9 @@ and the voting sliders stay as they are.
 - While one points at a line, an arrow to its transaction stands in place of its time, beside the button that
   peeks, as the button takes the place of the date on the other lists.
 - The peek goes past a line that has no page to show, one about several things.
+- The treasury's list has everything the two Safes did, once. A swap is one line, and so is what a stream pays
+  someone in a month, which unfolds onto its payments. Before, a transfer between the two Safes was in two tables,
+  a swap took two rows, and the streams were in none, so no total could be right.
 - The inbox has a tab for what is unread, and a line read there stays until one leaves the tab. The peek reads the
   line it shows, which would otherwise leave the list and take `J` and `K` with it.
 - The bars of a list under a title of its own are a level lower for a screen reader (`isSection`).
