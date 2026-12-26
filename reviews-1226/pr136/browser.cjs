@@ -3,7 +3,7 @@ const path = require('path');
 (async () => {
   for (const lang of ['en-US','de-DE','fr-FR']) {
     const b = await chromium.launch({ args: ['--lang=' + lang], env: { ...process.env, LANG: lang.replace('-', '_') + '.UTF-8', LANGUAGE: lang } });
-    for (const v of ['dev','136']) {
+    for (const v of ['dev','old','136']) {
       const p = await (await b.newContext({ locale: lang })).newPage();
       const errors = []; p.on('pageerror', e => errors.push(e.message));
       const run = async (label, keys, qs = '') => {

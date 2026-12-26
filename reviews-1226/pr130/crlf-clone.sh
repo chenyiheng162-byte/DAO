@@ -5,7 +5,7 @@ set -eu
 git init -q "$3" && cd "$3"
 git config core.autocrlf true
 git config core.eol crlf
-git fetch -q "$1" "$2"
+git fetch -q --update-shallow "$1" "$2"
 git checkout -q FETCH_HEAD
 echo "CRLF files: $(git ls-files --eol | grep -c w/crlf || true)"
 bun install --frozen-lockfile

@@ -1,0 +1,5 @@
+{
+  "event": "COMMENT",
+  "commit_id": "6a2c2cf86009f5dcf4168c9a4ddae817c1ab327e",
+  "body": "No further problem found beyond what the reviews above already cover; this adds a check at `6a2c2cf`.\n\n- On `dev`, the PR's new tests fail: `value-page.test.tsx`, `standings.test.tsx`, and the two changed cases in `score-standings.test.ts` (2 failed / 7 passed there).\n- I looked for other readers of the rows the new `shares > 0` filter drops: `useClaimStandings().triples` only feeds `memberVotes`, and `delegateSignals` and `useQuestAtClose` go through `scoreStandings`, so they get the same rule. `useQuestMembers` already filters `shares: { _gt: \"0\" }`.\n- `git merge-tree` shows no conflict with #110, #115, #123, #124, #129, #130, #132, #134 or #136.\n\nRan (Linux, Node 26.7.0, bun 1.4.5): `bun install --frozen-lockfile`, `lint`, `format:check`, `typecheck`, `test`, `build` all exit 0 (web 857 tests, core 1051 passed / 74 skipped).\n\nNot run: queries against a live indexer, the pages in a browser.\n\n_AI-assisted: written with Claude Code; the results above come from local runs._"
+}
