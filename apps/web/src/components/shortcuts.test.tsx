@@ -108,16 +108,14 @@ describe("G and a letter", () => {
     expect(address()).toBe("/quests");
   });
 
-  it("works while a notice is on screen, but not from the notice", async () => {
+  it("works while a notice is on screen, and with the focus on it", async () => {
     open(<Toaster />);
     act(() => void toast.success("Stake redeemed"));
     const notice = await screen.findByRole("dialog", {
       name: "Stake redeemed",
     });
+    // a click anywhere on a notice leaves the focus there
     act(() => notice.focus());
-    expect(press("g q")).toBe(false);
-    expect(address()).toBe("/elsewhere");
-    act(() => notice.blur());
     press("g q");
     expect(address()).toBe("/quests");
   });

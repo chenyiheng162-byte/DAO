@@ -257,6 +257,17 @@ describe("The peek", () => {
     expect(isPeekingAt("a")).toBe(true);
   });
 
+  it("leaves Enter and Space on a notice to the notice", () => {
+    open("/things?peek=a");
+    render(<Toaster />);
+    act(() => void toast.success("Stake redeemed"));
+    const notice = screen.getByRole("dialog", { name: "Stake redeemed" });
+    act(() => notice.focus());
+    expect(press("Enter")).toBe(false);
+    expect(press(" ")).toBe(false);
+    expect(isPeekingAt("a")).toBe(true);
+  });
+
   it("works on a board as well", () => {
     open("/things?layout=board");
     fireEvent.click(screen.getByRole("button", { name: "Peek at Thing c" }));

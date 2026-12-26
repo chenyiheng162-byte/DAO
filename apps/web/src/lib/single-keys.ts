@@ -8,7 +8,7 @@ const NOTICE = '[data-slot="toast"]';
 /** What stands over the page and has the keys: the composer, the command menu, an open list. */
 const OVER = `[role="dialog"]:not(${NOTICE}), [role="listbox"], [role="menu"]`;
 
-/** Whether the page may answer a key: pressed without ⌘, Ctrl or Alt, not answered yet, with nothing open over the page, nor on a notice. */
+/** Whether the page may answer a key: pressed without ⌘, Ctrl or Alt, not answered yet, with nothing open over the page. Escape on a notice is the notice's. */
 export const isPageKey = (e: KeyboardEvent) =>
   !e.metaKey &&
   !e.ctrlKey &&
@@ -17,7 +17,11 @@ export const isPageKey = (e: KeyboardEvent) =>
   // Enter picks the word there, as in Japanese
   !e.isComposing &&
   // Escape on a notice closes the notice
-  !(e.target instanceof Element && e.target.closest(NOTICE)) &&
+  !(
+    e.key === "Escape" &&
+    e.target instanceof Element &&
+    e.target.closest(NOTICE)
+  ) &&
   !document.querySelector(OVER);
 
 /**
