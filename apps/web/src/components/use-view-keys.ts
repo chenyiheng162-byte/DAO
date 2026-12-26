@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, type RefObject } from "react";
 
 import { isTyping } from "@/lib/is-typing";
+import { isPageKey, singleKeyOf } from "@/lib/single-keys";
 
 /** What a view's items carry, so the keys find the one in focus, or under the pointer. */
 export const viewItem = (id: string) => ({ "data-view-item": id }) as const;
@@ -8,8 +9,14 @@ export const viewItem = (id: string) => ({ "data-view-item": id }) as const;
 /** What the peek's panel carries: the page's keys work from it too. */
 export const PEEK_PANEL = { "data-peek": "" } as const;
 
-/** What stands over the page and has the keys: the composer, the command menu, an open list. */
-const OVER = '[role="dialog"], [role="listbox"], [role="menu"]';
+/** What the search of a view carries, for `/` to find it. */
+export const VIEW_SEARCH = { "data-view-search": "" } as const;
+
+const SEARCH = "[data-view-search]";
+/** The search of the view on the page; none where there is no view, or nothing in it. */
+export const viewSearch = () =>
+  document.querySelector<HTMLInputElement>(SEARCH);
+
 /** The controls that answer Space themselves. A link doesn't: Space scrolls the page there. */
 const ANSWERS_SPACE = "button, input, select, textarea, summary, [role]";
 
@@ -50,7 +57,8 @@ export const showItem = (view: HTMLElement | null, id: string) =>
  * A view from the keyboard, as in Linear. J and K move through its items and
  * Enter opens the one in focus, as any link. Space peeks at the one in focus or
  * under the pointer; while the peek is open, J and K move it, Enter goes to
- * the item's page, and Space or Escape closes it.
+ * the item's page, and Space or Escape closes it. `/` goes to the search, and
+ * Enter or the down arrow from there to the first item found.
  */
 export function useViewKeys(
   view: RefObject<HTMLElement | null>,
@@ -86,13 +94,33 @@ export function useViewKeys(
     return !!id;
   };
 
+  const search = () => {
+    const field = viewSearch();
+    // the peek may stand over it
+    if (field && peeked) onClose();
+    field?.focus();
+    field?.select();
+    return !!field;
+  };
+
+  const leaveSearch = () => {
+    const first = linkOf(view.current, order[0] ?? "");
+    first?.focus();
+    return !!first;
+  };
+
   /** Whether the key was the view's. */
-  const answer = ({ key, repeat }: KeyboardEvent, target: Element | null) => {
+  const answer = (e: KeyboardEvent, target: Element | null) => {
+    const { key, repeat } = e;
+    const single = singleKeyOf(e);
+    if (single === "j") return move(1);
+    if (single === "k") return move(-1);
+    if (single === "/") return search();
+    if (target?.matches(SEARCH) && ["Enter", "ArrowDown"].includes(key))
+      return leaveSearch();
     const isInPeek = !!target?.closest("[data-peek]");
     // letters are typed, and Escape clears the search; from a field of the peek it closes the peek
     if (isTyping(target) && !(key === "Escape" && isInPeek)) return false;
-    if (key === "j") return move(1);
-    if (key === "k") return move(-1);
     if (key === " ") {
       if (target?.matches(ANSWERS_SPACE)) return false;
       // held down, it would open and close it over and over
@@ -107,8 +135,7 @@ export function useViewKeys(
   };
 
   const handleKeyDown = useEffectEvent((e: KeyboardEvent) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
-    if (document.querySelector(OVER)) return;
+    if (!isPageKey(e)) return;
     if (answer(e, e.target instanceof Element ? e.target : null))
       e.preventDefault();
   });

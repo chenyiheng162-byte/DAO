@@ -6,7 +6,9 @@ import {
   toLiveSubscriptions,
 } from "@intuition-box/core/intuition/graphql";
 import { INTUITION } from "@intuition-box/core/intuition/network";
+import { positionsAddress } from "@intuition-box/core/intuition/queries";
 import {
+  hashKey,
   useQuery,
   useQueryClient,
   type Query,
@@ -26,6 +28,37 @@ const isKeptLive = ({ observers }: Pick<Query, "observers">) =>
   // one that waits, as the command menu does while it is closed, keeps nothing live
   observers.filter(({ options }) => options.enabled !== false).length > 1;
 
+/** Whose holdings a read has in it: the zero address holds none, for a visitor. */
+const NOBODY = positionsAddress();
+const holderIn = (queryKey: QueryKey) =>
+  // `intuitionKey` ends with the variables
+  (queryKey.at(-1) as { address?: string } | undefined)?.address;
+
+/** Whether a read is another account's, whose holdings are never shown as this one's. */
+export const isForAnother = (
+  last: Pick<Query, "queryKey"> | undefined,
+  address: string,
+) => !!last && ![address, NOBODY].includes(holderIn(last.queryKey) ?? NOBODY);
+
+/** The key of the same read for a visitor, before they connected the wallet it is for. */
+const beforeConnecting = (queryKey: QueryKey) =>
+  hashKey([
+    ...queryKey.slice(0, -1),
+    { ...(queryKey.at(-1) as object | undefined), address: NOBODY },
+  ]);
+
+/** What a part of the page needs to know of a read. */
+export interface IntuitionRead<TData> {
+  data: TData | undefined;
+  /** It is read for the first time. */
+  isLoading: boolean;
+  /**
+   * Why there is nothing to show. Data read again in vain stays as it was, with no
+   * error, so what someone is doing with it, a vote being set, isn't taken away.
+   */
+  error: Error | null;
+}
+
 /**
  * react-query wrapper around gqlRequest.
  * `live`: after the first load, keep the data current with GraphQL
@@ -33,7 +66,8 @@ const isKeptLive = ({ observers }: Pick<Query, "observers">) =>
  * part of the page that needs it then has it, and doesn't ask again.
  * `isOwn`: what the visitor's wallet holds is in it, and a stake is planned
  * from that. It is read again for each part that needs it, since a live
- * update can be lost.
+ * update can be lost. What they saw before they connected it stays until then,
+ * and with it the vote they were setting.
  */
 export function useIntuitionQuery<TData, TVars = Record<string, unknown>>(
   key: QueryKey,
@@ -43,7 +77,7 @@ export function useIntuitionQuery<TData, TVars = Record<string, unknown>>(
     live?: boolean;
     isOwn?: boolean;
   },
-) {
+): IntuitionRead<TData> {
   const { live, isOwn, ...queryOptions } = options ?? {};
   const queryKey = intuitionKey(...key, variables);
   const queryClient = useQueryClient();
@@ -73,10 +107,15 @@ export function useIntuitionQuery<TData, TVars = Record<string, unknown>>(
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live, enabled, keyHash, query]);
 
-  return useQuery<TData, Error>({
+  const { data, isLoading, isLoadingError, error } = useQuery<TData, Error>({
     queryKey,
     queryFn: () => gqlRequest<TData, TVars>(query, variables),
     refetchOnMount: (read) => !live || !!isOwn || !isKeptLive(read),
+    // for `readHeldAgain` to find it
+    meta: { isOwn: !!isOwn },
+    placeholderData: (seen, last) =>
+      last?.queryHash === beforeConnecting(queryKey) ? seen : undefined,
     ...queryOptions,
   });
+  return { data, isLoading, error: isLoadingError ? error : null };
 }

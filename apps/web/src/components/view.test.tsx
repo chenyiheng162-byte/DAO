@@ -189,13 +189,13 @@ describe("The peek", () => {
 
   it("leaves the keys to a field, and closes from one of its own with Escape", () => {
     open("/things?peek=a");
-    screen.getByRole("searchbox").focus();
+    act(() => screen.getByRole("searchbox").focus());
     for (const key of ["j", "k", " ", "Escape"]) expect(press(key)).toBe(false);
     expect(isPeekingAt("a")).toBe(true);
 
     const field = screen.getByRole("textbox", { name: "Stake on a" });
     fireEvent.change(field, { target: { value: "0.5" } });
-    field.focus();
+    act(() => field.focus());
     expect(press("j")).toBe(false);
     press("Escape");
     expect(peek()).toBeNull();
@@ -215,7 +215,7 @@ describe("The peek", () => {
 
   it("leaves Space to a button, and doesn't open and close while it is held", () => {
     open("/things?peek=a");
-    screen.getByRole("button", { name: "Next" }).focus();
+    act(() => screen.getByRole("button", { name: "Next" }).focus());
     expect(press(" ")).toBe(false);
     act(() => peek()?.focus());
     expect(press(" ", { repeat: true })).toBe(true);
@@ -245,5 +245,46 @@ describe("The peek", () => {
   it("stays closed for an item the view doesn't have", () => {
     open("/things?peek=nothing");
     expect(peek()).toBeNull();
+  });
+});
+
+describe("The search of a view", () => {
+  const field = () => screen.getByRole<HTMLInputElement>("searchbox");
+
+  it("takes the focus with /, what it held picked to be typed over", () => {
+    open("/things?q=thing");
+    press("j");
+    expect(press("/")).toBe(true);
+    expect(document.activeElement).toBe(field());
+    expect([field().selectionStart, field().selectionEnd]).toEqual([0, 5]);
+    // there it is a character
+    expect(press("/")).toBe(false);
+  });
+
+  it("closes the peek, which may be over it", () => {
+    open("/things?peek=b");
+    press("/");
+    expect(peek()).toBeNull();
+    expect(document.activeElement).toBe(field());
+  });
+
+  it.each(["Enter", "ArrowDown"])(
+    "leads to the first item found with %s",
+    (key) => {
+      open();
+      act(() => field().focus());
+      fireEvent.change(field(), { target: { value: "c" } });
+      expect(press(key)).toBe(true);
+      expect(document.activeElement).toBe(link("c"));
+    },
+  );
+
+  it("keeps the focus when nothing is found, or while a word is composed", () => {
+    open();
+    act(() => field().focus());
+    expect(press("Enter", { isComposing: true })).toBe(false);
+    fireEvent.change(field(), { target: { value: "nothing like it" } });
+    expect(press("Enter")).toBe(false);
+    expect(document.activeElement).toBe(field());
   });
 });

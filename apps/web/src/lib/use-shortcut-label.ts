@@ -10,7 +10,7 @@ const subscribe = () => () => {};
  * Enter. Null on the server, which can't know, so the label appears once the
  * page has loaded.
  */
-export function useShortcutLabel(key: "K" | "Enter"): string | null {
+export function useShortcutLabel(key: "K" | "B" | "Enter"): string | null {
   return useSyncExternalStore(
     subscribe,
     () => (isApple() ? `⌘${key === "Enter" ? "↵" : key}` : `Ctrl ${key}`),

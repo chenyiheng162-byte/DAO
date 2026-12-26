@@ -1,9 +1,10 @@
 # The DAO, its content types and one composer
 
 Status: brainstorm, 2026-12-11, being built. The shell (phase 2) and the composer (phase 3) are
-built, without the `G` shortcuts and the prefilled `?new=` fields. The view engine (phase 4) holds
+built, without the prefilled `?new=` fields. The view engine (phase 4) holds
 the quests, the members, the values and the budget lines. The item page (phase 5) holds the quests,
-the values and the budget lines. Owners: Saulo (product, words, navigation), with Jeremie.
+the values and the budget lines. The inbox (phase 6) is built. Owners: Saulo (product, words,
+navigation), with Jeremie.
 Related: [CONTEXT.md](../CONTEXT.md), [plan/quest-ontology.md](../plan/quest-ontology.md),
 [brainstorm/discord-notifications.md](discord-notifications.md), ADR 0098 (on-chain names keep
 their old word), and the information architecture item in
@@ -275,6 +276,13 @@ The shortcuts show in the menu beside each line, with Wave UI's `Kbd`. `C` opens
 `⌘K` the menu and `/` search. `G` then a letter goes somewhere (`G Q` quests, `G M` members), `J`
 and `K` move in a list, and `?` lists them all.
 
+### Built (2026-12-24)
+
+- **Go to, create and find a quest**, and every shortcut above (ADR 0177). `/` goes to the search of
+  the list on the page, and opens the menu where there is none. A letter that acts by itself can be
+  turned off in the list `?` opens.
+- **Not yet.** People in the search, and the actions (the wallet, the theme, copy my address).
+
 ## The inbox
 
 What needs me, as in Linear's inbox. A delegate cast for me and I can still change it. The last
@@ -282,6 +290,17 @@ day of a session opened, which is mine alone. A proposal I backed was scheduled 
 entry I backed won. Someone nominated me, or I was approved. A delegation I hold is about to
 expire. The same events feed the Discord bot of
 [brainstorm/discord-notifications.md](discord-notifications.md), so they are read once.
+
+### Built (2026-12-25)
+
+- **It is at `/inbox`** (ADR 0179), under Search in the menu with the number of unread lines, and `G I`. One line
+  per item says the last thing that happened and what one can still do. Space peeks at the item beside it.
+- **All of the above is in it**, and the voices one is given, the time delegates can vote, the stakes on what one
+  proposed, and for an admin what waits to be decided.
+- **What is read is kept in the browser**, and being on an item's page reads its line.
+- **The rules are in `packages/core`** (`dao/inbox.ts`), for the Discord bot to tell the same news.
+- **Not yet.** Declined, which nothing can be yet (open point 3), and delegations about to expire, since nobody
+  can set an end date in the app.
 
 ## Navigation
 

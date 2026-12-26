@@ -29,6 +29,10 @@ vi.mock("./ontology", () => ({
 }));
 vi.mock("@/lib/use-auth", () => ({ useAuth: () => ({ authenticated: true }) }));
 vi.mock("@/intuition/indexer", () => ({ refreshAfterTx: () => refresh() }));
+const costs = vi.fn<() => object | undefined>();
+vi.mock("@/intuition/multivault", () => ({
+  useProtocolConfig: () => ({ data: costs() }),
+}));
 
 const reward = (label: string) => ({
   creator_id: ADMIN,
@@ -71,6 +75,12 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], now: TODAY });
   vi.clearAllMocks();
   isAdmin.mockReturnValue(true);
+  // as on testnet, in wei
+  costs.mockReturnValue({
+    atomCost: 10n ** 17n,
+    tripleCost: 10n ** 17n,
+    minDeposit: 10n ** 16n,
+  });
   quests.mockReturnValue({
     quests: [
       {
@@ -200,6 +210,25 @@ describe("ScheduleQuest: an admin's decision on a proposal", () => {
         reward: null,
       }),
     );
+  });
+
+  it("says what it costs before anything is signed", () => {
+    const { unmount } = open();
+    expect(screen.getByText(/^You pay/).textContent).toBe(
+      "You pay up to 0.52 tTRUST in four wallet transactions at most, with 0.2 tTRUST to create the dates, 0.3 tTRUST for the claims and 0.02 tTRUST staked on the dates. A reward no quest has offered before adds 0.1 tTRUST.",
+    );
+    unmount();
+    // one claim less, and no reward to create
+    const { unmount: close } = open([reward("300 USDC")]);
+    expect(screen.getByText(/^You pay/).textContent).toBe(
+      "You pay up to 0.42 tTRUST in four wallet transactions at most, with 0.2 tTRUST to create the dates, 0.2 tTRUST for the claims and 0.02 tTRUST staked on the dates.",
+    );
+    close();
+    costs.mockReturnValue(undefined);
+    open();
+    expect(
+      screen.getByText(/up to four wallet transactions, with a small stake/),
+    ).toBeTruthy();
   });
 
   it("says why it stopped, and reads the claims again, since some may have gone through", async () => {

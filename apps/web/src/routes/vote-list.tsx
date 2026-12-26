@@ -8,7 +8,10 @@ import {
 } from "@intuition-box/core/intuition/queries";
 
 import { useCurveId } from "@/intuition/multivault";
-import { useIntuitionQuery } from "@/intuition/use-intuition-query";
+import {
+  isForAnother,
+  useIntuitionQuery,
+} from "@/intuition/use-intuition-query";
 import { getUser } from "@/lib/auth.server";
 import { pageMeta } from "@/lib/page-meta";
 import { QUEST_SCOPE } from "@/quests/scope";
@@ -65,7 +68,8 @@ const VotePage = ({ loaderData }: Route.ComponentProps) => {
     },
     // keep showing the previous results while a new filter loads
     {
-      placeholderData: (prev) => prev,
+      placeholderData: (prev, last) =>
+        isForAnother(last, positionsAddress(userAddress)) ? undefined : prev,
       live: true,
       isOwn: !!userAddress,
     },

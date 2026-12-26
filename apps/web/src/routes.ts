@@ -12,6 +12,7 @@ export default [
   route("api/docs-search", "routes/resources/docs-search.ts"), // the documentation's search
 
   route("activity", "routes/activity.tsx"), // every quest's activity, live
+  route("inbox", "routes/inbox.tsx"), // what happened to what is yours, and what you can still do
   route("delegations", "routes/delegations.tsx"), // who lends their voice to whom
   route("onboarding", "routes/onboarding.tsx"), // get started: pick your delegates
   route("profile", "routes/profile.tsx"), // your accounts, delegates and voices

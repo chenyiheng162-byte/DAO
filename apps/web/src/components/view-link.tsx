@@ -13,7 +13,7 @@ import { viewItem } from "./use-view-keys";
 import type { ViewItem } from "./view-items";
 
 export interface ViewLinkProps {
-  item: ViewItem;
+  item: Pick<ViewItem, "id" | "title">;
   /** Its page. */
   href: string;
   /** The item in the peek, by ID; empty while it is closed. */

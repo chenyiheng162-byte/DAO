@@ -1,7 +1,15 @@
 import type { Hex } from "viem";
 import { describe, expect, it } from "vitest";
 
-import { heldVote, planVote, type Vote } from "./plan-vote";
+import {
+  carryOver,
+  heldShares,
+  heldVote,
+  isSameVote,
+  leaveAlone,
+  planVote,
+  type Vote,
+} from "./plan-vote";
 import type { ClaimSide, VoteItem } from "./types";
 
 const TRUST = 10n ** 18n;
@@ -33,6 +41,18 @@ const sent = ({ redeems, deposits }: ReturnType<typeof plan>) => ({
 });
 const NOTHING = { out: [], in: [] };
 
+/** What is held on a claim, FOR above 0 and AGAINST under it, in TRUST. */
+const holds = ({ positionDirection, userPosition }: VoteItem) =>
+  (Number(userPosition ?? 0) / 1e18) *
+  (positionDirection === "against" ? -1 : 1);
+/** For made-up votes, the same on every run. */
+const dice = (seed: number) => {
+  const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+  const oneOf = <T>(list: readonly T[]) =>
+    list[Math.floor(random() * list.length)];
+  return { random, oneOf };
+};
+
 describe("heldVote", () => {
   it("is the total held, and each claim's share of it", () => {
     const vote = heldVote([
@@ -48,6 +68,7 @@ describe("heldVote", () => {
     expect(heldVote([claim("a")])).toEqual({
       total: "0.01",
       split: {},
+      shares: {},
       key: "",
     });
   });
@@ -58,6 +79,25 @@ describe("heldVote", () => {
     expect(key(TRUST, TRUST)).toBe(key(2n * TRUST, TRUST));
     expect(key(TRUST, TRUST)).not.toBe(key(TRUST, 2n * TRUST));
     expect(key(TRUST, TRUST)).not.toBe(key(TRUST, TRUST, "against"));
+  });
+});
+
+describe("heldShares", () => {
+  it("is what is held on both sides of every claim, nothing too, in shares", () => {
+    expect(
+      heldShares([
+        claim("a", { side: "for", wei: 3n * TRUST, shares: 7n }),
+        claim("b", { side: "against", wei: TRUST, shares: 5n }),
+        claim("c"),
+      ]),
+    ).toEqual([
+      { termId: "0xa", shares: 7n },
+      { termId: "0xano", shares: 0n },
+      { termId: "0xb", shares: 0n },
+      { termId: "0xbno", shares: 5n },
+      { termId: "0xc", shares: 0n },
+      { termId: "0xcno", shares: 0n },
+    ]);
   });
 });
 
@@ -208,6 +248,17 @@ describe("planVote", () => {
       expect(sent(plan(later, from, from))).toEqual(NOTHING);
     });
 
+    it("leaves alone a claim held since, that nobody touched", () => {
+      const from = heldVote([claim("a", held(TRUST))]);
+      const vote = { total: "3", split: { "0xa": 100 } };
+      const result = plan(
+        [claim("a", held(TRUST)), claim("b", held(TRUST))],
+        vote,
+        from,
+      );
+      expect(sent(result)).toEqual({ out: [], in: [["a", 2n * TRUST]] });
+    });
+
     it("moves only the claim that was changed", () => {
       const items = [claim("a", held(TRUST)), claim("b", held(TRUST))];
       const from = heldVote(items);
@@ -229,16 +280,7 @@ describe("planVote", () => {
   });
 
   it("ends on the vote shown, whatever was held before", () => {
-    // the same made-up votes on every run
-    let seed = 20261223;
-    const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
-    const oneOf = <T>(list: readonly T[]) =>
-      list[Math.floor(random() * list.length)];
-    /** What is held on a claim, FOR above 0 and AGAINST under it, in TRUST. */
-    const holds = ({ positionDirection, userPosition }: VoteItem) =>
-      (Number(userPosition ?? 0) / 1e18) *
-      (positionDirection === "against" ? -1 : 1);
-
+    const { oneOf } = dice(20261223);
     let sentVotes = 0;
     for (let run = 0; run < 2000; run++) {
       const items = ["a", "b", "c"].map((name) => {
@@ -284,15 +326,208 @@ describe("planVote", () => {
     expect(sentVotes).toBeGreaterThan(1000);
   });
 
-  it("doesn't add back the fee of a vote that landed from a perspective", () => {
-    const landed = held((99n * CENT) / 100n);
-    expect(
-      sent(
-        plan([claim("a", landed), claim("b", landed)], {
-          total: "0.02",
-          split: { "0xa": 50, "0xb": 50 },
-        }),
-      ),
-    ).toEqual(NOTHING);
+  it.each([
+    ["0.02", CENT],
+    ["20", 10n * TRUST],
+  ])(
+    "doesn't add back the fee of a vote of %s that landed from a perspective",
+    (total, stake) => {
+      const landed = held((99n * stake) / 100n);
+      const vote = { total, split: { "0xa": 50, "0xb": 50 } };
+      const items = [claim("a", landed), claim("b", landed)];
+      expect(sent(plan(items, vote))).toEqual(NOTHING);
+    },
+  );
+});
+
+describe("carryOver", () => {
+  /** What a vote stakes on each claim, in TRUST, AGAINST under 0. */
+  const stakes = ({ total, split }: Vote) =>
+    Object.fromEntries(
+      Object.entries(split).flatMap(([id, share]) => {
+        const stake = Math.round(Number(total) * share * 1e4) / 1e6;
+        return stake ? [[id.slice(2), stake]] : [];
+      }),
+    );
+  const carried = (before: VoteItem[], vote: Vote, after: VoteItem[]) =>
+    carryOver(vote, heldVote(before), heldVote(after));
+
+  it("has a claim nobody touched as it is held now, and the total with it", () => {
+    const { vote, from } = carried(
+      [claim("a"), claim("b")],
+      { total: "5", split: { "0xa": 100 } },
+      [claim("a"), claim("b", held(TRUST, "against"))],
+    );
+    expect(vote.total).toBe("6");
+    expect(stakes(vote)).toEqual({ a: 5, b: -1 });
+    expect(stakes(from)).toEqual({ b: -1 });
+  });
+
+  it("takes out one that was redeemed elsewhere, and keeps the total", () => {
+    const two = held(2n * TRUST);
+    const { vote } = carried(
+      [claim("a", two), claim("b", two)],
+      { total: "4", split: { "0xa": 25, "0xb": 50 } },
+      [claim("a", two), claim("b")],
+    );
+    expect(vote.total).toBe("4");
+    expect(stakes(vote)).toEqual({ a: 1 });
+  });
+
+  it("gives a stake made elsewhere the room that is left, before it raises the total", () => {
+    const more = (split: Vote["split"]) =>
+      carried([claim("a"), claim("b")], { total: "5", split }, [
+        claim("a"),
+        claim("b", held(2n * TRUST)),
+      ]).vote;
+    expect(more({ "0xa": 60 })).toEqual({
+      total: "5",
+      split: { "0xa": 60, "0xb": 40 },
+    });
+    expect(more({ "0xa": 80 }).total).toBe("6");
+    expect(stakes(more({ "0xa": 80 }))).toEqual({ a: 4, b: 2 });
+  });
+
+  it("keeps what was set on a claim, whatever became of it", () => {
+    const vote = { total: "8", split: { "0xa": 75, "0xb": -25 } };
+    const after = [claim("a", held(TRUST)), claim("b", held(TRUST))];
+    const next = carried([claim("a"), claim("b")], vote, after);
+    expect(next.vote).toEqual(vote);
+    expect(stakes(next.from)).toEqual({ a: 1, b: 1 });
+  });
+
+  it("keeps the total as typed when only the price of a claim moved", () => {
+    const vote = { total: "8", split: { "0xa": 25, "0xb": 75 } };
+    const { vote: next, from } = carried(
+      [claim("a", held(2n * TRUST)), claim("b")],
+      vote,
+      [
+        claim("a", { side: "for", wei: 3n * TRUST, shares: 2n * TRUST }),
+        claim("b", held(TRUST)),
+      ],
+    );
+    expect(next).toEqual(vote);
+    // a is still left alone
+    expect(stakes(from)).toEqual({ a: 2, b: 1 });
+  });
+
+  it("leaves alone a claim that got its stake, less a fee", () => {
+    const got = held((9875n * TRUST) / 2000n);
+    const items = [claim("a", got), claim("b")];
+    const set = { total: "8", split: { "0xa": 62.5, "0xb": 37.5 } };
+    const { vote, from } = carried([claim("a"), claim("b")], set, items);
+    expect(vote).toEqual(set);
+    expect(sent(plan(items, vote, from)).in.map(([name]) => name)).toEqual([
+      "b",
+    ]);
+  });
+
+  it("stays as it is when nothing is new", () => {
+    const now = heldVote([claim("a", held(TRUST)), claim("b", held(CENT))]);
+    const vote = { total: "3.50", split: { "0xa": 33.33, "0xb": -66.67 } };
+    const once = carryOver(vote, heldVote([]), now);
+    expect(once.vote).toEqual(vote);
+    expect(carryOver(once.vote, once.from, now)).toEqual(once);
+  });
+
+  it("never has a vote send anything on a claim nobody touched", () => {
+    const { random, oneOf } = dice(20261224);
+    const anyHeld = () => {
+      const cents = oneOf([0, 0, 1, 60, 4700, 9_000_000]);
+      return cents
+        ? held(BigInt(cents) * CENT, oneOf(["for", "against"] as const))
+        : undefined;
+    };
+
+    const names = ["a", "b", "c", "d"];
+    const wrong: object[] = [];
+    /** How many of the claims nobody touched ended up with another holding. */
+    let changedElsewhere = 0;
+    for (let run = 0; run < 2000; run++) {
+      const before = names.map((name) => claim(name, anyHeld()));
+      const from = heldVote(before);
+      const shares = names.map((name) =>
+        random() < 0.4
+          ? oneOf([0, 1.5, 12.34, -20])
+          : (from.split[`0x${name}`] ?? 0),
+      );
+      const vote: Vote = {
+        total: from.total,
+        split: Object.fromEntries(names.map((n, i) => [`0x${n}`, shares[i]])),
+      };
+      const after = before.map((item, i) =>
+        random() < 0.5 ? claim(names[i], anyHeld()) : item,
+      );
+      const now = heldVote(after);
+      const next = carryOver(vote, from, now);
+      const { redeems, deposits } = plan(after, next.vote, next.from);
+      const isSent = new Set([...redeems, ...deposits].map((r) => r.label));
+
+      // a total is shared in a billion parts
+      const totals = [vote, now, next.vote].map(({ total }) => Number(total));
+      const slack = Math.max(...totals) * 2e-9 + 2e-6;
+      names.forEach((name, i) => {
+        const set = (Number(vote.total) * shares[i]) / 100;
+        const [was, is] = [holds(before[i]), holds(after[i])];
+        const shows =
+          (Number(next.vote.total) * next.vote.split[`0x${name}`]) / 100;
+        const isUntouched = shares[i] === (from.split[`0x${name}`] ?? 0);
+        const isReached = is !== was && Math.abs(is - set) <= Math.abs(is) / 50;
+        if (isUntouched && is !== was) changedElsewhere++;
+        if (
+          ((isUntouched || isReached) && isSent.has(name)) ||
+          Math.abs(shows - (isUntouched ? is : set)) > slack
+        )
+          wrong.push({ run, name, was, set, is, shows });
+      });
+    }
+    expect(wrong).toEqual([]);
+    expect(changedElsewhere).toBeGreaterThan(1000);
+  });
+});
+
+describe("isSameVote", () => {
+  const vote = { total: "4", split: { "0xa": 33.3333, "0xb": -25 } };
+  it.each<[string, Vote, boolean]>([
+    ["as it is", vote, true],
+    [
+      "rounded by a visit of its field",
+      { total: "4.0", split: { "0xa": 33.33, "0xb": -25, "0xc": 0 } },
+      true,
+    ],
+    ["with another total", { ...vote, total: "5" }, false],
+    ["while its total is typed again", { ...vote, total: "" }, false],
+    [
+      "with another share",
+      { ...vote, split: { "0xa": 33.34, "0xb": -25 } },
+      false,
+    ],
+    [
+      "with a side switched",
+      { ...vote, split: { "0xa": 33.33, "0xb": 25 } },
+      false,
+    ],
+    [
+      "with one more claim",
+      { ...vote, split: { ...vote.split, "0xc": 0.01 } },
+      false,
+    ],
+  ])("tells a vote %s", (_, other, isSame) => {
+    expect(isSameVote(vote, other)).toBe(isSame);
+    expect(isSameVote(other, vote)).toBe(isSame);
+  });
+});
+
+describe("leaveAlone", () => {
+  it("has one claim as it is held again, at another total too", () => {
+    const from = heldVote([
+      claim("a", held(3n * TRUST)),
+      claim("b", held(TRUST)),
+    ]);
+    const vote = { total: "8", split: { "0xa": 90, "0xb": 5 } };
+    expect(leaveAlone(vote, from, "0xa")).toEqual({
+      total: "8",
+      split: { "0xa": 37.5, "0xb": 5 },
+    });
   });
 });

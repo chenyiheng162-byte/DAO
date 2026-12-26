@@ -2,8 +2,8 @@ import { MemoryRouter } from "react-router";
 
 import type { Stage } from "@intuition-box/core/dao/stage";
 import type { Standing } from "@intuition-box/core/quests/score-standings";
-import { render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ActivityFeedProps } from "@/activity/activity-feed";
 import { PeekContext } from "@/components/peek-context";
@@ -171,6 +171,10 @@ beforeEach(() => {
   });
 });
 
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("A quest in the peek", () => {
   it("is its page without what is a page's: the way back, the tab's title and the links to its sections", () => {
     document.title = "Quests";
@@ -310,6 +314,18 @@ describe("A quest's page", () => {
     expect(lost.textContent).toContain("Not in the top three");
     expect(screen.queryByRole("link", { name: "Submit an entry" })).toBeNull();
     expect(screen.getByText(/2 of 12 members voted/)).toBeTruthy();
+    expect(screen.getByText(/Counted at block 9595542/)).toBeTruthy();
+  });
+
+  it("turns to its results by itself, on a page left open as it ends", () => {
+    vi.useFakeTimers();
+    open("live");
+    expect(headings()).toContain("Results so far");
+    schedule.mockReturnValue(SCHEDULE.ended);
+    act(() => {
+      vi.advanceTimersByTime(60_000);
+    });
+    expect(headings()).toContain("Results");
     expect(screen.getByText(/Counted at block 9595542/)).toBeTruthy();
   });
 

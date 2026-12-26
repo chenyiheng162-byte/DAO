@@ -29,7 +29,9 @@ vi.mock("@/intuition/multivault", () => ({
 }));
 vi.mock("@/intuition/indexer", () => ({
   refreshAfterTx: () => Promise.resolve(),
+  readHeldAgain: () => Promise.resolve(),
 }));
+vi.mock("./use-held-check", () => ({ useHeldCheck: () => async () => {} }));
 vi.mock("@/lib/use-auth", () => ({
   useAuth: () => ({ authenticated: true, login: () => {} }),
 }));

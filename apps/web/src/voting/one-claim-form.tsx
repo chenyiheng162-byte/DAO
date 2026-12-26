@@ -31,6 +31,8 @@ export interface OneClaimFormProps {
   /** The transactions being sent, while they run. */
   operations: ReactNode;
   userAddress: string;
+  /** "Redeem now" took out some of the stake, or all of it. */
+  onRedeemed: () => void;
 }
 
 const SIDES = [
@@ -67,6 +69,7 @@ export function OneClaimForm({
   note,
   operations,
   userAddress,
+  onRedeemed,
 }: OneClaimFormProps) {
   const id = useId();
   const [isRedeeming, setIsRedeeming] = useState(false);
@@ -184,6 +187,7 @@ export function OneClaimForm({
         userAddress={userAddress}
         totalShares={item.userShares ?? "0"}
         currency={item.currency}
+        onRedeemed={onRedeemed}
       />
     </>
   );

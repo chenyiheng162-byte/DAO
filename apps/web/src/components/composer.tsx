@@ -19,7 +19,7 @@ import { toast } from "@waveso/ui/toast";
 
 import { ProposeClaimForm } from "@/dao/propose-claim-form";
 import { refreshAfterTx } from "@/intuition/indexer";
-import { isTyping } from "@/lib/is-typing";
+import { singleKeyOf } from "@/lib/single-keys";
 import { NominateForm } from "@/members/nominate-form";
 import { ProposeQuestForm } from "@/quests/propose-quest-form";
 import { SubmitEntry } from "@/quests/submit-entry";
@@ -109,10 +109,7 @@ export function Composer() {
   // `C` opens it from anywhere, as in Linear
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "c" || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (isTyping(e.target) || e.defaultPrevented) return;
-      // not over the composer itself or another dialog
-      if (document.querySelector('[role="dialog"]')) return;
+      if (singleKeyOf(e) !== "c") return;
       e.preventDefault();
       setParams(
         (prev) => {

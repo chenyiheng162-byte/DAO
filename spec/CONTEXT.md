@@ -211,6 +211,16 @@ too, with the entries that won it (ADR 0172). The visitor's own is their **Histo
 profile (ADR 0170).
 _Avoid_: log, timeline.
 
+**Inbox**: what happened to what is the visitor's: the quests they vote on, the votes cast for them, the
+voices they were given, what they proposed or backed, their membership. It is one line per item, with the
+last thing that happened and what they can still do, the newest first. What they have read is kept in
+their browser (ADR 0179).
+_Avoid_: notifications, alerts, feed.
+
 **Command menu**: the dialog ⌘K (Ctrl K) or Search opens, to go to a page, create something in the
 composer or find a quest.
 _Avoid_: search bar, spotlight.
+
+**Shortcut**: a key, or `G` and then a letter, that does what a button or a link does. `?` lists them
+all. The ones that are a letter or a sign alone, the **single keys**, can be turned off there (ADR 0177).
+_Avoid_: hotkey, key binding.

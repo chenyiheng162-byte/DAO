@@ -29,6 +29,7 @@ import { daysInWords } from "@/quests/quest-dates";
 import { useQuestAtClose } from "@/quests/use-quest-outcome";
 import type { EndedQuest } from "@/quests/use-quests";
 
+import { SideWord } from "./side-word";
 import {
   isStake,
   type ActivityEvent,
@@ -477,7 +478,7 @@ function Verb({ events }: { events: readonly StakeEvent[] }): ReactNode {
       </>
     );
   const on = events.every((e) => e.side === first.side) ? (
-    <Side of={first.side} />
+    <SideWord side={first.side} />
   ) : (
     "on"
   );
@@ -495,23 +496,14 @@ function Verb({ events }: { events: readonly StakeEvent[] }): ReactNode {
   );
 }
 
-/** The word FOR or AGAINST, in its color. */
-function Side({ of }: { of: StakeEvent["side"] }) {
-  return of === "against" ? (
-    <span className="font-medium text-warning">AGAINST</span>
-  ) : (
-    <span className="font-medium text-success">FOR</span>
-  );
-}
-
 /** The side of a stake, or the two of one that moved. */
 function Sides({ event }: { event: StakeEvent }) {
   return event.kind === "flipped" ? (
     <>
-      from <Side of={event.fromSide} /> to <Side of={event.side} />
+      from <SideWord side={event.fromSide} /> to <SideWord side={event.side} />
     </>
   ) : (
-    <Side of={event.side} />
+    <SideWord side={event.side} />
   );
 }
 

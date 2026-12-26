@@ -13,11 +13,11 @@ import {
   AutocompleteList,
 } from "@waveso/ui/autocomplete";
 import { Dialog, DialogContent, DialogTitle } from "@waveso/ui/dialog";
-import { Kbd } from "@waveso/ui/kbd";
 import {
   ChartPie,
   Flag,
   Gem,
+  Keyboard,
   LayoutGrid,
   Megaphone,
   Search,
@@ -26,22 +26,34 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { useMediaQuery } from "@/lib/use-media-query";
 import { useQuests } from "@/quests/use-quests";
 
 import { COMMAND_MENU_EVENT } from "./command-menu-trigger";
-import { NAV_GROUPS, NAV_HELP, NAV_PROFILE, type NavItem } from "./nav";
+import { Keys } from "./keys";
+import {
+  NAV_GROUPS,
+  NAV_HELP,
+  NAV_INBOX,
+  NAV_PROFILE,
+  type NavItem,
+} from "./nav";
+import { openShortcuts } from "./shortcuts-trigger";
 import { useComposerHref } from "./use-composer-href";
 
 /**
- * One line of the menu: where it goes, and how it reads. Shaped `{ value,
+ * One line of the menu: what it does, and how it reads. Shaped `{ value,
  * label }`, so the autocomplete searches the label with no more setup.
  */
 interface Command {
   value: string;
   label: string;
-  to: string;
   icon: LucideIcon;
-  /** A word on the right: a shortcut, or a quest's stage. */
+  /** Where it goes, or what it opens. */
+  to: string | (() => void);
+  /** Its shortcut, on the right. */
+  keys?: readonly string[];
+  /** A word on the right: a quest's stage. */
   hint?: string;
 }
 
@@ -51,11 +63,12 @@ interface CommandGroup {
 }
 
 /** A page as a line of the menu. */
-const goTo = ({ to, label, icon }: NavItem): Command => ({
+const goTo = ({ to, label, icon, keys }: NavItem): Command => ({
   value: `go-${to}`,
   label,
   to,
   icon,
+  keys,
 });
 
 /** The view a member looks for by name: the quests waiting for support. */
@@ -64,6 +77,15 @@ const PROPOSALS: Command = {
   label: "Quest proposals",
   to: "/quests?stage=proposed",
   icon: Megaphone,
+};
+
+/** The list of shortcuts, for whoever doesn't know its key yet. */
+const SHORTCUTS: Command = {
+  value: "shortcuts",
+  label: "Keyboard shortcuts",
+  to: openShortcuts,
+  icon: Keyboard,
+  keys: ["?"],
 };
 
 /** ⌘K on a Mac, Ctrl K elsewhere, even from a field. */
@@ -79,10 +101,12 @@ export function CommandMenu() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const { quests } = useQuests({ enabled: open });
+  const isTouch = useMediaQuery("(pointer: coarse)");
   const pages: Command[] = [
-    ...NAV_GROUPS.flatMap((group) => group.items).map(goTo),
+    ...[NAV_INBOX, ...NAV_GROUPS.flatMap((group) => group.items)].map(goTo),
     PROPOSALS,
     ...[NAV_PROFILE, ...NAV_HELP].map(goTo),
+    ...(isTouch ? [] : [SHORTCUTS]),
   ];
   const create: Command[] = [
     {
@@ -90,7 +114,7 @@ export function CommandMenu() {
       label: "New quest proposal",
       to: useComposerHref("quest"),
       icon: SquarePen,
-      hint: "C",
+      keys: ["C"],
     },
     {
       value: "new-member",
@@ -149,7 +173,8 @@ export function CommandMenu() {
 
   const go = (command: Command) => {
     setOpen(false);
-    void navigate(command.to);
+    if (typeof command.to === "string") void navigate(command.to);
+    else command.to();
   };
 
   return (
@@ -190,14 +215,16 @@ export function CommandMenu() {
                       <span className="min-w-0 flex-1 truncate">
                         {command.label}
                       </span>
-                      {command.hint &&
-                        (command.hint.length === 1 ? (
-                          <Kbd>{command.hint}</Kbd>
-                        ) : (
-                          <span className="text-xs text-muted">
-                            {command.hint}
-                          </span>
-                        ))}
+                      {command.hint && (
+                        <span className="text-xs text-muted">
+                          {command.hint}
+                        </span>
+                      )}
+                      {!isTouch && command.keys && (
+                        <span className="text-muted">
+                          <Keys keys={command.keys} />
+                        </span>
+                      )}
                     </AutocompleteItem>
                   )}
                 </AutocompleteCollection>

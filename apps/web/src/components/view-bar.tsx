@@ -23,6 +23,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "@waveso/ui/toggle-group";
 import { Columns3, List, Search, SlidersHorizontal } from "lucide-react";
 
+import { VIEW_SEARCH } from "./use-view-keys";
 import { LIST_STAGES, type ViewItem, type ViewType } from "./view-items";
 import type { ViewState } from "./view-state";
 
@@ -107,6 +108,7 @@ export function ViewBar<T extends ViewItem>({
               <Search aria-hidden />
             </InputGroupAddon>
             <InputGroupInput
+              {...VIEW_SEARCH}
               type="search"
               placeholder={`Search ${noun}…`}
               aria-label={`Search ${noun}`}

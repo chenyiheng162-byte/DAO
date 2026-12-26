@@ -21,10 +21,12 @@ import { Input } from "@waveso/ui/input";
 import { ChevronDown } from "lucide-react";
 import type { Hex } from "viem";
 
+import { fmtTrust } from "@/components/amount";
 import { announcePublished } from "@/components/announce-published";
 import { Field, SubmitButton, TxError } from "@/components/forms";
 import { useTxAction } from "@/components/use-tx-action";
 import { refreshAfterTx } from "@/intuition/indexer";
+import { useProtocolConfig } from "@/intuition/multivault";
 import { useNow } from "@/lib/use-now";
 
 import { useQuestWrites } from "./ontology";
@@ -288,10 +290,7 @@ function ScheduleForm({ quest }: ScheduleQuestProps) {
                 free.
               </p>
             )}
-            <p>
-              In up to four wallet transactions, with a small stake on each
-              date.
-            </p>
+            <ScheduleCost setsReward={!claimedReward} />
           </>
         )}
       </div>
@@ -306,5 +305,29 @@ function ScheduleForm({ quest }: ScheduleQuestProps) {
         Publish the schedule
       </SubmitButton>
     </form>
+  );
+}
+
+/** What publishing costs at most, when none of it is on the graph yet. */
+function ScheduleCost({ setsReward }: { setsReward: boolean }) {
+  const { data: config } = useProtocolConfig();
+  if (!config)
+    return (
+      <p>In up to four wallet transactions, with a small stake on each date.</p>
+    );
+  const { atomCost, tripleCost, minDeposit } = config;
+  const dates = 2n * atomCost;
+  const claims = (setsReward ? 3n : 2n) * tripleCost;
+  const stakes = 2n * minDeposit;
+  return (
+    <p>
+      You pay up to{" "}
+      <span className="text-contrast">{fmtTrust(dates + claims + stakes)}</span>{" "}
+      in four wallet transactions at most, with {fmtTrust(dates)} to create the
+      dates, {fmtTrust(claims)} for the claims and {fmtTrust(stakes)} staked on
+      the dates.
+      {setsReward &&
+        ` A reward no quest has offered before adds ${fmtTrust(atomCost)}.`}
+    </p>
   );
 }

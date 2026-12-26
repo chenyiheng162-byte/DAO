@@ -15,6 +15,14 @@ const formatDay = (date: Date, style: DayStyle = {}): string =>
     ...style,
   });
 
+/** One of a quest's days in a sentence, "December 27", for a date that is near. */
+export const nearDay = (date: Date, style: DayStyle = {}): string =>
+  date.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "long",
+    ...style,
+  });
+
 /** A quest's first and last day, "Dec 19" and "Dec 26, 2026": the first one's year only when it is another. */
 export function formatDays(
   start: Date,
