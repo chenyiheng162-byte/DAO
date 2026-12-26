@@ -20,6 +20,13 @@ export interface ViewGroup<T extends ViewEntry> {
   action?: ReactNode;
 }
 
+/** Every item of a group by ID, the ones it doesn't show yet too. */
+export const idsOf = ({
+  items,
+  all,
+}: Pick<ViewGroup<ViewEntry>, "items" | "all">): readonly string[] =>
+  all ?? items.map(({ id }) => id);
+
 /** Items in the groups a view shows, each group where its first item is. */
 export function groupBy<T extends ViewEntry, G extends { id: string }>(
   items: readonly T[],
@@ -35,11 +42,23 @@ export function groupBy<T extends ViewEntry, G extends { id: string }>(
   return [...groups.values()];
 }
 
-/** Whether every word searched is in a text. */
+/** A text as a search compares it: neither its capitals nor its accents count. */
+const plain = (text: string) =>
+  text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+/** An address as the app shortens it, "0xcd62…ae88", or with dots, as people type it. */
+const SHORTENED = /^(0x[0-9a-f]+)(?:…|\.{2,})([0-9a-f]+)$/;
+
+/** Whether every word searched is in a text. An address in it is found by its start and its end too. */
 export function isFoundIn(text: string, search: string): boolean {
-  const found = text.toLowerCase();
-  return search
-    .toLowerCase()
+  const found = plain(text);
+  return plain(search)
     .split(/\s+/)
-    .every((word) => found.includes(word));
+    .every((word) => {
+      if (found.includes(word)) return true;
+      const [, start, end] = SHORTENED.exec(word) ?? [];
+      return (
+        !!start && new RegExp(`${start}[0-9a-f]*${end}(?![0-9a-f])`).test(found)
+      );
+    });
 }

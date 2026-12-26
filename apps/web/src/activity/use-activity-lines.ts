@@ -55,17 +55,19 @@ export function useActivityLines({
   );
   /** Whether there is more than it reads. */
   const isCut = events.length >= limit;
+  /** Whether it couldn't be read, and there is nothing to show. */
+  const isOffline = status === "error" && events.length === 0;
   return {
     lines: activityLines(items, {
-      ended,
+      // alone, they would read as if nobody had done anything
+      ended: isOffline ? NONE : ended,
       role: role && account ? { filter: role, wallet: account } : undefined,
       since: isCut ? events.at(-1)?.at : undefined,
     }),
     isCut,
     isLoading: loading,
     status,
-    /** Whether it couldn't be read, and there is nothing to show. */
-    isOffline: status === "error" && events.length === 0,
+    isOffline,
     nameOf,
     isMember: (address: string) => members.some((m) => m === address),
     /** Whether a line just came in. */

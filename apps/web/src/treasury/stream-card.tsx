@@ -9,7 +9,13 @@ import {
 import type { Address } from "viem";
 
 import { AddressLink } from "./address-link";
-import { formatMonth, formatUsd, formatUsdWhole, formatUtcDay } from "./format";
+import {
+  countPayments,
+  formatMonth,
+  formatUsd,
+  formatUsdWhole,
+  formatUtcDay,
+} from "./format";
 
 export interface StreamCardProps {
   recipient: Address;
@@ -85,7 +91,7 @@ export function StreamCard({ recipient, payee, stream }: StreamCardProps) {
                   // a month opens on its payments
                   <Collapsible>
                     <CollapsibleTrigger
-                      aria-label={`${formatMonth(m.month, "short")}: ${formatUsdWhole(m.usd)}, ${m.payments.length} payments`}
+                      aria-label={`${formatMonth(m.month, "short")}: ${formatUsdWhole(m.usd)}, ${countPayments(m.payments.length)}`}
                       className="block w-full rounded-sm py-1 text-left hover:bg-secondary/40 focus-visible:ring-2 focus-visible:ring-focus/50 focus-visible:outline-hidden"
                     >
                       {row}
@@ -124,7 +130,7 @@ export function StreamCard({ recipient, payee, stream }: StreamCardProps) {
       )}
       {stream && (
         <p className="mt-4 text-xs text-subtle">
-          {stream.payments} payments, the last on{" "}
+          {countPayments(stream.payments)}, the last on{" "}
           {formatUtcDay(stream.lastPaid)}
         </p>
       )}

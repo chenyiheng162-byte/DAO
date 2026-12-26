@@ -30,7 +30,7 @@ describe("A list that shows some of its items", () => {
           isLoading={false}
           empty={null}
           page={({ id }) => page(id)}
-          peek={(id) => <p>the page of {id}</p>}
+          peek={({ id }) => <p>the page of {id}</p>}
         >
           {({ id }) => (
             <ViewLink item={{ id, title: page(id).title }} href={page(id).href}>

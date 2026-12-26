@@ -17,8 +17,8 @@ export type Person = {
   account: Address;
   name: string;
   member: boolean;
-  /** Quests the account voted on. */
-  quests: number;
+  /** Quests the account voted on; undefined while the votes aren't read, or when they can't be. */
+  quests?: number;
   reputation: DelegateReputation;
 };
 
@@ -30,7 +30,11 @@ export type Person = {
  */
 export function usePeople(accounts: readonly Address[]) {
   const { members } = useQuestMembers();
-  const { candidates, isLoading: loadingVotes } = useDelegateCandidates();
+  const {
+    candidates,
+    hasVotes,
+    isLoading: loadingVotes,
+  } = useDelegateCandidates();
   const memberKey = members.join(",");
   // stable while the member list is: the reputation's counts derive from it
   const isMember = useCallback(
@@ -53,7 +57,7 @@ export function usePeople(accounts: readonly Address[]) {
       account,
       name: accountName(candidate?.label) ?? names.nameOf(account),
       member: isMember(account),
-      quests: candidate?.quests ?? 0,
+      quests: hasVotes ? (candidate?.quests ?? 0) : undefined,
       reputation: reputation.of(account),
     };
   };

@@ -100,6 +100,15 @@ export function StageView<T extends ViewItem>({
   };
   const { layout } = view;
   const found = findItems(items, { q, mine: view.mine }, me);
+  const isBacked = view.mine === "backed" && items.length > 0;
+  const isReadingStakes =
+    isBacked && items.some(({ support }) => support === undefined);
+  const hasNoStakes =
+    isBacked && items.every(({ support }) => support === null);
+  const clear = () => {
+    search("");
+    change({ mine: null, stage: null });
+  };
 
   return (
     <View
@@ -162,22 +171,26 @@ export function StageView<T extends ViewItem>({
         action: stageAction?.(group),
       }))}
       layout={layout}
-      isLoading={isLoading}
+      // what one backed is known once the stakes are read
+      isLoading={isLoading || isReadingStakes}
       empty={empty(items.length === 0 ? null : view.stage)}
       narrowed={
-        q.trim() !== "" || view.mine !== null
+        hasNoStakes
           ? {
-              title: `No ${noun} match`,
-              hint: "Try other words, or look at everyone’s, in every stage.",
-              onClear: () => {
-                search("");
-                change({ mine: null, stage: null });
-              },
+              title: "Your stakes couldn’t be read",
+              hint: "Check your connection and refresh the page.",
+              onClear: clear,
             }
-          : undefined
+          : q.trim() !== "" || view.mine !== null
+            ? {
+                title: `No ${noun} match`,
+                hint: `Try other words, or look at everyone’s${stages.length > 1 ? ", in every stage" : ""}.`,
+                onClear: clear,
+              }
+            : undefined
       }
       page={(item) => ({ href: href(item), title: item.title })}
-      peek={peek}
+      peek={({ id }) => peek(id)}
       isSection={isSection}
     >
       {(item) =>

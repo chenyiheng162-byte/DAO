@@ -12,6 +12,7 @@ import { ChevronDown, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/misc";
 
 import { PeekButton } from "./peek-button";
+import { ROW_DATE } from "./row-date";
 import { RowEnd } from "./row-end";
 import { VIEW_OPENER, viewItem } from "./use-view-keys";
 import { useViewOpener } from "./use-view-opener";
@@ -97,12 +98,17 @@ export function ViewLine({
 const COVERS =
   "after:absolute after:inset-0 after:rounded-md focus-visible:outline-hidden focus-visible:after:ring-3 focus-visible:after:ring-focus/50";
 
-export interface LineLinkProps {
+export interface LineNameProps {
   children: ReactNode;
 }
 
+export interface LineLinkProps extends LineNameProps {
+  /** What more there is to say of where it leads, as one points at the line. */
+  title?: string;
+}
+
 /** What a line opens, by its name in the sentence. On its own page it is a name like another. */
-export function LineLink({ children }: LineLinkProps) {
+export function LineLink({ title, children }: LineLinkProps) {
   const { id, href, isExternal } = useViewLine();
   const opener = useViewOpener(id);
   if (!href) return <LineName>{children}</LineName>;
@@ -110,6 +116,7 @@ export function LineLink({ children }: LineLinkProps) {
   return isExternal ? (
     <a
       href={href}
+      title={title}
       target="_blank"
       rel="noreferrer"
       {...VIEW_OPENER}
@@ -118,19 +125,19 @@ export function LineLink({ children }: LineLinkProps) {
       {children}
     </a>
   ) : (
-    <Link to={href} {...opener} className={look}>
+    <Link to={href} title={title} {...opener} className={look}>
       {children}
     </Link>
   );
 }
 
 /** Something a line names that leads nowhere. */
-export function LineName({ children }: LineLinkProps) {
+export function LineName({ children }: LineNameProps) {
   return <span className="font-medium text-contrast">{children}</span>;
 }
 
 /** The count a line unfolds, "3 quests". When it opens nothing else, pressing it anywhere does it. */
-export function LineToggle({ children }: LineLinkProps) {
+export function LineToggle({ children }: LineNameProps) {
   const { href } = useViewLine();
   return (
     <CollapsibleTrigger
@@ -169,6 +176,7 @@ export function LineTime({ at, arrow: Arrow, children }: LineTimeProps) {
   return (
     <>
       <time
+        {...ROW_DATE}
         dateTime={at}
         className={cn(
           "whitespace-nowrap tabular-nums",

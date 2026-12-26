@@ -72,6 +72,19 @@ describe("What others say of someone, on a card", () => {
     ]);
   });
 
+  it("says a skill that is a tool of theirs once, and counts it once", () => {
+    expect(
+      said({ skills: named("Figma", "Rust"), tools: named("figma", "Vim") }),
+    ).toEqual(["Skills and tools: FigmaRustVim"]);
+  });
+
+  it("says how many oppose a skill, for who can't see its color too", () => {
+    const [design] = named("Design");
+    expect(said({ skills: [{ ...design, against: who(2) }] })).toEqual([
+      "Skills and tools: Design−2, opposed by 2",
+    ]);
+  });
+
   it("holds its place while it is read, and takes none when there is nothing", () => {
     expect(
       summary(undefined, true).querySelector("[data-slot=skeleton]"),

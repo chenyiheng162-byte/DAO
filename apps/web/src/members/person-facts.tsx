@@ -1,6 +1,6 @@
-import { Badge } from "@waveso/ui/badge";
 import { Skeleton } from "@waveso/ui/skeleton";
 
+import { AttributeBadge } from "./attribute-badge";
 import type { Person } from "./use-people";
 
 /** Skills named in a row before the person's own page has the rest. */
@@ -28,25 +28,27 @@ export function PersonFacts({
   return (
     <>
       {!isSummed &&
-        atlas?.skills.slice(0, SKILLS).map((skill) => (
-          <Badge
-            key={skill.label}
-            variant="outline"
-            className="hidden @4xl:inline-flex"
-          >
-            {skill.label}
-          </Badge>
-        ))}
+        atlas?.skills
+          .slice(0, SKILLS)
+          .map((skill) => (
+            <AttributeBadge
+              key={skill.label}
+              attribute={skill}
+              className="hidden @4xl:inline-flex"
+            />
+          ))}
       {isReading ? (
         <Skeleton className="h-4 w-20 rounded-sm" />
       ) : (
         <>
           {!isSummed && trusted > 0 && <span>Trusted by {trusted}</span>}
-          <span>
-            {quests === 0
-              ? "No vote yet"
-              : `Voted on ${quests} ${quests === 1 ? "quest" : "quests"}`}
-          </span>
+          {quests !== undefined && (
+            <span>
+              {quests === 0
+                ? "No vote yet"
+                : `Voted on ${quests} ${quests === 1 ? "quest" : "quests"}`}
+            </span>
+          )}
         </>
       )}
     </>

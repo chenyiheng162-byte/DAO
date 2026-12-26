@@ -56,11 +56,6 @@ export function ActivityView({
     ? lines.filter((line) => isFoundIn(wordsOf(line, nameOf), q))
     : lines;
   const groups = isByDay ? byDay(found, now) : byPerson(found, nameOf, you);
-  const pageOf = (id: string) => {
-    const line = lines.find((l) => l.id === id);
-    return line && openedBy(line);
-  };
-
   const news = lines.filter(isFresh).length;
 
   return (
@@ -94,7 +89,8 @@ export function ActivityView({
         }))}
         isLoading={activity.isLoading}
         narrowed={
-          q.trim()
+          // when it couldn't be read, nothing was searched
+          q.trim() && !activity.isOffline
             ? {
                 title: "Nothing matches",
                 hint: `Try other words, a name or an address.${isCut ? " The search covers the latest activity, not all of it." : ""}`,
@@ -108,8 +104,8 @@ export function ActivityView({
             ? { href: pageHref(opened), title: opened.title }
             : undefined;
         }}
-        peek={(id) => {
-          const opened = pageOf(id);
+        peek={(line) => {
+          const opened = openedBy(line);
           return (
             opened && <PageOf {...opened} userAddress={user?.wallet.address} />
           );

@@ -35,6 +35,8 @@ export interface ViewBarProps {
   /** The words searched. */
   q: string;
   onSearch: (q: string) => void;
+  /** What one can type there, when it isn't only the words of what it lists. */
+  placeholder?: string;
   /** What else it can be narrowed to, "Whose quests". */
   filter?: ViewChoice;
   /** What Display changes: how the view is laid out, grouped and ordered. */
@@ -60,6 +62,7 @@ export function ViewBar({
   tabs,
   q,
   onSearch,
+  placeholder = `Search ${noun}…`,
   filter,
   display = {},
 }: ViewBarProps) {
@@ -101,7 +104,7 @@ export function ViewBar({
             <InputGroupInput
               {...VIEW_SEARCH}
               type="search"
-              placeholder={`Search ${noun}…`}
+              placeholder={placeholder}
               aria-label={`Search ${noun}`}
               value={q}
               onChange={(e) => onSearch(e.target.value)}

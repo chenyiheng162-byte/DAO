@@ -3,6 +3,7 @@ import { createContext, use } from "react";
 export interface ViewPeeking {
   /** The one in the peek, by ID; empty while it is closed. */
   peeked: string;
+  /** Empty, it closes. */
   onPeek: (id: string) => void;
 }
 

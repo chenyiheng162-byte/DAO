@@ -50,6 +50,9 @@ const HISTORY_VIEW = viewAddress(
   }),
 );
 
+/** How many of the latest events it reads, whatever their role. */
+const LIMIT = 50;
+
 export interface HistoryTabProps {
   /** The visitor's wallet. */
   account?: string;
@@ -59,7 +62,7 @@ export interface HistoryTabProps {
 export function HistoryTab({ account }: HistoryTabProps) {
   const controls = useView(HISTORY_VIEW);
   const { role } = controls.view;
-  const activity = useActivityLines({ account, role });
+  const activity = useActivityLines({ account, role, limit: LIMIT });
   const { none, body } = ROLES[role];
   return (
     <section aria-labelledby="history-title">
@@ -87,6 +90,11 @@ export function HistoryTab({ account }: HistoryTabProps) {
         empty={
           activity.isOffline ? (
             <ActivityOffline />
+          ) : activity.isCut ? (
+            <ViewNote title="None in your latest activity">
+              The History reads your last {LIMIT} events. There may be one
+              before them.
+            </ViewNote>
           ) : (
             <ViewNote title={none}>{body}</ViewNote>
           )

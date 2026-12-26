@@ -17,6 +17,7 @@ export interface PeekButtonProps {
 export function PeekButton({ id, title, isOnTouch = false }: PeekButtonProps) {
   const peek = useViewPeek();
   if (!peek) return null;
+  const isShown = peek.peeked === id;
   return (
     <Tooltip>
       <TooltipTrigger>
@@ -25,8 +26,8 @@ export function PeekButton({ id, title, isOnTouch = false }: PeekButtonProps) {
           size="icon-xs"
           data-view-peek=""
           aria-label={`Peek at ${title}`}
-          aria-expanded={peek.peeked === id}
-          onClick={() => peek.onPeek(id)}
+          aria-expanded={isShown}
+          onClick={() => peek.onPeek(isShown ? "" : id)}
           className={`absolute top-2 right-2 opacity-0 group-hover/view-item:opacity-100 focus-visible:opacity-100 ${isOnTouch ? "pointer-coarse:opacity-100" : "pointer-coarse:hidden"}`}
         >
           <PanelRightOpen aria-hidden className="size-4" />

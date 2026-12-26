@@ -48,6 +48,20 @@ describe("useMore", () => {
     expect(result.current.shown).toBe(24);
   });
 
+  it("shows whole pages up to the least it is asked for, and goes on from there", () => {
+    stub();
+    const { result } = renderHook(() => {
+      const more = useMore(100, 24, 50);
+      more.end.current = document.createElement("div");
+      return more;
+    });
+    expect(result.current.shown).toBe(72);
+    act(() => near());
+    expect(result.current.shown).toBe(96);
+    act(() => near());
+    expect(result.current.shown).toBe(100);
+  });
+
   it("shows everything where the browser can't tell", () => {
     vi.stubGlobal("IntersectionObserver", undefined);
     expect(render(60).result.current.shown).toBe(60);

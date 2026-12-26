@@ -25,6 +25,7 @@ import {
 
 import { AddressLink } from "./address-link";
 import {
+  countPayments,
   formatTokenAmount,
   formatUtcMinute,
   formatUtcShortDay,
@@ -47,6 +48,10 @@ const SIGN: Record<LineKind, string> = {
   internal: "",
   swap: "",
 };
+
+/** When it was, to the minute, and where its link leads. */
+const transactionOf = ({ date }: Pick<Transfer, "date">) =>
+  `${formatUtcMinute(date)}. See the transaction`;
 
 /** What transfers of one token come to, "500.00 USDC". */
 const inTokens = (transfers: readonly Transfer[]) =>
@@ -91,7 +96,8 @@ export function TransferRow({ line }: TransferRowProps) {
               {inTokens(transfers)}
             </span>
           )}
-          <span title={formatUtcMinute(date)}>
+          {/* one end of the line, its day and then its arrow */}
+          <span>
             <LineTime at={date} arrow={isStream ? undefined : ArrowUpRight}>
               {formatUtcShortDay(date)}
             </LineTime>
@@ -106,7 +112,7 @@ export function TransferRow({ line }: TransferRowProps) {
               href={explorerTxUrl(payment.hash)}
               target="_blank"
               rel="noreferrer"
-              title={`${formatUtcMinute(payment.date)}. See the transaction`}
+              title={transactionOf(payment)}
               className="rounded-sm underline-offset-4 hover:text-contrast hover:underline focus-visible:ring-3 focus-visible:ring-focus/50 focus-visible:outline-hidden"
             >
               {formatUtcShortDay(payment.date)}
@@ -115,7 +121,11 @@ export function TransferRow({ line }: TransferRowProps) {
         ))
       }
     >
-      {isStream ? <LineName>{title}</LineName> : <LineLink>{title}</LineLink>}{" "}
+      {isStream ? (
+        <LineName>{title}</LineName>
+      ) : (
+        <LineLink title={transactionOf(line)}>{title}</LineLink>
+      )}{" "}
       {kind === "swap" ? (
         <Swapped line={line} />
       ) : (
@@ -128,10 +138,7 @@ export function TransferRow({ line }: TransferRowProps) {
       )}
       {isStream && (
         <>
-          ,{" "}
-          <LineToggle>
-            {transfers.length} {transfers.length === 1 ? "payment" : "payments"}
-          </LineToggle>
+          , <LineToggle>{countPayments(transfers.length)}</LineToggle>
         </>
       )}
     </ViewLine>

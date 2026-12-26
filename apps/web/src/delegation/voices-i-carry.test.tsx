@@ -38,10 +38,12 @@ const COLLECTION: Hex = `0x${"c0".repeat(32)}`;
 const NAMES: Record<string, string> = { [A6]: "six.box", [A7]: "seven.box" };
 const NOBODY = { accounts: [], members: [] };
 
+const names = vi.hoisted(() => ({ isNaming: false }));
 // the people behind the cards: one batched read for every wallet in the tree
 vi.mock("@/members/use-people", () => ({
   usePeople: () => ({
     memberCount: 3,
+    isNaming: names.isNaming,
     named: (account: Address) => account in NAMES,
     of: (account: Address) => ({
       account,
@@ -76,7 +78,14 @@ const voice = (n: string, chain: Address[]) => ({
   leaf: {},
 });
 
-const PLAN = { sign: [{}], revoke: [], skipped: [] } as unknown as RelayChanges; // the fields PassOn reads
+/** One relay to sign, at a cap. */
+const planAt = (cap: bigint) =>
+  ({
+    sign: [{ delegate: A5, cap }],
+    revoke: [],
+    skipped: [],
+  }) as unknown as RelayChanges; // the fields PassOn reads
+const PLAN = planAt(1n);
 
 const open = (
   voices: ReturnType<typeof voice>[],
@@ -110,6 +119,7 @@ let client: QueryClient;
 beforeEach(() => {
   client = new QueryClient();
   passOn.mockReset();
+  names.isNaming = false;
   auth.authenticated = true;
   onlineManager.setOnline(true);
 });
@@ -142,8 +152,8 @@ describe("The voices one carries", () => {
     const terms = "Every quest | Up to 0.5 tTRUST a quest | 2 tTRUST left";
     expect(lines()).toEqual([
       `seven.box gave you their voice | ${terms}`,
-      `six.box’s voice, passed on | ${terms}`,
-      `${A5}’s voice, passed on through six.box | ${terms}`,
+      `six.box’s voice, passed on by seven.box | ${terms}`,
+      `${A5}’s voice, passed on by six.box, then seven.box | ${terms}`,
       `six.box gave you their voice | ${terms}`,
     ]);
   });
@@ -154,6 +164,26 @@ describe("The voices one carries", () => {
     expect(link("seven.box").getAttribute("href")).toBe(`/members/${A7}`);
     expect(link("seven.box").querySelector(".font-mono")).toBeNull();
     expect(link(A5).querySelector(".font-mono")).toBeTruthy();
+  });
+
+  it("lead to everyone they came through, by their address", () => {
+    open([voice("4", [A5, A6, A7, ME])]);
+    const passers = ["six.box", "seven.box"].map((name) => {
+      const link = screen.getByRole("link", { name });
+      return [link.getAttribute("href"), link.title];
+    });
+    expect(passers).toEqual([
+      [`/members/${A6}`, A6],
+      [`/members/${A7}`, A7],
+    ]);
+  });
+
+  it("wait for the names while one is searched", () => {
+    names.isNaming = true;
+    open([voice("1", [A7, ME])]);
+    expect(lines()).toHaveLength(1);
+    search("seven");
+    expect(screen.getByRole("status", { name: "Reading voices" })).toBeTruthy();
   });
 
   it("say when there is no budget left", () => {
@@ -186,6 +216,58 @@ describe("The voices one carries", () => {
     expect(screen.queryByText("The key has no gas")).toBeNull();
     // the other one is still offered
     expect(offered()).toHaveLength(1);
+  });
+
+  it("aren't offered again once passed on, until the plan for them changes", async () => {
+    let plan = PLAN;
+    const one = [voice("1", [A7, ME])];
+    const offered = () => screen.queryByRole("button", { name: /^Pass on/ });
+    const said = () => screen.queryByText(/^Passed on\./);
+    passOn.mockResolvedValue();
+    const { unmount } = open(one, () => plan);
+    fireEvent.click(offered()!);
+    // the graph doesn't show the relay yet, so the plan still asks for it
+    await waitFor(() => expect(said()).toBeTruthy());
+    expect(offered()).toBeNull();
+    unmount();
+    const again = open(one, () => plan);
+    expect(offered()).toBeNull();
+    expect(said()).toBeTruthy();
+    again.unmount();
+    // other shares, another relay
+    plan = planAt(2n);
+    open(one, () => plan);
+    expect(offered()).toBeTruthy();
+    expect(passOn).toHaveBeenCalledOnce();
+  });
+
+  it("are looked for again until the graph shows them", async () => {
+    vi.useFakeTimers();
+    const look = vi.spyOn(client, "invalidateQueries");
+    passOn.mockResolvedValue();
+    const { unmount } = open([voice("1", [A7, ME])], () => PLAN);
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    expect(look).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /^Pass on/ }));
+    await act(async () => vi.advanceTimersByTimeAsync(31_000));
+    expect(look).toHaveBeenCalledTimes(2);
+    unmount();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(look).toHaveBeenCalledTimes(2);
+    vi.useRealTimers();
+  });
+
+  it("forget why a try failed once one leaves them, to put it right", async () => {
+    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    passOn.mockRejectedValueOnce(new Error("The key has no gas"));
+    const one = [voice("1", [A7, ME])];
+    const { unmount } = open(one, () => PLAN);
+    fireEvent.click(screen.getByRole("button", { name: /^Pass on/ }));
+    expect(await screen.findByText("The key has no gas")).toBeTruthy();
+    unmount();
+    open(one, () => PLAN);
+    expect(screen.queryByText("The key has no gas")).toBeNull();
+    expect(screen.getByRole("button", { name: /^Pass on/ })).toBeTruthy();
   });
 
   it("ask for a wallet first, and don't wait for a connection to be passed on", async () => {

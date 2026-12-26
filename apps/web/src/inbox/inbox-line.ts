@@ -52,8 +52,7 @@ export function pageOfLine({
 
 /**
  * Whether an address of the app shows what a line is about: the page it leads
- * to, whatever the part of it, or a list with it in the peek, the inbox or the
- * quests.
+ * to, whatever the part of it, or the inbox with it in the peek.
  */
 export function leadsTo(
   line: InboxLine,
@@ -64,15 +63,10 @@ export function leadsTo(
     "https://dao",
   );
   const here = new URLSearchParams(search);
-  const peeked = here.get("peek") ?? "";
-  const isPeeked =
-    pathname === INBOX_PATH
-      ? isSame(peeked, line.id)
-      : isSame(`${pathname}/${peeked}`, path);
+  if (pathname === INBOX_PATH) return isSame(here.get("peek") ?? "", line.id);
   return (
-    isPeeked ||
-    (isSame(path, pathname) &&
-      [...searchParams].every(([name, value]) => here.get(name) === value))
+    isSame(path, pathname) &&
+    [...searchParams].every(([name, value]) => here.get(name) === value)
   );
 }
 

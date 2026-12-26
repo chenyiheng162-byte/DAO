@@ -1,5 +1,6 @@
-import { getAddress } from "viem";
+import { getAddress, isAddress } from "viem";
 
+import { NoOneHere } from "@/members/no-one-here";
 import { PersonPage } from "@/members/person-page";
 import { QuestPage } from "@/quests/quest-page";
 
@@ -21,6 +22,11 @@ export function PageOf({ kind, id, userAddress }: PageOfProps) {
     case "budgetLine":
       return <BudgetLinePage id={id} userAddress={userAddress} />;
     case "person":
-      return <PersonPage address={getAddress(id)} userAddress={userAddress} />;
+      // a claim made out of the app may be about anything
+      return isAddress(id, { strict: false }) ? (
+        <PersonPage address={getAddress(id)} userAddress={userAddress} />
+      ) : (
+        <NoOneHere />
+      );
   }
 }

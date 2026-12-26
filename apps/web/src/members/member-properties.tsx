@@ -1,3 +1,4 @@
+import { ROW_DATE } from "@/components/row-date";
 import { SupportBar } from "@/components/support-bar";
 
 import type { MemberItem } from "./member-view";
@@ -16,7 +17,7 @@ export function MemberProperties({ item, isSummed }: MemberPropertiesProps) {
     <>
       <PersonFacts person={person} isReading={isReading} isSummed={isSummed} />
       <SupportBar support={support} />
-      <span className="hidden @2xl:inline">
+      <span {...ROW_DATE} className="hidden @2xl:inline">
         <span className="sr-only">Nominated on </span>
         {new Date(createdAt).toLocaleDateString(undefined, {
           day: "numeric",

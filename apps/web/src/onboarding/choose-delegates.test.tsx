@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { createMemoryRouter, RouterProvider } from "react-router";
 
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { Address } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -14,21 +14,34 @@ const people = (count: number) =>
   Array.from({ length: count }, (_, i) => ({
     account: account(i + 1),
     label: `p${i + 1}.box`,
-    quests: count - i,
+    quests: (count - i) as number | undefined,
     member: i < 3,
   }));
 
-const candidates = vi.hoisted(() => ({ now: [] as unknown[] }));
+const candidates = vi.hoisted(() => ({
+  now: [] as unknown[],
+  isLoading: false,
+  membersError: null as Error | null,
+  votesError: null as Error | null,
+}));
+/** What Atlas says of someone, by the last digit of their address. */
+const atlas = vi.hoisted(() => ({ now: {} as Record<string, object> }));
 beforeEach(() => {
   candidates.now = people(12);
+  candidates.isLoading = false;
+  candidates.membersError = null;
+  candidates.votesError = null;
+  atlas.now = {};
 });
 afterEach(() => vi.unstubAllGlobals());
 vi.mock("@/delegation/use-delegate-candidates", () => ({
   useDelegateCandidates: () => ({
     candidates: candidates.now,
     memberCount: 3,
-    isLoading: false,
-    error: null,
+    hasVotes: !candidates.votesError,
+    isLoading: candidates.isLoading,
+    membersError: candidates.membersError,
+    votesError: candidates.votesError,
   }),
 }));
 vi.mock("@/delegation/use-delegate-reputation", () => ({
@@ -36,7 +49,7 @@ vi.mock("@/delegation/use-delegate-reputation", () => ({
     of: (a: string) => ({
       // the first one carries two of the three members' voices
       carried: a.endsWith("1") ? { voices: 2, members: 2 } : undefined,
-      atlas: undefined,
+      atlas: atlas.now[a.slice(-1)],
       names: {},
     }),
     isLoading: false,
@@ -87,15 +100,17 @@ function Harness({
   );
 }
 
-const open = (props: Parameters<typeof Harness>[0] = {}, at = "/") =>
-  render(
-    <RouterProvider
-      router={createMemoryRouter(
-        [{ path: "/", element: <Harness {...props} /> }],
-        { initialEntries: [at] },
-      )}
-    />,
+const open = (props: Parameters<typeof Harness>[0] = {}, at = "/") => {
+  const router = createMemoryRouter(
+    [
+      { path: "/", element: <Harness {...props} /> },
+      { path: "/members/:address", element: <h1>Their page</h1> },
+    ],
+    { initialEntries: [at] },
   );
+  render(<RouterProvider router={router} />);
+  return router;
+};
 const card = (name: string) => screen.getByRole("checkbox", { name });
 const search = (value: string) =>
   fireEvent.change(screen.getByRole("searchbox", { name: "Search people" }), {
@@ -125,6 +140,56 @@ const press = (key: string) => {
 };
 const peekedAt = () =>
   screen.queryByRole("complementary", { name: /box$/ })?.ariaLabel;
+const who = (...addresses: Address[]) => ({
+  accounts: addresses,
+  members: [] as Address[],
+});
+/** What Atlas says of someone's skills and tools, and how many trust them. */
+const said = ({
+  trust = 0,
+  skills = [],
+  tools = [],
+}: {
+  trust?: number;
+  /** Each with who endorses it and who opposes it. */
+  skills?: { label: string; for?: number; against?: number }[];
+  tools?: string[];
+}) => {
+  const some = (n: number) =>
+    who(...Array.from({ length: n }, (_, i) => account(900 + i)));
+  return {
+    trust: some(trust),
+    collaborates: who(),
+    follow: who(),
+    interacted: who(),
+    skills: skills.map((skill) => ({
+      label: skill.label,
+      for: some(skill.for ?? 0),
+      against: some(skill.against ?? 0),
+      claimed: true,
+    })),
+    tools: tools.map((label) => ({
+      label,
+      for: who(),
+      against: who(),
+      claimed: true,
+    })),
+  };
+};
+/** What a screen reader is told of the list as it changes. */
+const heard = () =>
+  [...document.querySelectorAll("p[aria-live=polite]")]
+    .map((part) => part.textContent)
+    .join("");
+/** A list whose end never comes near the screen. */
+const stubFarEnd = () =>
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
 
 describe("ChooseDelegates", () => {
   it("lists the candidates, members marked, and cannot continue with nobody", () => {
@@ -175,14 +240,18 @@ describe("ChooseDelegates", () => {
     search("P1");
     // p1, p10, p11, p12
     expect(listed()).toBe(4);
-    expect(screen.getByRole("status", { name: "Matches" }).textContent).toBe(
-      "4 of 12",
-    );
-    expect(screen.getByRole("heading", { name: "People 4" })).toBeTruthy();
+    expect(heard()).toBe("4 of 12");
+    expect(
+      screen.getByRole("heading", { level: 3, name: "People 4" }),
+    ).toBeTruthy();
     search(account(7));
+    expect(listed()).toBe(1);
+    // as the card writes it
+    search("0x0000…0007");
     expect(listed()).toBe(1);
     search("nobody");
     expect(screen.getByText("Nobody here matches")).toBeTruthy();
+    expect(heard()).toBe("0 of 12");
     fireEvent.click(screen.getByRole("button", { name: "Clear the filters" }));
     expect(listed()).toBe(12);
   });
@@ -214,20 +283,30 @@ describe("ChooseDelegates", () => {
     expect(card("p1.box").getAttribute("aria-checked")).toBe("false");
   });
 
-  it("shows whom one chose however far they are, and says where they stand", async () => {
+  it("shows whom one chose however far they are", () => {
     candidates.now = people(60);
-    // an end of the list that never comes near
-    vi.stubGlobal(
-      "IntersectionObserver",
-      class {
-        observe() {}
-        disconnect() {}
-      },
-    );
-    open({ first: [account(50)] }, `/?peek=${account(50)}`);
+    stubFarEnd();
+    open({ first: [account(50)] });
     expect(listed()).toBe(25);
-    const panel = await screen.findByRole("complementary", { name: "p50.box" });
-    expect(within(panel).getByText("50 of 60")).toBeTruthy();
+  });
+
+  it("lists as far as whom the panel opens on, for its arrows to go on from there", async () => {
+    candidates.now = people(100);
+    stubFarEnd();
+    open({}, `/?peek=${account(48)}`);
+    const panel = await screen.findByRole("complementary", { name: "p48.box" });
+    expect(within(panel).getByText("48 of 100")).toBeTruthy();
+    // a whole page more, since the next one is on it
+    expect(listed()).toBe(72);
+    press("j");
+    expect(
+      await screen.findByRole("complementary", { name: "p49.box" }),
+    ).toBeTruthy();
+    press("k");
+    press("k");
+    expect(
+      await screen.findByRole("complementary", { name: "p47.box" }),
+    ).toBeTruthy();
   });
 
   it("looks at someone with Space, and closes with it, without choosing them", () => {
@@ -238,6 +317,56 @@ describe("ChooseDelegates", () => {
     press(" ");
     expect(peekedAt()).toBeUndefined();
     expect(isChosen("p1.box")).toBe(false);
+  });
+
+  it.each([
+    ["Space", () => press(" ")],
+    ["Escape", () => press("Escape")],
+    [
+      "its button",
+      () => {
+        const close = screen.getByRole("button", { name: "Close" });
+        fireEvent.pointerDown(close);
+        fireEvent.click(close);
+      },
+    ],
+  ])(
+    "looks at them again with Space after closing with %s, and chooses nobody",
+    (_, close) => {
+      open();
+      pointAt("p1.box");
+      press(" ");
+      // over the panel, then over nobody
+      pointAway();
+      close();
+      expect(peekedAt()).toBeUndefined();
+      press(" ");
+      expect(isChosen("p1.box")).toBe(false);
+      expect(peekedAt()).toBe("p1.box");
+    },
+  );
+
+  it("chooses with Space after a look from the keyboard alone", () => {
+    open();
+    press("j");
+    // Enter on the button beside the box, which the browser clicks
+    press("Tab");
+    fireEvent.click(screen.getByRole("button", { name: "Peek at p1.box" }));
+    press("Escape");
+    expect(document.activeElement).toBe(card("p1.box"));
+    press(" ");
+    expect(isChosen("p1.box")).toBe(true);
+  });
+
+  it("peeks with ⌥ and a click, and chooses nobody", () => {
+    open();
+    fireEvent.click(card("p2.box"), { altKey: true });
+    expect(peekedAt()).toBe("p2.box");
+    const label = card("p3.box").closest("label");
+    if (!label) throw new Error("a card is a label");
+    fireEvent.click(label, { altKey: true });
+    expect(peekedAt()).toBe("p3.box");
+    expect(["p2.box", "p3.box"].map(isChosen)).toEqual([false, false]);
   });
 
   it("looks at whom one points at, and leaves whom one chose chosen", () => {
@@ -276,6 +405,18 @@ describe("ChooseDelegates", () => {
     expect(peekedAt()).toBeUndefined();
   });
 
+  it("leaves Space to the box of the card one pressed, wherever on it", () => {
+    open();
+    // on the name, which the browser takes for a press on the box
+    fireEvent.pointerDown(screen.getByText("p1.box"));
+    card("p1.box").focus();
+    fireEvent.click(card("p1.box"));
+    pointAway();
+    press(" ");
+    expect(isChosen("p1.box")).toBe(false);
+    expect(peekedAt()).toBeUndefined();
+  });
+
   it("adds an address that is not listed, and refuses the wallet itself", () => {
     open({ wallet: account(99) });
     search(account(50));
@@ -289,5 +430,145 @@ describe("ChooseDelegates", () => {
     expect(
       screen.queryByRole("button", { name: "Add as a delegate" }),
     ).toBeNull();
+  });
+
+  it("leaves out the wallet itself, chosen before it was connected", () => {
+    open({ wallet: account(99), first: [account(99), account(2)] });
+    expect(
+      screen.getByRole("status", { name: "Your choice" }).textContent,
+    ).toContain("1 chosen");
+    expect(listed()).toBe(12);
+  });
+
+  it("takes an address while the list is being read", () => {
+    candidates.now = [];
+    candidates.isLoading = true;
+    open();
+    expect(screen.getByRole("status", { name: "Reading people" })).toBeTruthy();
+    search(account(50));
+    fireEvent.click(screen.getByRole("button", { name: "Add as a delegate" }));
+    expect(
+      screen.getByRole("status", { name: "Your choice" }).textContent,
+    ).toContain("1 chosen");
+  });
+
+  it("says what couldn't be read of the people it lists, and nothing of who voted", () => {
+    const alert = () => screen.queryByRole("alert")?.textContent;
+    candidates.votesError = new Error("refused");
+    candidates.now = people(3).map((p) => ({ ...p, quests: undefined }));
+    open({ first: [account(50)] });
+    expect(alert()).toBe(
+      "Who voted couldn’t be read. Refresh the page to try again.",
+    );
+    expect(screen.queryByText(/No vote yet|Voted on/)).toBeNull();
+    expect(listed()).toBe(4);
+  });
+
+  it("says so too with nobody but whom one chose, or nobody at all", () => {
+    candidates.votesError = new Error("refused");
+    candidates.membersError = new Error("refused");
+    candidates.now = [];
+    const alert = () => screen.getByRole("alert").textContent;
+    open({ first: [account(50)] });
+    expect(alert()).toBe(
+      "Who is a member and who voted couldn’t be read. Refresh the page to try again.",
+    );
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(alert()).toContain("The suggestions couldn’t be read");
+  });
+
+  it("tells a skill people oppose from the others, on cards and in a list, and says a tool that is a skill once", () => {
+    atlas.now = {
+      "2": said({
+        skills: [
+          { label: "Governance", against: 3 },
+          { label: "Figma", for: 4 },
+        ],
+        tools: ["figma", "Rust"],
+      }),
+    };
+    open();
+    const badges = () =>
+      [
+        ...(card("p2.box")
+          .closest("li")
+          ?.querySelectorAll("[data-slot=badge]") ?? []),
+      ]
+        .map((badge) => badge.textContent)
+        .filter((text) => text !== "Member");
+    expect(badges()).toEqual(["Governance−3, opposed by 3", "Figma", "Rust"]);
+    fireEvent.click(screen.getByRole("button", { name: "Display" }));
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    expect(badges()).toEqual(["Governance−3, opposed by 3", "Figma"]);
+  });
+});
+
+describe("The filters of the picker", () => {
+  const filters = () =>
+    within(screen.getByRole("complementary", { name: "Filters" }));
+  const tick = (name: RegExp) =>
+    fireEvent.click(filters().getByRole("checkbox", { name }));
+  const people = () =>
+    [...document.querySelectorAll("[data-view-item] [role=checkbox]")].map(
+      (box) => box.ariaLabel,
+    );
+  // jsdom lays nothing out, so the thumb a slider is in stays hidden
+  const sliders = () =>
+    filters().getAllByRole<HTMLInputElement>("slider", { hidden: true });
+  const slider = () => sliders().find((s) => s.ariaLabel === "Trusted by")!;
+  beforeEach(() => {
+    atlas.now = {
+      "2": said({ trust: 3, skills: [{ label: "Rust" }] }),
+      "3": said({ trust: 1, skills: [{ label: "C & C++, embedded" }] }),
+    };
+  });
+
+  it("are in the address, and Back from someone's page finds them", async () => {
+    const router = open();
+    tick(/Rust/);
+    tick(/embedded/);
+    // p2, p12 and p3 end with the same digits
+    expect(people()).toEqual(["p2.box", "p3.box"]);
+    expect(
+      new URLSearchParams(router.state.location.search).getAll("skill"),
+    ).toEqual(["Rust", "C & C++, embedded"]);
+    await act(() => router.navigate(`/members/${account(2)}`));
+    expect(screen.getByText("Their page")).toBeTruthy();
+    await act(() => router.navigate(-1));
+    expect(people()).toEqual(["p2.box", "p3.box"]);
+    expect(
+      filters()
+        .getByRole("checkbox", { name: /Rust/ })
+        .getAttribute("aria-checked"),
+    ).toBe("true");
+    fireEvent.click(filters().getByRole("button", { name: "Clear 2" }));
+    expect(people()).toHaveLength(12);
+    expect(router.state.location.search).toBe("");
+  });
+
+  it("answer as a slider moves, by one thumb each", () => {
+    const router = open();
+    expect(sliders()).toHaveLength(4);
+    fireEvent.change(slider(), { target: { value: 2 } });
+    expect(people()).toEqual(["p2.box"]);
+    expect(router.state.location.search).toBe("?trust=2");
+  });
+
+  it("read what a link asks for, and nothing of what isn't a number", () => {
+    open({}, "/?trust=1&follow=many&skill=Rust");
+    expect(people()).toEqual(["p2.box"]);
+    expect(filters().getByRole("button", { name: "Clear 2" })).toBeTruthy();
+  });
+
+  it("leave the keys to the list after a slider was moved", () => {
+    open();
+    fireEvent.pointerDown(slider());
+    slider().focus();
+    pointAt("p5.box");
+    press(" ");
+    expect(peekedAt()).toBe("p5.box");
+    slider().focus();
+    press("Escape");
+    expect(peekedAt()).toBeUndefined();
   });
 });

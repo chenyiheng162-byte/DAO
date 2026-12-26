@@ -8,11 +8,13 @@ const MARGIN = "600px";
 /**
  * How many items of a long list to show: a page of them, and another each time
  * its end comes near the screen, so that a letter typed in its search answers
- * at once. `end` goes on what stands after the list while there are more.
+ * at once. `least` is how many it can't do with fewer than, whose page is
+ * whole. `end` goes on what stands after the list while there are more.
  */
 export function useMore(
   count: number,
   page: number,
+  least = 0,
 ): {
   shown: number;
   end: RefObject<HTMLDivElement | null>;
@@ -22,13 +24,15 @@ export function useMore(
   const end = useRef<HTMLDivElement>(null);
   // a browser that can't tell shows everything
   const isWhole = useHydrated() && typeof IntersectionObserver === "undefined";
-  const shown = isWhole ? count : Math.min(limit, count);
+  const shown = isWhole
+    ? count
+    : Math.min(Math.max(limit, Math.ceil(least / page) * page), count);
   useEffect(() => {
     if (shown >= count || !end.current) return;
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((entry) => entry.isIntersecting))
-          setLimit((now) => now + page);
+          setLimit(shown + page);
       },
       { rootMargin: `${MARGIN} 0px` },
     );

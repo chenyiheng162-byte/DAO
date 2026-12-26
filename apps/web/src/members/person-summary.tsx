@@ -1,11 +1,13 @@
 import type { AtlasSignals } from "@intuition-box/core/delegation/atlas-signals";
-import { Badge } from "@waveso/ui/badge";
 import { Skeleton } from "@waveso/ui/skeleton";
 
+import { isSame } from "@/components/view-items";
 import { Faces } from "@/delegation/faces";
 import { isAttested } from "@/delegation/is-attested";
 import { RELATION_LABEL, RELATION_ORDER } from "@/delegation/relations";
 import type { DelegateReputation } from "@/delegation/use-delegate-reputation";
+
+import { AttributeBadge } from "./attribute-badge";
 
 /** Skills and tools named, the most endorsed of each, before the rest is counted. */
 const SKILLS = 3;
@@ -32,11 +34,13 @@ function Said({ atlas }: { atlas: AtlasSignals }) {
   const [first, ...others] = RELATION_ORDER.filter(
     (relation) => atlas[relation].accounts.length > 0,
   );
-  const named = [
-    ...atlas.skills.slice(0, SKILLS),
-    ...atlas.tools.slice(0, TOOLS),
-  ];
-  const more = atlas.skills.length + atlas.tools.length - named.length;
+  const { skills } = atlas;
+  // "Figma" may be a skill and a tool of theirs: they stand together here, and say it once
+  const tools = atlas.tools.filter(
+    (tool) => !skills.some((skill) => isSame(skill.label, tool.label)),
+  );
+  const named = [...skills.slice(0, SKILLS), ...tools.slice(0, TOOLS)];
+  const more = skills.length + tools.length - named.length;
   return (
     <div className="mt-2 space-y-2 text-xs text-muted">
       {first && (
@@ -60,10 +64,8 @@ function Said({ atlas }: { atlas: AtlasSignals }) {
       {named.length > 0 && (
         <p className="flex flex-wrap items-center gap-1.5">
           <span className="sr-only">Skills and tools: </span>
-          {named.map(({ label }) => (
-            <Badge key={label} variant="outline" className="max-w-full">
-              <span className="truncate">{label}</span>
-            </Badge>
+          {named.map((attribute) => (
+            <AttributeBadge key={attribute.label} attribute={attribute} />
           ))}
           {more > 0 && <span>+{more}</span>}
         </p>

@@ -79,7 +79,7 @@ export function InboxPage({ userAddress }: InboxPageProps) {
             </Button>
           </ViewNote>
         ) : error ? (
-          <ViewNote title="Your inbox couldn’t be loaded">
+          <ViewNote isAlert title="Your inbox couldn’t be loaded">
             Check your connection and refresh the page.
           </ViewNote>
         ) : (
@@ -180,12 +180,9 @@ function InboxView({
         href: lineHref(line),
         title: titleOf(line.item, words),
       })}
-      peek={(id) => {
-        const line = items.find((l) => l.id === id);
-        return (
-          line && <PageOf {...pageOfLine(line)} userAddress={userAddress} />
-        );
-      }}
+      peek={(line) => (
+        <PageOf {...pageOfLine(line)} userAddress={userAddress} />
+      )}
     >
       {(line) => (
         <InboxRow

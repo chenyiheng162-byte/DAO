@@ -1,5 +1,4 @@
-import { useEffect, useRef } from "react";
-import { useNavigate } from "react-router";
+import { useEffect, useRef, useState } from "react";
 
 import { useRestingParam } from "@/lib/use-resting-param";
 
@@ -26,11 +25,16 @@ export function usePeek<T extends ViewEntry>({
   href,
 }: PeekOptions<T>) {
   const content = useRef<HTMLDivElement>(null);
-  const navigate = useNavigate();
   const [asksFor, onPeek] = useRestingParam("peek");
   const pages = new Map(items.map((item) => [item.id, href(item)]));
   const canPeek = (id: string) => !!pages.get(id);
-  const peeked = items.find(({ id }) => isSame(id, asksFor) && canPeek(id));
+  const listed = items.find(({ id }) => isSame(id, asksFor) && canPeek(id));
+  // it stays until one closes it or asks for another, though a tab, or what one
+  // does in it, takes its item off the list
+  const [held, setHeld] = useState(listed);
+  if (listed && listed !== held) setHeld(listed);
+  const peeked =
+    listed ?? (held && isSame(held.id, asksFor) ? held : undefined);
   const peekedId = peeked?.id ?? "";
   const peekOrder = order.filter(canPeek);
   useEffect(() => {
@@ -38,7 +42,9 @@ export function usePeek<T extends ViewEntry>({
   }, [peekedId]);
   const onClose = () => {
     onPeek("");
-    openerOf(content.current, peekedId)?.focus({ preventScroll: true });
+    // back where it is in the list, or on the list it has left
+    const place = openerOf(content.current, peekedId) ?? content.current;
+    place?.focus({ preventScroll: true });
   };
   useViewKeys(content, {
     order,
@@ -46,10 +52,8 @@ export function usePeek<T extends ViewEntry>({
     peeked: peekedId,
     onPeek,
     onClose,
-    onOpen: () => {
-      const page = pages.get(peekedId);
-      if (page) void navigate(page);
-    },
+    onOpen: () =>
+      document.querySelector<HTMLElement>("[data-peek-page]")?.click(),
   });
   return { content, peeked, peekOrder, canPeek, onPeek, onClose };
 }

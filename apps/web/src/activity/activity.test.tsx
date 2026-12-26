@@ -683,6 +683,38 @@ describe("the activity in the app's view (ADR 0180)", () => {
     );
   });
 
+  it("keeps what the panel shows, and what is typed there, on a tab that leaves it out", async () => {
+    renderPage();
+    await firstLine(3);
+    press("j");
+    press(" ");
+    const shows = () =>
+      !!within(peek()!).queryByText("The page of the value atom:Open books");
+    expect(shows()).toBe(true);
+    const panel = peek();
+    fireEvent.click(screen.getByRole("button", { name: "Quests" }));
+    await waitFor(() => expect(listed()).toHaveLength(1));
+    expect(shows()).toBe(true);
+    // the same page of it, and not another opened since
+    expect(peek()).toBe(panel);
+    fireEvent.click(screen.getByRole("button", { name: "All" }));
+    await waitFor(() => expect(listed()).toHaveLength(3));
+    expect(shows()).toBe(true);
+  });
+
+  it("says that the History reads the latest events when a tab finds none among them", async () => {
+    rows.signals = Array.from({ length: 50 }, (_, i) =>
+      stake(value, { tx: `0x${i}`, by: OWNER_A }),
+    );
+    renderHistory(OWNER_A.id);
+    await waitFor(() => expect(listed().length).toBeGreaterThan(40));
+    fireEvent.click(screen.getByRole("button", { name: "Cast for me" }));
+    expect(
+      await screen.findByText("None in your latest activity"),
+    ).toBeTruthy();
+    expect(screen.queryByText("No votes cast for you yet")).toBeNull();
+  });
+
   it("says to a screen reader that a line came in, once it has the first ones", async () => {
     renderPage();
     await firstLine(3);

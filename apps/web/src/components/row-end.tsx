@@ -13,14 +13,16 @@ export interface RowEndProps {
 /**
  * What a row says beside its title. It goes under the title on a narrow
  * column. On a wide one it ends the line, the stakes and the last of them
- * lined up down the list, and the last gives its place to the button that
- * peeks, where there is one, unless it is a link.
+ * lined up down the list. The button that peeks, where there is one, stands
+ * in the place of the day, or beside the rest.
  */
 export function RowEnd({ isTop = false, children }: RowEndProps) {
   return (
     <ItemActions
       className={cn(
-        "basis-full flex-wrap gap-x-3 gap-y-1 pl-7.5 text-xs text-muted @2xl:basis-auto @2xl:gap-x-4 @2xl:pl-0 @2xl:*:last:not-[a]:min-w-12 @2xl:*:last:not-[a]:text-right @2xl:group-has-data-view-peek/view-item:group-hover/view-item:*:last:not-[a]:opacity-0 @2xl:group-has-[button:focus-visible]/view-item:*:last:not-[a]:opacity-0 @4xl:*:data-[slot=support]:min-w-60",
+        "basis-full flex-wrap gap-x-3 gap-y-1 pl-7.5 text-xs text-muted @2xl:basis-auto @2xl:gap-x-4 @2xl:pl-0 @2xl:*:last:not-[a]:min-w-12 @2xl:*:last:not-[a]:text-right @4xl:*:data-[slot=support]:min-w-60",
+        "@2xl:group-has-data-view-peek/view-item:group-hover/view-item:**:data-row-date:opacity-0 @2xl:group-has-[[data-view-peek]:focus-visible]/view-item:**:data-row-date:opacity-0",
+        "@2xl:group-has-data-view-peek/view-item:[&:not(:has([data-row-date]))]:pr-7",
         isTop && "leading-5 @2xl:self-start",
       )}
     >

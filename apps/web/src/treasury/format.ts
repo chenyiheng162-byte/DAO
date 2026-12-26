@@ -22,6 +22,10 @@ const wholeUsd = new Intl.NumberFormat("en-US", {
 /** "$3,000": for amounts agreed or averaged, where cents would be noise. */
 export const formatUsdWhole = (value: number) => wholeUsd.format(value);
 
+/** "1 payment", "9 payments". */
+export const countPayments = (n: number) =>
+  `${n} ${n === 1 ? "payment" : "payments"}`;
+
 /** How many decimals of an amount are shown: cents for a stablecoin, more for ETH. */
 const SHOWN_DECIMALS: Record<TokenSymbol, number> = {
   ETH: 4,

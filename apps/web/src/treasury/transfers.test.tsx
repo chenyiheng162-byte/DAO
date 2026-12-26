@@ -84,13 +84,15 @@ const ALL = [STREAM[0], MISSION, STREAM[1], REFILL, ...SWAP, FUNDING, REWARD];
 const open = (
   at = "/treasury",
   transfers: Transfer[] = ALL,
-  since: string | null = null,
+  { since = null as string | null, isWhole = true } = {},
 ) => {
   const router = createMemoryRouter(
     [
       {
         path: "/treasury",
-        element: <Transfers transfers={transfers} since={since} />,
+        element: (
+          <Transfers transfers={transfers} since={since} isWhole={isWhole} />
+        ),
       },
     ],
     { initialEntries: [at] },
@@ -226,6 +228,8 @@ describe("The transfers", () => {
       ["stream", "Stream", 1],
       ["usdt", "Swap", 1],
       [STRANGER, "Stream", 3],
+      // as a line writes it
+      ["0x2222…2222", "Stream", 3],
       ["pixi", "Payment", 1],
       ["treasury", "Internal", 3],
     ] as const) {
@@ -273,12 +277,48 @@ describe("The transfers", () => {
   });
 
   it("say from when they are read, and when there is none", () => {
-    open("/treasury", [], "2026-08-14T09:30:00.000Z");
+    open("/treasury", [], { since: "2026-08-14T09:30:00.000Z" });
     expect(screen.getByText("No transfer to show")).toBeTruthy();
     expect(screen.queryByRole("searchbox")).toBeNull();
     expect(
       screen.getByText("Transfers before 2026-08-14 are not read here."),
     ).toBeTruthy();
+  });
+
+  it("have no total for a month that isn't read whole", () => {
+    // from the middle of August on
+    open("/treasury", ALL, { since: "2026-08-14T09:30:00.000Z" });
+    expect(bars()).toEqual([
+      "December 20262 | $700 out",
+      "November 20262",
+      "August 20262",
+    ]);
+    document.body.replaceChildren();
+    // one of the Safes is missing
+    open("/treasury", ALL, { isWhole: false });
+    expect(bars()).toEqual([
+      "December 20262",
+      "November 20262",
+      "August 20262",
+    ]);
+  });
+
+  it("say that a Safe couldn't be read, and not that nothing matches", () => {
+    open("/treasury?safe=operations", [], { isWhole: false });
+    expect(screen.getByRole("alert").textContent).toContain(
+      "The transfers couldn’t be read",
+    );
+    expect(screen.queryByText("Nothing matches")).toBeNull();
+    document.body.replaceChildren();
+    open("/treasury?safe=operations", [FUNDING], { isWhole: false });
+    expect(screen.getByText(/^One of the Safes couldn’t be read/)).toBeTruthy();
+  });
+
+  it("say when they were to the minute, and where they lead", () => {
+    open("/treasury", [MISSION]);
+    expect(
+      screen.getByRole("link", { name: "Mission 12: Delegation skill" }).title,
+    ).toBe("2026-12-03 10:00 UTC. See the transaction");
   });
 
   it("have a swap's note when the signers wrote one", () => {

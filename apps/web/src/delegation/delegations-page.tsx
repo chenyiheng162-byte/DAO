@@ -61,6 +61,7 @@ function useNames(links: readonly DelegationLink[]) {
   return {
     nameOf: (address: string) => named(address) ?? shortAddress(address),
     hasName: (address: string) => !!named(address),
+    isNaming: accounts.isLoading,
   };
 }
 
@@ -80,7 +81,7 @@ export function DelegationsPage() {
   const all = published?.links ?? NONE;
   const collectionId = published?.collectionId ?? "";
   const domainLabels = published?.domainLabels ?? {};
-  const { nameOf, hasName } = useNames(all);
+  const { nameOf, hasName, isNaming } = useNames(all);
   const isMember = (address: string) => members.some((m) => m === address);
 
   const options = questOptions({
@@ -128,7 +129,7 @@ export function DelegationsPage() {
             Delegation isn’t deployed here yet.
           </ViewNote>
         ) : error ? (
-          <ViewNote title="The delegations couldn’t be read">
+          <ViewNote isAlert title="The delegations couldn’t be read">
             Check your connection and refresh the page.
           </ViewNote>
         ) : (
@@ -156,7 +157,7 @@ export function DelegationsPage() {
                   }
                 : undefined
             }
-            items={links}
+            items={all}
             groups={byGiver(found, nameOf).map(({ person, ...group }) => ({
               ...group,
               icon: (
@@ -186,11 +187,22 @@ export function DelegationsPage() {
                 </div>
               )
             }
-            isLoading={isLoading || isLoadingMembers}
+            // a search by a name waits for the names
+            isLoading={isLoading || isLoadingMembers || (isSearch && isNaming)}
             empty={
-              <ViewNote title="No delegation yet">
-                When someone lends a part of their vote, it shows here.
-              </ViewNote>
+              all.length === 0 ? (
+                <ViewNote title="No delegation yet">
+                  When someone lends a part of their vote, it shows here.
+                </ViewNote>
+              ) : questId ? (
+                <ViewNote title="No delegation applies here">
+                  None is for every quest, and none was signed for this one.
+                </ViewNote>
+              ) : (
+                <ViewNote title="No delegation is for every quest">
+                  Each was signed for one quest. Pick it above to see them.
+                </ViewNote>
+              )
             }
             narrowed={
               isSearch
@@ -205,18 +217,13 @@ export function DelegationsPage() {
               href: pageHref({ kind: "person", id: to }),
               title: nameOf(to),
             })}
-            peek={(id) => {
-              const link = links.find((l) => l.id === id);
-              return (
-                link && (
-                  <PageOf
-                    kind="person"
-                    id={link.to}
-                    userAddress={user?.wallet.address}
-                  />
-                )
-              );
-            }}
+            peek={({ to }) => (
+              <PageOf
+                kind="person"
+                id={to}
+                userAddress={user?.wallet.address}
+              />
+            )}
           >
             {(link) => {
               const shown = {

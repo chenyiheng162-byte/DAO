@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useSearchParams } from "react-router";
 
 import {
   NO_FILTERS,
@@ -6,7 +7,6 @@ import {
   filterCount,
   filterOptions,
   passesFilters,
-  type DelegateFilters as Filters,
 } from "@intuition-box/core/delegation/delegate-filters";
 import {
   RECOMMENDED_DELEGATES,
@@ -15,6 +15,7 @@ import {
   toggleDelegate,
 } from "@intuition-box/core/delegation/onboarding-choice";
 import { AccountAvatar } from "@intuition-box/ui/account-avatar";
+import { Alert, AlertDescription } from "@waveso/ui/alert";
 import { Button } from "@waveso/ui/button";
 import { LayoutGrid, List, Users } from "lucide-react";
 import { getAddress, isAddress, type Address } from "viem";
@@ -28,9 +29,13 @@ import { useView } from "@/components/use-view";
 import { View, ViewNote } from "@/components/view";
 import { viewChoice } from "@/components/view-choice";
 import { isFoundIn } from "@/components/view-groups";
+import { isSame } from "@/components/view-items";
 import { viewAddress } from "@/components/view-state";
 import { LoadedNote } from "@/delegation/loaded-note";
-import { useDelegateCandidates } from "@/delegation/use-delegate-candidates";
+import {
+  useDelegateCandidates,
+  type DelegateCandidate,
+} from "@/delegation/use-delegate-candidates";
 import { useDelegateReputation } from "@/delegation/use-delegate-reputation";
 import { useMore } from "@/lib/use-more";
 import { PersonPage } from "@/members/person-page";
@@ -39,6 +44,7 @@ import { useAccountNames } from "@/members/use-account-names";
 
 import { CandidateProperties } from "./candidate-properties";
 import { DelegateFilters } from "./delegate-filters";
+import { useDelegateFilters } from "./use-delegate-filters";
 
 const LAYOUTS = [
   { value: "cards", label: "Cards", icon: LayoutGrid },
@@ -106,7 +112,7 @@ function ChoiceMeter({ count }: { count: number }) {
  * handed to "My delegates", split in equal parts.
  */
 export function ChooseDelegates({
-  chosen,
+  chosen: kept,
   onChange,
   wallet,
   onContinue,
@@ -118,8 +124,18 @@ export function ChooseDelegates({
   onContinue: () => void;
   onBack: () => void;
 }) {
-  const { candidates, memberCount, isLoading, error } =
-    useDelegateCandidates(wallet);
+  const {
+    candidates,
+    memberCount,
+    hasVotes,
+    isLoading,
+    membersError,
+    votesError,
+  } = useDelegateCandidates(wallet);
+  const self = wallet ? getAddress(wallet) : null;
+  // whom one chose before connecting may be the wallet itself
+  const chosen = useMemo(() => kept.filter((a) => a !== self), [kept, self]);
+  const [params] = useSearchParams();
   const { view, change, q, search } = useView(PICKER_VIEW);
   const [typed, setTyped] = useState("");
   const members = useMemo(
@@ -141,17 +157,17 @@ export function ChooseDelegates({
     [chosen, listed],
   );
   const shown = useMemo(
-    () => [
+    (): DelegateCandidate[] => [
       ...extras.map((account) => ({
         account,
-        label: null as string | null,
-        quests: 0,
+        label: null,
+        quests: hasVotes ? 0 : undefined,
         member: false,
         attestations: 0,
       })),
       ...candidates,
     ],
-    [extras, candidates],
+    [extras, candidates, hasVotes],
   );
   const names = useAccountNames(shown.map((c) => c.account));
   const nameOf = (c: { account: Address; label: string | null }) =>
@@ -166,7 +182,7 @@ export function ChooseDelegates({
   const atlasOf = (a: Address) => reputation.of(a).atlas;
   const options = filterOptions(shown.map((c) => atlasOf(c.account)));
 
-  const [filters, setFilters] = useState<Filters>(NO_FILTERS);
+  const [filters, setFilters] = useDelegateFilters();
   const asked = q.trim();
   const isNarrowed = asked !== "" || filterCount(filters) > 0;
   // the most trusted first; an account chosen from outside the list stays on top
@@ -180,7 +196,15 @@ export function ChooseDelegates({
       passesFilters(atlasOf(c.account), filters),
   );
   const isCards = view.layout === "cards";
-  const { shown: listedCount, end, restart } = useMore(matching.length, PAGE);
+  // as far as whom the peek shows and the one after, for its arrows to go on from there
+  const peeked = matching.findIndex((c) =>
+    isSame(c.account, params.get("peek") ?? ""),
+  );
+  const {
+    shown: listedCount,
+    end,
+    restart,
+  } = useMore(matching.length, PAGE, peeked === -1 ? 0 : peeked + 2);
   // with nothing narrowing the list, the chosen stay listed however far they are
   const listedNow = matching.filter(
     (c, i) => i < listedCount || (!isNarrowed && chosen.includes(c.account)),
@@ -188,7 +212,6 @@ export function ChooseDelegates({
 
   const count = chosen.length;
   const advice = choiceAdvice(count);
-  const self = wallet ? getAddress(wallet) : null;
   const typedSelf =
     isAddress(typed.trim()) && getAddress(typed.trim()) === self;
   // a whole address typed in the search: one that is not listed can be added as it is
@@ -206,6 +229,13 @@ export function ChooseDelegates({
     setTyped("");
     search("");
   };
+  /** The list has nobody yet, and no one is asked for by their address. */
+  const isReading = isLoading && shown.length === 0 && !askedAddress;
+  const matches = `${matching.length} of ${shown.length}`;
+  /** What nobody could say of the people listed. */
+  const unread = [membersError && "is a member", votesError && "voted"].filter(
+    (what) => what !== null,
+  );
   const handleClear = () => {
     search("");
     setFilters(NO_FILTERS);
@@ -256,18 +286,32 @@ export function ChooseDelegates({
         <DelegateFilters
           options={options}
           value={filters}
-          onChange={(next) => {
-            setFilters(next);
+          onChange={(next, isMoving) => {
+            setFilters(next, isMoving);
             restart();
           }}
           loading={reputation.isLoading}
         />
         {/* the list goes two-up by its own width, beside the filters */}
         <div className="@container min-w-0">
+          {unread.length > 0 && shown.length > 0 && (
+            <Alert role="alert" variant="warning" className="mb-4">
+              <AlertDescription>
+                Who {unread.join(" and who ")} couldn’t be read. Refresh the
+                page to try again.
+              </AlertDescription>
+            </Alert>
+          )}
+          {/* how many are left, for who doesn't see them go */}
+          <p aria-live="polite" className="sr-only">
+            {isNarrowed && !isReading && matches}
+          </p>
           <View
             noun="people"
+            isSection
             bar={{
               q,
+              placeholder: "Search by name or address…",
               onSearch: (words) => {
                 search(words);
                 restart();
@@ -291,22 +335,21 @@ export function ChooseDelegates({
                 ),
                 items: listedNow.map((c) => ({ ...c, id: c.account })),
                 all: matching.map((c) => c.account),
-                summary: isNarrowed && (
-                  <span role="status" aria-label="Matches">
-                    {matching.length} of {shown.length}
-                  </span>
-                ),
+                summary: isNarrowed && matches,
               },
             ]}
             layout={view.layout}
-            isLoading={isLoading && shown.length === 0}
+            isLoading={isReading}
             empty={
               askedSelf ? (
                 <ViewNote title="That is your own wallet">
                   <p role="alert">Your own vote is already yours.</p>
                 </ViewNote>
               ) : canAdd && askedAddress ? (
-                <ViewNote title="Not on the list">
+                // while the list is read, nobody knows whether they are on it
+                <ViewNote
+                  title={isLoading ? "Someone by address" : "Not on the list"}
+                >
                   <p className="font-mono wrap-anywhere">{askedAddress}</p>
                   <Button
                     className="mt-4"
@@ -318,8 +361,8 @@ export function ChooseDelegates({
                     Add as a delegate
                   </Button>
                 </ViewNote>
-              ) : error && shown.length === 0 ? (
-                <ViewNote title="The suggestions couldn’t be read">
+              ) : unread.length > 0 && shown.length === 0 ? (
+                <ViewNote isAlert title="The suggestions couldn’t be read">
                   Paste an address in the search to add someone.
                 </ViewNote>
               ) : (
@@ -360,8 +403,7 @@ export function ChooseDelegates({
                 listed && { href: `/members/${id}`, title: nameOf(listed) }
               );
             }}
-            peek={(id) => {
-              const account = getAddress(id);
+            peek={({ id: account }) => {
               return (
                 <div className="space-y-4">
                   <LoadedNote
@@ -405,7 +447,7 @@ export function ChooseDelegates({
                     person={person}
                     memberCount={memberCount}
                     share={isPicked ? equalShareText(count) : undefined}
-                    isReading={reputation.isLoading}
+                    isReading={isLoading || reputation.isLoading}
                     isSummed={isCards}
                   />
                 ),

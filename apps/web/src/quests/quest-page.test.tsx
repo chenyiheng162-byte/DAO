@@ -322,7 +322,7 @@ describe("A quest's page", () => {
       screen
         .getByRole("link", { name: "Submit an entry" })
         .getAttribute("href"),
-    ).toBe(`/quests/${ID}?new=entry&quest=${ID}`);
+    ).toBe(`/quests/${ID}?new=entry&to=${ID}`);
     expect(panel().getByText(/4 days left/)).toBeTruthy();
     expect(panel().getByRole("progressbar")).toBeTruthy();
   });

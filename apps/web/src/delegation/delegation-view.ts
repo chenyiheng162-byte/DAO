@@ -26,6 +26,16 @@ export const endDayOf = (expiresAt: bigint): string =>
     year: "numeric",
   });
 
+/** The day a delegation was published, "Dec 11", with its year once that has passed. */
+export const sinceDayOf = (publishedAt: string, now = new Date()): string => {
+  const day = new Date(publishedAt);
+  return day.toLocaleDateString(undefined, {
+    day: "numeric",
+    month: "short",
+    year: day.getFullYear() === now.getFullYear() ? undefined : "numeric",
+  });
+};
+
 /** The largest cap first, the unknown ones last. */
 const byCap = (a: DelegationLink, b: DelegationLink) => {
   const [x, y] = [a.capPerQuest ?? -1n, b.capPerQuest ?? -1n];

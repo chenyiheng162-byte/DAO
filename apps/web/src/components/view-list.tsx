@@ -8,7 +8,7 @@ import {
 import { ChevronRight } from "lucide-react";
 
 import { CardGrid } from "./card-grid";
-import type { ViewEntry, ViewGroup } from "./view-groups";
+import { idsOf, type ViewEntry, type ViewGroup } from "./view-groups";
 import { useViewPeek } from "./view-peek-context";
 
 export interface ViewListProps<T extends ViewEntry> {
@@ -60,7 +60,7 @@ export function ViewList<T extends ViewEntry>({
                 {group.icon}
                 <span className="truncate">{group.label}</span>
                 <span className="font-normal text-muted tabular-nums">
-                  {(group.all ?? group.items).length}
+                  {idsOf(group).length}
                 </span>
               </CollapsibleTrigger>
             </Name>

@@ -220,6 +220,7 @@ export default function TreasuryPage({ loaderData }: Route.ComponentProps) {
         <Transfers
           transfers={treasury.transfers}
           since={treasury.transfersSince}
+          isWhole={treasury.hasFlows}
         />
       </section>
     </div>

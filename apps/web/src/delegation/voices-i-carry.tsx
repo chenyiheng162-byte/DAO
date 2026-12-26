@@ -1,3 +1,5 @@
+import { Fragment, useEffect } from "react";
+
 import type { CarriedVoice } from "@intuition-box/core/delegation/carried-voices";
 import {
   relayCost,
@@ -5,6 +7,7 @@ import {
   type RelayChanges,
 } from "@intuition-box/core/delegation/relay-plan";
 import { AccountAvatar } from "@intuition-box/ui/account-avatar";
+import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@waveso/ui/button";
 import type { Address, Hex } from "viem";
 import { z } from "zod";
@@ -12,6 +15,7 @@ import { z } from "zod";
 import { shortAddress } from "@/components/account";
 import { fmtTrust } from "@/components/amount";
 import { TxError } from "@/components/forms";
+import { PersonLink } from "@/components/person-link";
 import { useView } from "@/components/use-view";
 import { View, ViewNote } from "@/components/view";
 import { groupBy, isFoundIn } from "@/components/view-groups";
@@ -22,7 +26,7 @@ import { useAuth } from "@/lib/use-auth";
 import { usePeople } from "@/members/use-people";
 
 import type { useCarriedVoices } from "./use-carried-voices";
-import { usePassOn } from "./use-pass-on";
+import { forgetFailedPassOns, usePassOn } from "./use-pass-on";
 
 /** Its search alone is in the address: there is nothing else to pick. */
 const VOICES_VIEW = viewAddress(null, z.object({}));
@@ -43,7 +47,7 @@ function PassOn({
   voice: Pick<CarriedVoice, "hash" | "owner">;
   plan: RelayChanges | null;
 } & Pick<VoicesICarryProps, "publisher" | "passOn">) {
-  const { isBusy, error, start } = usePassOn(hash, passOn);
+  const { isBusy, isPassedOn, error, start } = usePassOn(hash, plan, passOn);
   if (!plan) return null;
   if (plan.skipped.length > 0) {
     return (
@@ -53,6 +57,12 @@ function PassOn({
     );
   }
   if (plan.sign.length === 0) return null;
+  if (isPassedOn)
+    return (
+      <p role="status" className="text-xs text-subtle">
+        Passed on. The graph shows it in a moment.
+      </p>
+    );
   const { transactions } = relayCost(plan, { publisher });
   return (
     <div className="flex flex-wrap items-center gap-3">
@@ -138,6 +148,8 @@ export function VoicesICarry({
   passOn,
   publisher,
 }: VoicesICarryProps) {
+  const queryClient = useQueryClient();
+  useEffect(() => () => forgetFailedPassOns(queryClient), [queryClient]);
   const { q, search } = useView(VOICES_VIEW);
   const { user } = useAuth();
   const voices = data?.kind === "found" ? data.voices : [];
@@ -156,7 +168,7 @@ export function VoicesICarry({
     : voices;
   if (error)
     return (
-      <ViewNote title="The voices you carry couldn’t be read">
+      <ViewNote isAlert title="The voices you carry couldn’t be read">
         Check your connection and refresh the page.
       </ViewNote>
     );
@@ -176,7 +188,8 @@ export function VoicesICarry({
           />
         ),
       }))}
-      isLoading={!data}
+      // a search by a name waits for the names
+      isLoading={!data || (isSearch && people.isNaming)}
       empty={
         <ViewNote title="No voice yet">
           When someone lends you theirs, it shows here, and you cast it on each
@@ -197,23 +210,14 @@ export function VoicesICarry({
         href: `/members/${owner}`,
         title: nameOf(owner),
       })}
-      peek={(id) => {
-        const voice = voices.find(({ hash }) => hash === id);
-        return (
-          voice && (
-            <PageOf
-              kind="person"
-              id={voice.owner}
-              userAddress={user?.wallet.address}
-            />
-          )
-        );
-      }}
+      peek={({ owner }) => (
+        <PageOf kind="person" id={owner} userAddress={user?.wallet.address} />
+      )}
     >
       {(voice) => {
         const { hash, owner, chain, domainId, cap, budget } = voice;
-        // the ones between its owner and whoever handed it over, whom the bar names
-        const between = chain.slice(1, -2);
+        // from the first one its owner gave it to, to whoever handed it over
+        const passers = chain.slice(1, -1);
         return (
           <ViewLine
             id={hash}
@@ -252,9 +256,19 @@ export function VoicesICarry({
                 {nameOf(owner)}
               </span>
             </LineLink>
-            {chain.length === 2
+            {passers.length === 0
               ? " gave you their voice"
-              : `’s voice, passed on${between.length > 0 ? ` through ${between.map(nameOf).join(" and ")}` : ""}`}
+              : "’s voice, passed on by "}
+            {passers.map((address, i) => (
+              <Fragment key={address}>
+                {i > 0 && ", then "}
+                <PersonLink
+                  address={address}
+                  name={nameOf(address)}
+                  hasFace={false}
+                />
+              </Fragment>
+            ))}
           </ViewLine>
         );
       }}

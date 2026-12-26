@@ -8,7 +8,7 @@ import { Peek } from "./peek";
 import { usePeek } from "./use-peek";
 import { ViewBar, type ViewBarProps } from "./view-bar";
 import { ViewBoard } from "./view-board";
-import type { ViewEntry, ViewGroup } from "./view-groups";
+import { idsOf, type ViewEntry, type ViewGroup } from "./view-groups";
 import { ViewList } from "./view-list";
 import { ViewPeekContext } from "./view-peek-context";
 
@@ -40,8 +40,8 @@ export interface ViewProps<T extends ViewEntry> {
   narrowed?: { title: string; hint: string; onClear: () => void };
   /** Where an item opens. One that has no page can't be peeked at, as when they all lead out of the app. */
   page?: (item: T) => ViewPage | undefined;
-  /** An item's page, by its ID, for the peek. */
-  peek?: (id: string) => ReactNode;
+  /** An item's page, for the peek. */
+  peek?: (item: T) => ReactNode;
   /** Under a title of its own on the page, whose groups' names come a level lower. */
   isSection?: boolean;
   /** An item in it: a row in a list, a card elsewhere. */
@@ -89,11 +89,17 @@ export function View<T extends ViewEntry>({
   });
   const peekedPage = peeked && page?.(peeked);
   const hasNone = groups.every((group) => group.items.length === 0);
+  const count = groups.reduce((sum, group) => sum + idsOf(group).length, 0);
 
   return (
     <div className="space-y-4">
       {bar && <ViewBar noun={noun} {...bar} />}
-      <div ref={content}>
+      {/* what is left of it, for who doesn't see the list change */}
+      <p aria-live="polite" className="sr-only">
+        {narrowed && !isLoading && `${count} found`}
+      </p>
+      {/* the focus comes back to it when its place in the list is gone */}
+      <div ref={content} tabIndex={-1} className="focus-visible:outline-hidden">
         <ViewPeekContext value={{ peeked: peeked?.id ?? "", onPeek }}>
           {isLoading ? (
             <ViewSkeleton noun={noun} layout={layout} />
@@ -128,15 +134,13 @@ export function View<T extends ViewEntry>({
         </ViewPeekContext>
       </div>
       <Peek
-        item={peeked && peekedPage && { id: peeked.id, ...peekedPage }}
+        peeked={peeked && peekedPage && { item: peeked, ...peekedPage }}
         order={peekOrder}
-        all={unfolded
-          .flatMap(({ items: shown, all = shown.map(({ id }) => id) }) => all)
-          .filter(canPeek)}
+        all={unfolded.flatMap(idsOf).filter(canPeek)}
         onPeek={onPeek}
         onClose={onClose}
       >
-        {(id) => peek?.(id)}
+        {(item) => peek?.(item)}
       </Peek>
     </div>
   );
@@ -144,13 +148,18 @@ export function View<T extends ViewEntry>({
 
 export interface ViewNoteProps {
   title: string;
+  /** It is there because something failed, which is said to who doesn't see it. */
+  isAlert?: boolean;
   children: ReactNode;
 }
 
 /** What a view says when it has no item to show. */
-export function ViewNote({ title, children }: ViewNoteProps) {
+export function ViewNote({ title, isAlert, children }: ViewNoteProps) {
   return (
-    <div className="rounded-lg border border-dashed border-edge px-6 py-14 text-center">
+    <div
+      role={isAlert ? "alert" : undefined}
+      className="rounded-lg border border-dashed border-edge px-6 py-14 text-center"
+    >
       <p className="text-lg font-semibold text-contrast">{title}</p>
       <div className="mt-1 text-sm text-muted">{children}</div>
     </div>

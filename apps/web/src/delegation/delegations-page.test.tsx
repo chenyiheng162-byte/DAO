@@ -3,7 +3,7 @@ import { createMemoryRouter, RouterProvider } from "react-router";
 import type { DelegationLink } from "@intuition-box/core/delegation/published-delegations";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import type { Address } from "viem";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DelegationsPage } from "./delegations-page";
 
@@ -30,10 +30,12 @@ vi.mock("@/members/members", () => ({
     },
   }),
 }));
+const names = vi.hoisted(() => ({ isLoading: false }));
 vi.mock("@/members/use-account-names", () => ({
   useAccountNames: () => ({
     nameOf: () => "zet.box",
-    hasName: (a: string) => a === ZET,
+    hasName: (a: string) => !names.isLoading && a === ZET,
+    isLoading: names.isLoading,
   }),
 }));
 vi.mock("@/quests/standings", () => ({
@@ -121,7 +123,13 @@ const search = (value: string) =>
     { target: { value } },
   );
 
-beforeEach(() => read(LINKS));
+beforeEach(() => {
+  // a day says its year once that has passed
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(2026, 11, 26) });
+  names.isLoading = false;
+  read(LINKS);
+});
+afterEach(() => void vi.useRealTimers());
 
 describe("the Delegations page", () => {
   it("lists who hands a voice to whom, under who gives it", () => {
@@ -149,6 +157,23 @@ describe("the Delegations page", () => {
     expect(rows()).toEqual([
       "0x2222…2222 | Until Dec 30, 2027 | Cap unknown | Since Dec 11",
     ]);
+  });
+
+  it("says that a voice passed on is someone's, though nobody knows whose", () => {
+    read([link("0x3", MAX, EVE, { kind: "relay", owner: null })]);
+    open();
+    expect(rows()[0]).toContain("| The voice of someone unknown |");
+  });
+
+  it("waits for the names while one is searched, and lists them meanwhile", () => {
+    names.isLoading = true;
+    open("/delegations?q=zet");
+    expect(
+      screen.getByRole("status", { name: "Reading delegations" }),
+    ).toBeTruthy();
+    expect(screen.queryByText("Nothing matches")).toBeNull();
+    search("");
+    expect(rows()).toHaveLength(3);
   });
 
   it("finds them by any of the people in them", () => {
@@ -188,6 +213,33 @@ describe("the Delegations page", () => {
       expect(rows()).toHaveLength(3);
       expect(screen.queryByText(/What applies on this quest/)).toBeNull();
     }
+  });
+
+  it("says that there are some when none is for every quest, and that none applies on a quest", () => {
+    read([FOR_ONE_QUEST, link("0x5", ZET, MAX, { domainId: "0xq9" })]);
+    open();
+    expect(screen.getByText("No delegation is for every quest")).toBeTruthy();
+    expect(screen.queryByText("No delegation yet")).toBeNull();
+    document.body.replaceChildren();
+    read([link("0x5", ZET, MAX, { domainId: "0xq9" })]);
+    open("/delegations?quest=0xq1");
+    expect(screen.getByText("No delegation applies here")).toBeTruthy();
+  });
+
+  it("opens on one a link asks for, though the list leaves it out", async () => {
+    read([...LINKS, FOR_ONE_QUEST]);
+    open("/delegations?peek=0x4");
+    expect(rows()).toHaveLength(3);
+    expect(await screen.findByText(`the page of ${MAX}`)).toBeTruthy();
+  });
+
+  it("keeps the panel as another quest is picked", async () => {
+    read([...LINKS, FOR_ONE_QUEST]);
+    const router = open("/delegations?quest=0xq1&peek=0x4");
+    const panel = await screen.findByText(`the page of ${MAX}`);
+    await act(() => router.navigate("/delegations?peek=0x4"));
+    expect(rows()).toHaveLength(3);
+    expect(screen.getByText(`the page of ${MAX}`)).toBe(panel);
   });
 
   it("says that none was signed for the quest picked alone", () => {
@@ -271,6 +323,7 @@ describe("the Delegations page", () => {
       read([], over);
       open();
       expect(screen.getByText(title)).toBeTruthy();
+      expect(!!screen.queryByRole("alert")).toBe("error" in over);
       expect(screen.queryByRole("searchbox")).toBeNull();
       document.body.replaceChildren();
     }

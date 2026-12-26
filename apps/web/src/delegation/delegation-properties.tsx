@@ -3,8 +3,9 @@ import { Badge } from "@waveso/ui/badge";
 
 import { fmtTrust } from "@/components/amount";
 import { PartBar } from "@/components/part-bar";
+import { ROW_DATE } from "@/components/row-date";
 
-import { endDayOf, sharePercent } from "./delegation-view";
+import { endDayOf, sharePercent, sinceDayOf } from "./delegation-view";
 
 export interface DelegationPropertiesProps {
   link: DelegationLink;
@@ -42,7 +43,11 @@ export function DelegationProperties({
         className="inline-flex items-center gap-2 whitespace-nowrap"
       >
         {kind === "relay" ? (
-          owner && `The voice of ${nameOf(owner)}`
+          owner ? (
+            `The voice of ${nameOf(owner)}`
+          ) : (
+            "The voice of someone unknown"
+          )
         ) : share === null ? null : (
           <>
             <PartBar percent={share * 100} />
@@ -52,12 +57,9 @@ export function DelegationProperties({
           </>
         )}
       </span>
-      <span className="hidden @2xl:inline">
+      <span {...ROW_DATE} className="hidden @2xl:inline">
         <span className="sr-only">Since </span>
-        {new Date(publishedAt).toLocaleDateString(undefined, {
-          day: "numeric",
-          month: "short",
-        })}
+        {sinceDayOf(publishedAt)}
       </span>
     </>
   );

@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 
 import { Checkbox } from "@waveso/ui/checkbox";
 import { Item, type ItemProps } from "@waveso/ui/item";
@@ -33,6 +33,13 @@ export function ViewPick({
   children,
 }: ViewPickProps) {
   const peek = useViewPeek();
+  /** ⌥ (Alt) and a click peek, as on every list, and pick nobody. */
+  const handleClick = (e: MouseEvent) => {
+    if (!peek || !e.altKey) return;
+    e.preventDefault();
+    e.stopPropagation();
+    peek.onPeek(item.id);
+  };
   return (
     <li
       {...viewItem(item.id)}
@@ -41,6 +48,7 @@ export function ViewPick({
       <Item
         size="xs"
         variant={variant}
+        onClickCapture={handleClick}
         // its text is what the item says of itself, which the rule can't see
         // oxlint-disable-next-line jsx-a11y/label-has-associated-control
         render={<label />}

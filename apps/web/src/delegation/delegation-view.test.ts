@@ -7,6 +7,7 @@ import {
   DELEGATION_VIEW,
   questOptions,
   sharePercent,
+  sinceDayOf,
   wordsOf,
 } from "./delegation-view";
 
@@ -136,5 +137,13 @@ describe("sharePercent", () => {
     [0, "0%"],
   ])("says %d as %s", (share, words) => {
     expect(sharePercent(share)).toBe(words);
+  });
+});
+
+describe("sinceDayOf", () => {
+  it("says the year once it has passed", () => {
+    const now = new Date(2027, 0, 5);
+    expect(sinceDayOf("2027-01-02T12:00:00Z", now)).toBe("Jan 2");
+    expect(sinceDayOf("2026-12-11T12:00:00Z", now)).toBe("Dec 11, 2026");
   });
 });

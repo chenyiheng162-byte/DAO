@@ -86,10 +86,7 @@ describe("leadsTo", () => {
       false,
     ],
     ["the inbox with no peek", QUEST, "/inbox?show=unread", false],
-    ["the quests with it in the peek", QUEST, "/quests?peek=0xab", true],
-    ["the quests with another in it", QUEST, "/quests?peek=0xac", false],
-    ["the values, peeking at the same ID", QUEST, "/values?peek=0xab", false],
-    ["the quests with no peek", QUEST, "/quests", false],
+    ["the quests", QUEST, "/quests", false],
   ])("on %s", (_, of, address, isLed) => {
     expect(isRead(of, address)).toBe(isLed);
   });
@@ -104,7 +101,6 @@ describe("leadsTo", () => {
   it("on the page of who a membership is about", () => {
     const member = line({ kind: "member", id: ZET, title: "" });
     expect(isRead(member, `/members/${ZET.toUpperCase()}`)).toBe(true);
-    expect(isRead(member, `/members?peek=${ZET}`)).toBe(true);
     expect(isRead(member, `/members/${MAX}`)).toBe(false);
   });
 });

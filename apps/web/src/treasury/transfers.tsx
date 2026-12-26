@@ -30,16 +30,21 @@ export interface TransfersProps {
   transfers: readonly Transfer[];
   /** They are read only from this date on. `null`: all of them are. */
   since: string | null;
+  /** Whether both Safes' lists could be read. */
+  isWhole: boolean;
 }
 
 /** Everything the two Safes received, paid and moved, by month, with what each month comes to. */
-export function Transfers({ transfers, since }: TransfersProps) {
+export function Transfers({ transfers, since, isWhole }: TransfersProps) {
   const { view, change, q, search } = useView(TRANSFER_VIEW);
   const lines = transferLines(transfers);
   const isSearch = q.trim() !== "";
   const found = lines.filter(
     (line) => isShown(line, view) && (!isSearch || isFoundIn(wordsOf(line), q)),
   );
+  // a month that is missing a Safe, or its first days, would read as a quiet one
+  const isKnown = (month: string) =>
+    isWhole && (!since || month > since.slice(0, 7));
   return (
     <>
       <View
@@ -83,19 +88,28 @@ export function Transfers({ transfers, since }: TransfersProps) {
           icon: <CalendarIcon />,
           items,
           // of what is found: after a search for someone, what they were paid
-          summary: flowOf(items),
+          summary: isKnown(id) && flowOf(items),
         }))}
         isLoading={false}
         empty={
-          <ViewNote title="No transfer to show">
-            What the Safes receive, pay and move shows here.
-          </ViewNote>
+          isWhole ? (
+            <ViewNote title="No transfer to show">
+              What the Safes receive, pay and move shows here.
+            </ViewNote>
+          ) : (
+            <ViewNote isAlert title="The transfers couldn’t be read">
+              Refresh the page in a moment.
+            </ViewNote>
+          )
         }
         narrowed={
-          isSearch || view.show || view.safe
+          // with nothing read, there is nothing to search
+          lines.length > 0 && (isSearch || view.show || view.safe)
             ? {
                 title: "Nothing matches",
-                hint: "Try other words, or look at every transfer of both Safes.",
+                hint: isWhole
+                  ? "Try other words, or look at every transfer of both Safes."
+                  : "One of the Safes couldn’t be read, so it may be there. Refresh the page in a moment.",
                 onClear: () => {
                   search("");
                   change({ show: null, safe: null });
