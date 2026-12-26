@@ -30,6 +30,8 @@ export interface ViewLineProps {
   children: ReactNode;
   /** What ends it: how much, when. */
   end?: ReactNode;
+  /** Under its words, what one can do about it. */
+  foot?: ReactNode;
   /** What its toggle unfolds, as `LineDetail`s. */
   detail?: ReactNode;
   /** It just came in. */
@@ -47,6 +49,7 @@ export function ViewLine({
   media,
   children,
   end,
+  foot,
   detail,
   isNew = false,
 }: ViewLineProps) {
@@ -69,6 +72,11 @@ export function ViewLine({
             <p className="leading-5 wrap-break-word text-muted">{children}</p>
           </ItemContent>
           {end && <RowEnd isTop>{end}</RowEnd>}
+          {foot && (
+            <div className="relative z-1 basis-full pl-7.5 empty:hidden">
+              {foot}
+            </div>
+          )}
           {detail && (
             <CollapsibleContent className="relative z-1 basis-full pl-7.5">
               <ul className="space-y-1 border-l border-edge pl-3 text-muted">

@@ -28,6 +28,8 @@ export interface PeekProps {
   item?: PeekedItem;
   /** The items of its view, by ID, in their order. */
   order: readonly string[];
+  /** How many there are in all. */
+  count: number;
   onPeek: (id: string) => void;
   onClose: () => void;
   /** What it shows of an item, by its ID: its page. */
@@ -40,7 +42,14 @@ export interface PeekProps {
  * the arrows scroll it and Tab enters it. J, K and the other keys are the
  * view's (use-view-keys.ts).
  */
-export function Peek({ item, order, onPeek, onClose, children }: PeekProps) {
+export function Peek({
+  item,
+  order,
+  count,
+  onPeek,
+  onClose,
+  children,
+}: PeekProps) {
   const isHydrated = useHydrated();
   const panel = useRef<HTMLElement>(null);
   // closed, it keeps what it had: it leaves with it, and an amount typed there waits
@@ -94,7 +103,7 @@ export function Peek({ item, order, onPeek, onClose, children }: PeekProps) {
             className="ml-1 text-sm text-muted tabular-nums"
           >
             <span className="sr-only">{latest.title}, </span>
-            {at + 1} of {order.length}
+            {at + 1} of {count}
           </p>
         )}
         <ButtonLink

@@ -12,15 +12,14 @@ import { RowEnd } from "./row-end";
 import { StageIcon } from "./stage-icon";
 import type { ViewItem } from "./view-items";
 import { ViewLink } from "./view-link";
+import { PickBox, ViewPick, type Pressing } from "./view-pick";
 
 /** What a row says of an item. Its stage only shows without a face or an icon of its own. */
 export type RowItem = Pick<ViewItem, "id" | "title" | "isTitleData" | "tag"> &
   Partial<Pick<ViewItem, "description" | "stage">>;
 
-export interface ItemRowProps {
+export interface RowContent {
   item: RowItem;
-  /** Its page. */
-  href: string;
   /** What stands before its title, a person's face; its stage's circle by default. */
   media?: ReactNode;
   /** Whether it says what it is, under its title. */
@@ -29,16 +28,20 @@ export interface ItemRowProps {
   children: ReactNode;
 }
 
+export type ItemRowProps = RowContent & Pressing;
+
 /** An item of a content type in a list. */
 export function ItemRow({
   item,
   href,
+  pick,
   media,
   hasDescription = false,
   children,
 }: ItemRowProps) {
-  return (
-    <ViewLink item={item} href={href}>
+  const content = (
+    <>
+      {pick && <PickBox title={item.title} {...pick} />}
       <ItemMedia className="size-5">
         {media ?? (item.stage && <StageIcon stage={item.stage} />)}
       </ItemMedia>
@@ -61,6 +64,15 @@ export function ItemRow({
         )}
       </ItemContent>
       <RowEnd>{children}</RowEnd>
+    </>
+  );
+  return pick ? (
+    <ViewPick item={item} isPicked={pick.isPicked}>
+      {content}
+    </ViewPick>
+  ) : (
+    <ViewLink item={item} href={href}>
+      {content}
     </ViewLink>
   );
 }

@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { createMemoryRouter, RouterProvider } from "react-router";
 
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import type { Address } from "viem";
 import { describe, expect, it, vi } from "vitest";
 
@@ -25,12 +26,23 @@ vi.mock("@/delegation/use-delegate-candidates", () => ({
 }));
 vi.mock("@/delegation/use-delegate-reputation", () => ({
   useDelegateReputation: () => ({
-    of: () => ({ carried: undefined, atlas: undefined, names: {} }),
+    of: (a: string) => ({
+      // the first one carries two of the three members' voices
+      carried: a.endsWith("1") ? { voices: 2, members: 2 } : undefined,
+      atlas: undefined,
+      names: {},
+    }),
     isLoading: false,
   }),
 }));
 vi.mock("@/members/use-account-names", () => ({
   useAccountNames: () => ({ nameOf: (a: string) => a, hasName: () => false }),
+}));
+// it is tested where it lives
+vi.mock("@/members/person-page", () => ({
+  PersonPage: ({ address }: { address: string }) => (
+    <p>the page of {address}</p>
+  ),
 }));
 vi.mock("@/components/account-picker", () => ({
   AccountPicker: ({
@@ -65,14 +77,25 @@ function Harness({
   );
 }
 
-const card = (name: string) =>
-  screen.getByRole("button", {
-    name: new RegExp(`^${name.replace(".", "\\.")}\\b`),
+const open = (props: Parameters<typeof Harness>[0] = {}, at = "/") =>
+  render(
+    <RouterProvider
+      router={createMemoryRouter(
+        [{ path: "/", element: <Harness {...props} /> }],
+        { initialEntries: [at] },
+      )}
+    />,
+  );
+const card = (name: string) => screen.getByRole("checkbox", { name });
+const search = (value: string) =>
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search people" }), {
+    target: { value },
   });
+const listed = () => screen.queryAllByRole("checkbox").length;
 
 describe("ChooseDelegates", () => {
   it("lists the candidates, members marked, and cannot continue with nobody", () => {
-    render(<Harness />);
+    open();
     expect(screen.getAllByText("Member")).toHaveLength(3);
     expect(
       screen.getByRole<HTMLButtonElement>("button", {
@@ -85,7 +108,7 @@ describe("ChooseDelegates", () => {
   });
 
   it("counts the chosen against the recommended 5 to 10 and shows the equal share", () => {
-    render(<Harness />);
+    open();
     for (const n of [1, 2, 3]) fireEvent.click(card(`p${n}.box`));
     expect(
       screen.getByRole("status", { name: "Your choice" }).textContent,
@@ -94,7 +117,8 @@ describe("ChooseDelegates", () => {
     expect(
       screen.getByRole("status", { name: "Your choice" }).textContent,
     ).toContain("5 chosen. Each starts with 20 % of your voice");
-    expect(card("p1.box").getAttribute("aria-pressed")).toBe("true");
+    expect(card("p1.box").getAttribute("aria-checked")).toBe("true");
+    expect(screen.getAllByText("20 % of your voice")).toHaveLength(5);
     for (const n of [6, 7, 8, 9, 10, 11]) fireEvent.click(card(`p${n}.box`));
     expect(
       screen.getByRole("status", { name: "Your choice" }).textContent,
@@ -103,7 +127,7 @@ describe("ChooseDelegates", () => {
 
   it("takes a delegate out when clicked again, and continues with the set", () => {
     const onContinue = vi.fn<() => void>();
-    render(<Harness onContinue={onContinue} />);
+    open({ onContinue });
     fireEvent.click(card("p1.box"));
     fireEvent.click(card("p2.box"));
     fireEvent.click(card("p1.box"));
@@ -114,32 +138,58 @@ describe("ChooseDelegates", () => {
   });
 
   it("searches the list as the name or the address is typed", () => {
-    render(<Harness />);
-    const filter = screen.getByLabelText(/Search the list/);
-    fireEvent.change(filter, { target: { value: "P1" } });
+    open();
+    search("P1");
     // p1, p10, p11, p12
-    expect(screen.getAllByRole("button", { pressed: false })).toHaveLength(4);
+    expect(listed()).toBe(4);
     expect(screen.getByRole("status", { name: "Matches" }).textContent).toBe(
       "4 of 12",
     );
-    fireEvent.change(filter, { target: { value: account(7).slice(0, 42) } });
-    expect(screen.getAllByRole("button", { pressed: false })).toHaveLength(1);
-    fireEvent.change(filter, { target: { value: "nobody" } });
+    search(account(7));
+    expect(listed()).toBe(1);
+    search("nobody");
+    expect(screen.getByText("Nobody here matches")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear the filters" }));
+    expect(listed()).toBe(12);
+  });
+
+  it("shows them on cards, or in a list", () => {
+    open();
+    const shape = () =>
+      card("p1.box").closest("ul")?.className.includes("grid");
+    expect(shape()).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Display" }));
+    fireEvent.click(screen.getByRole("button", { name: "List" }));
+    expect(shape()).toBe(false);
+    expect(listed()).toBe(12);
+  });
+
+  it("peeks at someone without choosing them, and says first that they carry a lot", async () => {
+    open();
     expect(
-      screen.getByText(/Nobody on the list matches “nobody”/),
-    ).toBeTruthy();
+      screen.getByTitle("Already carries the voices of 2 of the 3 members")
+        .textContent,
+    ).toBe("Carries 2 voices, 2 from members");
+    fireEvent.click(screen.getByRole("button", { name: "Peek at p1.box" }));
+    expect(await screen.findByText(`the page of ${account(1)}`)).toBeTruthy();
+    expect(
+      within(screen.getByRole("complementary", { name: "p1.box" })).getByRole(
+        "note",
+      ).textContent,
+    ).toContain("Choosing someone else too keeps more people deciding.");
+    expect(card("p1.box").getAttribute("aria-checked")).toBe("false");
   });
 
   it("adds an address that is not listed, and refuses the wallet itself", () => {
-    render(<Harness wallet={account(99)} />);
-    const filter = screen.getByLabelText(/Search the list/);
-    fireEvent.change(filter, { target: { value: account(50) } });
+    open({ wallet: account(99) });
+    search(account(50));
     fireEvent.click(screen.getByRole("button", { name: "Add as a delegate" }));
     expect(
       screen.getByRole("status", { name: "Your choice" }).textContent,
     ).toContain("1 chosen");
-    fireEvent.change(filter, { target: { value: account(99) } });
-    expect(screen.getByRole("alert").textContent).toContain("your own wallet");
+    expect(listed()).toBe(13);
+    search(account(99));
+    expect(screen.getByText("That is your own wallet")).toBeTruthy();
     expect(
       screen.queryByRole("button", { name: "Add as a delegate" }),
     ).toBeNull();

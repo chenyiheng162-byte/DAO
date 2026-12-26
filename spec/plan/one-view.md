@@ -1,6 +1,6 @@
 # One view for every list
 
-**Status:** decided (Saulo, 2026-12-26), being built. The decision is [ADR 0180](../adr/0180-every-list-is-a-view-and-its-page-says-how-it-groups.md).
+**Status:** done (Saulo, 2026-12-26). The decision is [ADR 0180](../adr/0180-every-list-is-a-view-and-its-page-says-how-it-groups.md).
 
 Everything the app lists goes on the one view the quests and the members have, so that learning one page
 teaches the others. Each step is a commit of its own, finished before it is merged.
@@ -11,7 +11,7 @@ teaches the others. Each step is a commit of its own, finished before it is merg
 | 2 | The inbox, which has the rows and the peek already | By how recent it is, with a tab for what is unread | built, 2026-12-26 |
 | 3 | The delegations, in place of the table under the graph. The graph becomes one of the displays | By who gives their voice | built, 2026-12-26 |
 | 4 | The treasury's transfers, one list in place of three tables | By month, with what came in and went out | built, 2026-12-26 |
-| 5 | Cards as a third display, for the quests, the members, the values, the budget lines and the delegations. Then the delegates one picks as a newcomer, and the voices one carries | As each does | to do |
+| 5 | Cards as a third display, for the quests, the members, the values, the budget lines and the delegations. Then the delegates one picks as a newcomer, and the voices one carries | As each does, and the voices by who handed them over | built, 2026-12-26 |
 
 The activity, the inbox and the transfers stay lists, since their lines are sentences.
 

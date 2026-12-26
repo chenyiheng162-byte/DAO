@@ -1,5 +1,7 @@
+import { createMemoryRouter, RouterProvider } from "react-router";
+
 import type { RelayChanges } from "@intuition-box/core/delegation/relay-plan";
-import { render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { Address, Hex } from "viem";
 import { describe, expect, it, vi } from "vitest";
 
@@ -9,7 +11,7 @@ vi.mock("@/components/account", () => ({
   shortAddress: (a: string) => a,
 }));
 vi.mock("@/lib/use-auth", () => ({
-  useAuth: () => ({ authenticated: true, login: () => {} }),
+  useAuth: () => ({ authenticated: true, login: () => {}, user: null }),
 }));
 vi.mock("@/members/use-account-names", () => ({
   useAccountNames: () => ({ nameOf: (a: string) => a, hasName: () => false }),
@@ -17,6 +19,7 @@ vi.mock("@/members/use-account-names", () => ({
 
 const ME: Address = "0x0000000000000000000000000000000000000e0e";
 const A6: Address = "0x0000000000000000000000000000000000000006";
+const A5: Address = "0x0000000000000000000000000000000000000005";
 const A7: Address = "0x0000000000000000000000000000000000000007";
 const COLLECTION: Hex = `0x${"c0".repeat(32)}`;
 const NAMES: Record<string, string> = { [A6]: "six.box", [A7]: "seven.box" };
@@ -62,11 +65,11 @@ const voice = (n: string, chain: Address[]) => ({
 
 const PLAN = { sign: [{}], revoke: [], skipped: [] } as unknown as RelayChanges; // the fields PassOn reads
 
-const renderWith = (
+const open = (
   voices: ReturnType<typeof voice>[],
   passOnPlan: (h: Hex) => RelayChanges | null = () => null,
-) =>
-  render(
+) => {
+  const page = (
     <VoicesICarry
       hook={
         {
@@ -76,76 +79,80 @@ const renderWith = (
       } // the fields the list reads
       domainLabel={() => "Every quest"}
       passOnPlan={passOnPlan}
-      passOn={vi.fn<(hash: Hex) => Promise<void>>()}
+      passOn={passOn}
       publisher
+    />
+  );
+  render(
+    <RouterProvider
+      router={createMemoryRouter([{ path: "/", element: page }])}
     />,
   );
-
-const topCards = () => {
-  const top = screen.getByRole("list", { name: "Voices you carry" });
-  return within(top)
-    .getAllByRole("listitem")
-    .filter((li) => li.parentElement === top);
 };
+const passOn = vi.fn<(hash: Hex) => Promise<void>>();
+const bars = () =>
+  screen.getAllByRole("heading", { level: 3 }).map((bar) => bar.textContent);
+const lines = () =>
+  [...document.querySelectorAll("[data-view-item]")].map((line) =>
+    [
+      line.querySelector("p")?.textContent,
+      ...[
+        ...(line.querySelector("[data-slot=item-actions]")?.children ?? []),
+      ].map((part) => part.textContent),
+    ].join(" | "),
+  );
 
-describe("VoicesICarry: each person is the onboarding’s delegate card (ADR 0084)", () => {
-  it("shows one card per wallet the voices come through, with its name and Atlas stats", () => {
-    renderWith([voice("1", [A7, ME])]);
-    const [card] = topCards();
-    expect(within(card).getByText("seven.box")).toBeTruthy();
-    expect(within(card).getByText("Member")).toBeTruthy();
-    expect(within(card).getByText("Trusted by")).toBeTruthy();
-    expect(within(card).getByText(/Voted on 2 quests/)).toBeTruthy();
-    // the voice itself, under the person
-    expect(within(card).getByText("Every quest")).toBeTruthy();
-    expect(within(card).getByText(/^0\.5 /)).toBeTruthy();
+describe("The voices one carries", () => {
+  it("are under whoever handed them over, their own first, then the ones passed on", () => {
+    open([
+      voice("2", [A6, A7, ME]),
+      voice("1", [A7, ME]),
+      voice("3", [A6, ME]),
+      voice("4", [A5, A6, A7, ME]),
+    ]);
+    expect(bars()).toEqual(["seven.box3", "six.box1"]);
+    const terms = "Every quest | Up to 0.5 tTRUST a quest | 2 tTRUST left";
+    expect(lines()).toEqual([
+      `seven.box gave you their voice | ${terms}`,
+      `six.box’s voice, passed on | ${terms}`,
+      `${A5}’s voice, passed on through six.box | ${terms}`,
+      `six.box gave you their voice | ${terms}`,
+    ]);
   });
 
-  it("keeps “Pass on to my delegates” on the voice, inside its card", () => {
-    renderWith([voice("1", [A7, ME])], () => PLAN);
-    const [card] = topCards();
-    expect(
-      within(card).getByRole("button", {
-        name: `Pass on to my delegates: ${A7}’s voice`,
-      }),
-    ).toBeTruthy();
+  it("open the page of whose they are, an address in mono", () => {
+    open([voice("1", [A7, ME]), voice("2", [A5, ME])]);
+    const link = (name: string) => screen.getByRole("link", { name });
+    expect(link("seven.box").getAttribute("href")).toBe(`/members/${A7}`);
+    expect(link("seven.box").querySelector(".font-mono")).toBeNull();
+    expect(link(A5).querySelector(".font-mono")).toBeTruthy();
   });
-});
 
-describe("VoicesICarry: an unnamed relayed wallet is an address, in mono", () => {
-  it("writes the address of a relaying wallet with no name in mono, a name in the sans font", () => {
-    const A5: Address = "0x0000000000000000000000000000000000000005";
-    renderWith([voice("3", [A5, A7, ME]), voice("2", [A6, A7, ME])]);
-    expect(screen.getByRole("link", { name: A5 }).className).toContain(
-      "font-mono",
-    );
-    expect(
-      screen.getByRole("link", { name: "six.box" }).className,
-    ).not.toContain("font-mono");
+  it("say when there is no budget left", () => {
+    open([{ ...voice("1", [A7, ME]), budget: 0n }]);
+    expect(screen.getByText("0 tTRUST left").className).toContain("warning");
   });
-});
 
-describe("VoicesICarry: a relayed voice sits under the wallet it comes through (PR #35 review)", () => {
-  it("lists account 6’s voice inside account 7’s card, not beside it", () => {
-    renderWith([voice("2", [A6, A7, ME]), voice("1", [A7, ME])]);
-    const direct = topCards();
-    expect(direct).toHaveLength(1);
-    expect(within(direct[0]).getByText("seven.box")).toBeTruthy();
-    const relayed = within(direct[0]).getByRole("list", {
-      name: "Voices relayed by seven.box",
+  it("are passed on to one's delegates from their line", async () => {
+    open([voice("1", [A7, ME])], () => PLAN);
+    const button = screen.getByRole("button", {
+      name: `Pass on to my delegates: ${A7}’s voice`,
     });
-    expect(within(relayed).getByText("six.box")).toBeTruthy();
+    await act(async () => fireEvent.click(button));
+    expect(passOn).toHaveBeenCalledWith(voice("1", [A7, ME]).hash);
   });
 
-  it("shows a carrier with no voice of its own as relaying only", () => {
-    renderWith([voice("2", [A6, A7, ME])]);
-    expect(
-      screen.getByText("Relays these voices; no voice of its own to you."),
-    ).toBeTruthy();
-    expect(
-      within(
-        screen.getByRole("list", { name: "Voices relayed by seven.box" }),
-      ).getByText("six.box"),
-    ).toBeTruthy();
+  it("are found by anyone they came through", () => {
+    open([voice("2", [A6, A7, ME]), voice("5", [A5, ME])]);
+    fireEvent.change(screen.getByRole("searchbox"), {
+      target: { value: "seven" },
+    });
+    expect(lines()).toHaveLength(1);
+  });
+
+  it("say so when there is none", () => {
+    open([]);
+    expect(screen.getByText("No voice yet")).toBeTruthy();
+    expect(screen.queryByRole("searchbox")).toBeNull();
   });
 });

@@ -10,11 +10,10 @@ import {
 
 import type { RowItem } from "./item-row";
 import { ViewLink } from "./view-link";
+import { PickBox, ViewPick, type Pressing } from "./view-pick";
 
-export interface ItemCardProps {
+export interface CardContent {
   item: RowItem;
-  /** Its page. */
-  href: string;
   /** What stands before its title, a person's face. */
   media?: ReactNode;
   /** What tells it from another of the same name, under its title: a person's address. */
@@ -27,24 +26,27 @@ export interface ItemCardProps {
   children: ReactNode;
 }
 
+export type ItemCardProps = CardContent & Pressing;
+
 /** An item of a view as a card, on a board or among cards. */
 export function ItemCard({
   item,
   href,
+  pick,
   media,
   subtitle,
   cover,
   body,
   children,
 }: ItemCardProps) {
-  return (
-    <ViewLink
-      item={item}
-      href={href}
-      variant="outline"
-      // as tall as the ones beside it, with its foot at the bottom
-      className="h-full flex-col flex-nowrap items-stretch bg-surface"
-    >
+  const frame = {
+    item,
+    variant: "outline",
+    // as tall as the ones beside it, with its foot at the bottom
+    className: "h-full flex-col flex-nowrap items-stretch bg-surface",
+  } as const;
+  const content = (
+    <>
       {cover && (
         <ItemHeader className="basis-auto">
           <img
@@ -57,10 +59,14 @@ export function ItemCard({
       )}
       <ItemContent className="gap-1">
         <span className="flex items-center gap-2 leading-snug font-medium text-contrast">
+          {pick && <PickBox title={item.title} {...pick} />}
           {media}
           <span className="min-w-0">
-            <span className={item.isTitleData ? "font-mono" : undefined}>
-              {item.title}
+            <span className="flex flex-wrap items-center gap-x-2">
+              <span className={item.isTitleData ? "font-mono" : undefined}>
+                {item.title}
+              </span>
+              {item.tag && <Badge variant="outline">{item.tag}</Badge>}
             </span>
             {subtitle && (
               <span className="block font-mono text-xs font-normal text-subtle">
@@ -68,7 +74,6 @@ export function ItemCard({
               </span>
             )}
           </span>
-          {item.tag && <Badge variant="outline">{item.tag}</Badge>}
         </span>
         {body ??
           (item.description && (
@@ -78,6 +83,15 @@ export function ItemCard({
       <ItemFooter className="basis-auto flex-wrap justify-start gap-x-3 gap-y-1 text-xs text-muted">
         {children}
       </ItemFooter>
+    </>
+  );
+  return pick ? (
+    <ViewPick {...frame} isPicked={pick.isPicked}>
+      {content}
+    </ViewPick>
+  ) : (
+    <ViewLink {...frame} href={href}>
+      {content}
     </ViewLink>
   );
 }

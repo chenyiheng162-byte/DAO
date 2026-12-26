@@ -89,9 +89,7 @@ function Group<T extends string>({
     : options.filter((o, i) => i < SHOWN || ticked.includes(o.value));
   return (
     <fieldset>
-      <legend className="text-xs font-medium tracking-widest text-subtle uppercase">
-        {title}
-      </legend>
+      <legend className="text-sm text-muted">{title}</legend>
       {options.length === 0 ? (
         <p className="mt-2 text-xs text-subtle">{empty}</p>
       ) : (
@@ -181,9 +179,7 @@ export function DelegateFilters({
       <div className={`mt-4 space-y-6 ${open ? "" : "hidden"} @3xl:block`}>
         {loading && <p className="text-xs text-subtle">Reading Atlas…</p>}
         <fieldset>
-          <legend className="text-xs font-medium tracking-widest text-subtle uppercase">
-            Social proof, at least
-          </legend>
+          <legend className="text-sm text-muted">Social proof, at least</legend>
           <div className="mt-3 space-y-4 px-2">
             {/* named and ordered as the counts on a card */}
             {RELATION_ORDER.flatMap((r) =>

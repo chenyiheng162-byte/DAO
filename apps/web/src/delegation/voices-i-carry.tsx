@@ -4,24 +4,28 @@ import {
   skippedLine,
   type RelayChanges,
 } from "@intuition-box/core/delegation/relay-plan";
-import {
-  nestVoices,
-  type VoiceNode,
-} from "@intuition-box/core/delegation/voice-tree";
-import { INTUITION } from "@intuition-box/core/intuition/network";
 import { AccountAvatar } from "@intuition-box/ui/account-avatar";
 import { Button } from "@waveso/ui/button";
-import { type Address, type Hex } from "viem";
+import type { Address, Hex } from "viem";
+import { z } from "zod";
 
 import { shortAddress } from "@/components/account";
 import { fmtTrust } from "@/components/amount";
 import { TxError } from "@/components/forms";
 import { useTxAction } from "@/components/use-tx-action";
+import { useView } from "@/components/use-view";
+import { View, ViewNote } from "@/components/view";
+import { groupBy, isFoundIn } from "@/components/view-groups";
+import { LineLink, ViewLine } from "@/components/view-line";
+import { viewAddress } from "@/components/view-state";
+import { PageOf } from "@/dao/page-of";
+import { useAuth } from "@/lib/use-auth";
 import { usePeople } from "@/members/use-people";
-import { VoicesSkeleton } from "@/profile/profile-skeleton";
 
-import { DelegateCard } from "./delegate-card";
 import type { useCarriedVoices } from "./use-carried-voices";
+
+/** Its search alone is in the address: there is nothing else to pick. */
+const VOICES_VIEW = viewAddress(null, z.object({}));
 
 /**
  * "Pass on to my delegates" on a voice not yet passed on to the wallet's
@@ -45,7 +49,7 @@ function PassOn({
   if (!plan) return null;
   if (plan.skipped.length > 0) {
     return (
-      <p className="mt-3 text-xs text-warning">
+      <p className="text-xs text-warning">
         {skippedLine(plan.skipped[0], shortAddress)}
       </p>
     );
@@ -53,7 +57,7 @@ function PassOn({
   if (plan.sign.length === 0) return null;
   const { transactions } = relayCost(plan, { publisher });
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-edge pt-3">
+    <div className="flex flex-wrap items-center gap-3">
       <Button
         variant="outline"
         size="xs"
@@ -90,125 +94,27 @@ function PassOn({
   );
 }
 
-type RowProps = {
-  domainLabel: (id: Hex) => string;
-  passOnPlan: (hash: Hex) => RelayChanges | null;
-  passOn: (hash: Hex) => Promise<void>;
-  publisher: boolean;
-  nameOf: (address: Address) => string;
-  /** The wallet has a name; otherwise `nameOf` gives its short address, written in mono. */
-  named: (address: Address) => boolean;
-};
+/** The voices under whoever handed them to the wallet, their own before the ones they pass on. */
+const byGiver = (
+  voices: readonly CarriedVoice[],
+  nameOf: (address: Address) => string,
+) =>
+  groupBy(
+    voices.map((voice) => ({ ...voice, id: voice.hash })),
+    ({ chain, owner }) => {
+      // its owner first, its carriers in order, the wallet last
+      const giver = chain.at(-2) ?? owner;
+      return { id: giver.toLowerCase(), label: nameOf(giver), giver };
+    },
+  ).map((group) => ({
+    ...group,
+    items: [
+      ...group.items.filter(({ chain }) => chain.length <= 2),
+      ...group.items.filter(({ chain }) => chain.length > 2),
+    ],
+  }));
 
-/** Every wallet in the tree, once: whose names and cards are read together. */
-const walletsOf = (nodes: VoiceNode<CarriedVoice>[]): Address[] =>
-  nodes.flatMap((n) => [n.address, ...walletsOf(n.through)]);
-
-/**
- * What comes through one wallet: the voices it gave the wallet, then the
- * voices it relays, nested one level per relay (PR #35 review, ADR 0079).
- */
-function VoiceNodeBody({
-  node,
-  ...row
-}: RowProps & { node: VoiceNode<CarriedVoice> }) {
-  const { domainLabel, passOnPlan, passOn, publisher, nameOf } = row;
-  return (
-    <>
-      {node.voices.length === 0 && (
-        <p className="text-xs text-subtle">
-          Relays these voices; no voice of its own to you.
-        </p>
-      )}
-      {node.voices.map((v, i) => (
-        <div
-          key={v.hash}
-          className={i > 0 ? "mt-3 border-t border-edge pt-3" : undefined}
-        >
-          <dl className="grid grid-cols-3 gap-2 text-xs">
-            <div>
-              <dt className="text-subtle">Quests</dt>
-              <dd className="mt-0.5 text-contrast">
-                {domainLabel(v.domainId)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-subtle">Cap per quest</dt>
-              <dd className="mt-0.5 font-mono text-contrast tabular-nums">
-                {fmtTrust(v.cap)}
-              </dd>
-            </div>
-            <div>
-              <dt className="text-subtle">Budget left</dt>
-              <dd
-                className={`mt-0.5 font-mono tabular-nums ${v.budget === 0n ? "text-warning" : "text-contrast"}`}
-              >
-                {fmtTrust(v.budget)}
-              </dd>
-            </div>
-          </dl>
-          <PassOn
-            owner={v.owner}
-            plan={passOnPlan(v.hash)}
-            publisher={publisher}
-            run={() => passOn(v.hash)}
-          />
-        </div>
-      ))}
-      {node.through.length > 0 && (
-        <ul
-          aria-label={`Voices relayed by ${nameOf(node.address)}`}
-          className="mt-3 space-y-3 border-l border-edge pl-3"
-        >
-          {node.through.map((child) => (
-            <RelayedItem key={child.address} node={child} {...row} />
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
-
-/** A wallet whose voices reach the wallet through another: a compact row inside its carrier's card. */
-function RelayedItem({
-  node,
-  ...row
-}: RowProps & { node: VoiceNode<CarriedVoice> }) {
-  return (
-    <li className="rounded-lg border border-edge bg-surface px-4 py-3">
-      <div className="mb-2 flex items-center gap-3">
-        <AccountAvatar address={node.address} />
-        <a
-          href={`${INTUITION.explorerUrl}/address/${node.address}`}
-          target="_blank"
-          rel="noreferrer"
-          className={`truncate text-sm text-contrast hover:underline ${row.named(node.address) ? "" : "font-mono"} focus-visible:ring-2 focus-visible:ring-focus/50 focus-visible:outline-hidden`}
-          title={node.address}
-        >
-          {row.nameOf(node.address)}
-        </a>
-      </div>
-      <VoiceNodeBody node={node} {...row} />
-    </li>
-  );
-}
-
-/**
- * "Voices I carry" (spec/plan/profile.md "Decided" 6 and 8): the delegations
- * and relays the wallet received, with owner, domain, cap per quest and the
- * budget left. It is how a delegate knows it has voices to cast in the
- * delegation window. Receiving needs no signature; a voice not yet passed on
- * to the wallet's delegates offers to pass it on (ADR 0017). Each wallet the
- * voices come through is the onboarding's delegate card, the voices and
- * relays under it (ADR 0084).
- */
-export function VoicesICarry({
-  hook,
-  domainLabel,
-  passOnPlan,
-  passOn,
-  publisher,
-}: {
+export interface VoicesICarryProps {
   hook: ReturnType<typeof useCarriedVoices>;
   domainLabel: (id: Hex) => string;
   /** The relays passing a voice on would sign, null without a delegate (`useMyDelegations`). */
@@ -216,57 +122,137 @@ export function VoicesICarry({
   passOn: (hash: Hex) => Promise<void>;
   /** A Quest publisher shares the new relays: passing on asks the wallet for no transaction (ADR 0027). */
   publisher: boolean;
-}) {
-  const { data, error } = hook;
-  const tree = data?.kind === "found" ? nestVoices(data.voices) : [];
-  const people = usePeople(walletsOf(tree));
-  if (error) {
+}
+
+/**
+ * "Voices I carry" (spec/plan/profile.md "Decided" 6 and 8), in the app's
+ * view (ADR 0180): the delegations and relays the wallet received, under
+ * whoever handed them over, with what each covers, its cap per quest and the
+ * budget left. It is how a delegate knows it has voices to cast in the
+ * delegation window. Receiving needs no signature; a voice not yet passed on
+ * to the wallet's delegates offers to pass it on (ADR 0017).
+ */
+export function VoicesICarry({
+  hook: { data, error },
+  domainLabel,
+  passOnPlan,
+  passOn,
+  publisher,
+}: VoicesICarryProps) {
+  const { q, search } = useView(VOICES_VIEW);
+  const { user } = useAuth();
+  const voices = data?.kind === "found" ? data.voices : [];
+  const people = usePeople([...new Set(voices.flatMap(({ chain }) => chain))]);
+  const nameOf = (address: Address) => people.of(address).name;
+  const isSearch = q.trim() !== "";
+  const found = isSearch
+    ? voices.filter(({ chain }) =>
+        isFoundIn(chain.flatMap((a) => [a, nameOf(a)]).join(" "), q),
+      )
+    : voices;
+  if (error)
     return (
-      <p role="alert" className="text-sm text-danger">
-        The voices you carry couldn’t be read:{" "}
-        {
-          (error instanceof Error ? error.message : String(error)).split(
-            "\n",
-          )[0]
-        }
-      </p>
+      <ViewNote title="The voices you carry couldn’t be read">
+        Check your connection and refresh the page.
+      </ViewNote>
     );
-  }
-  if (!data) return <VoicesSkeleton />;
-  if (data.kind === "predicate-missing" || data.voices.length === 0) {
-    return (
-      <p className="rounded-lg border border-dashed border-edge px-5 py-6 text-center text-sm text-muted">
-        Nobody has delegated their voice to you yet. When someone does, it shows
-        here, and you cast it on each quest while delegates vote (from the
-        quest’s start + 3 days to its end − 1 day).
-      </p>
-    );
-  }
-  const row = {
-    domainLabel,
-    passOnPlan,
-    passOn,
-    publisher,
-    nameOf: (a: Address) => people.of(a).name,
-    named: people.named,
-  };
   return (
-    <ul
-      aria-label="Voices you carry"
-      className="grid items-start gap-3 @2xl:grid-cols-2"
-    >
-      {tree.map((node) => {
-        return (
-          <DelegateCard
-            key={node.address}
-            {...people.of(node.address)}
-            memberCount={people.memberCount}
-            href={`${INTUITION.explorerUrl}/address/${node.address}`}
-          >
-            <VoiceNodeBody node={node} {...row} />
-          </DelegateCard>
-        );
+    <View
+      noun="voices"
+      isSection
+      bar={!data || voices.length > 0 ? { q, onSearch: search } : undefined}
+      items={voices.map((voice) => ({ ...voice, id: voice.hash }))}
+      groups={byGiver(found, nameOf).map(({ giver, ...group }) => ({
+        ...group,
+        icon: (
+          <AccountAvatar
+            address={giver}
+            size="inline"
+            member={people.of(giver).member}
+          />
+        ),
+      }))}
+      isLoading={!data}
+      empty={
+        <ViewNote title="No voice yet">
+          When someone lends you theirs, it shows here, and you cast it on each
+          quest while delegates vote, from the quest’s start + 3 days to its end
+          − 1 day.
+        </ViewNote>
+      }
+      narrowed={
+        isSearch
+          ? {
+              title: "Nothing matches",
+              hint: "Try other words, a name or an address.",
+              onClear: () => search(""),
+            }
+          : undefined
+      }
+      page={({ owner }) => ({
+        href: `/members/${owner}`,
+        title: nameOf(owner),
       })}
-    </ul>
+      peek={(id) => {
+        const voice = voices.find(({ hash }) => hash === id);
+        return (
+          voice && (
+            <PageOf
+              kind="person"
+              id={voice.owner}
+              userAddress={user?.wallet.address}
+            />
+          )
+        );
+      }}
+    >
+      {({ hash, owner, chain, domainId, cap, budget }) => {
+        // the ones between its owner and whoever handed it over, whom the bar names
+        const between = chain.slice(1, -2);
+        return (
+          <ViewLine
+            id={hash}
+            opens={{ href: `/members/${owner}`, title: nameOf(owner) }}
+            media={
+              <AccountAvatar
+                address={owner}
+                size="xs"
+                member={people.of(owner).member}
+              />
+            }
+            end={
+              <>
+                <span>{domainLabel(domainId)}</span>
+                <span className="tabular-nums">
+                  Up to {fmtTrust(cap)} a quest
+                </span>
+                <span
+                  className={`tabular-nums ${budget === 0n ? "text-warning" : ""}`}
+                >
+                  {fmtTrust(budget)} left
+                </span>
+              </>
+            }
+            foot={
+              <PassOn
+                owner={owner}
+                plan={passOnPlan(hash)}
+                publisher={publisher}
+                run={() => passOn(hash)}
+              />
+            }
+          >
+            <LineLink>
+              <span className={people.named(owner) ? undefined : "font-mono"}>
+                {nameOf(owner)}
+              </span>
+            </LineLink>
+            {chain.length === 2
+              ? " gave you their voice"
+              : `’s voice, passed on${between.length > 0 ? ` through ${between.map(nameOf).join(" and ")}` : ""}`}
+          </ViewLine>
+        );
+      }}
+    </View>
   );
 }

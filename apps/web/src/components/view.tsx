@@ -88,6 +88,11 @@ export function View<T extends ViewEntry>({
   });
   const peekedPage = peeked && page?.(peeked);
   const hasNone = groups.every((group) => group.items.length === 0);
+  // the ones not shown yet, at the end of a long list
+  const later = groups.reduce(
+    (sum, { items: shown, count = shown.length }) => sum + count - shown.length,
+    0,
+  );
 
   return (
     <div className="space-y-4">
@@ -129,6 +134,7 @@ export function View<T extends ViewEntry>({
       <Peek
         item={peeked && peekedPage && { id: peeked.id, ...peekedPage }}
         order={peekOrder}
+        count={peekOrder.length + later}
         onPeek={onPeek}
         onClose={onClose}
       >

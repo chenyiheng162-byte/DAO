@@ -2,13 +2,16 @@
 
 **Status:** Accepted (Saulo, 2026-12-26).
 **Date:** 2026-12-26
-**Extends:** 0143, 0144 (the view of the content types), 0170 (the activity), 0173 (the peek)
+**Extends:** 0144 (the view of the content types), 0170 (the activity), 0173 (the peek)
+**Amends:** 0143 (the cards of the onboarding and of "Voices I carry") and 0084 (the delegate card, now gone)
 **Details:** `apps/web/src/components/view.tsx` and the `view-*.ts(x)` beside it,
 `apps/web/src/components/stage-view.tsx`, `apps/web/src/components/page-header.tsx`,
 `apps/web/src/activity/activity-view.tsx`, `apps/web/src/activity/activity-line.ts`,
 `apps/web/src/inbox/inbox-page.tsx`, `apps/web/src/inbox/inbox-line.ts`,
 `apps/web/src/delegation/delegations-page.tsx`, `apps/web/src/delegation/delegation-view.ts`,
-`apps/web/src/treasury/transfers.tsx`, `packages/core/src/treasury/transfer-lines.ts`
+`apps/web/src/treasury/transfers.tsx`, `packages/core/src/treasury/transfer-lines.ts`,
+`apps/web/src/components/item-card.tsx`, `apps/web/src/components/view-pick.tsx`,
+`apps/web/src/onboarding/choose-delegates.tsx`, `apps/web/src/delegation/voices-i-carry.tsx`
 
 ## Context
 
@@ -32,6 +35,14 @@ then they will use well all other sections of the app".
   the end of each bar.
 - **The controls stand in the same place on every page.** Tabs narrow the view first. Then come the search, a
   filter, and Display, which holds the layout, the groups and the order. What has nothing to pick isn't there.
+- **Cards are a third layout**, in a grid under the same bars. A card is all one link, as a row is, and says a
+  little more: a person's with their address, who trusts them and what they are good at. Where a board would have
+  one column it is cards already, so such a page offers the list and the cards. While a peek is open the cards keep
+  to the room beside it, or it would cover the one it shows.
+- **An item can be picked in place of opened** (`ViewPick`), with a box to tick. The people a newcomer delegates
+  to are picked so, on cards or in a list, and the peek shows their page. It takes the place of the delegate card
+  of ADR 0084 and of its "See who". ADR 0143 kept that card out of the view for the buttons inside it.
+- **The voices one carries are lines**, under whoever handed each one over.
 - **A page may draw what it lists**, in place of the list and under the same controls. The graph of the
   delegations is one of their displays, and a search lights up what it finds in it.
 - **A row opens what it is about.** `ViewLink` is a row that is all one link. `ViewLine` is a sentence with
@@ -42,7 +53,7 @@ then they will use well all other sections of the app".
 - **What a view shows is in the address**, under the params its page names (`viewAddress`).
 - **Every page starts with the same header** (`PageHeader`), its name and what it is for.
 
-The other lists move over one at a time, in [the plan](../plan/one-view.md).
+Every list the app had moved over, one step at a time, in [the plan](../plan/one-view.md).
 
 What isn't a list isn't a view. The home page, the path of the money on the treasury, the accounts of a profile
 and the voting sliders stay as they are.
@@ -66,6 +77,10 @@ and the voting sliders stay as they are.
 - While one points at a line, an arrow to its transaction stands in place of its time, beside the button that
   peeks, as the button takes the place of the date on the other lists.
 - The peek goes past a line that has no page to show, one about several things.
+- On a touch screen the button that peeks is hidden, since pressing an item opens its page. It stays on the items
+  one picks, where it is the only way to look at them.
+- A list of over a hundred people shows 24, and the next ones as one nears its end, so that a letter typed in the
+  search answers at once. Its bar and the peek count them all.
 - The treasury's list has everything the two Safes did, once. A swap is one line, and so is what a stream pays
   someone in a month, which unfolds onto its payments. Before, a transfer between the two Safes was in two tables,
   a swap took two rows, and the streams were in none, so no total could be right.

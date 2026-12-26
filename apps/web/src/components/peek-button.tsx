@@ -9,10 +9,12 @@ export interface PeekButtonProps {
   id: string;
   /** What it peeks at, by its name. */
   title: string;
+  /** Pressing the item does something else than open it, so on a touch screen, where a page opens in place of a peek, the button stays. */
+  isOnTouch?: boolean;
 }
 
 /** The button at the end of a row that peeks at it, which shows where one points. Out of a view there is none. */
-export function PeekButton({ id, title }: PeekButtonProps) {
+export function PeekButton({ id, title, isOnTouch = false }: PeekButtonProps) {
   const peek = useViewPeek();
   if (!peek) return null;
   return (
@@ -25,7 +27,7 @@ export function PeekButton({ id, title }: PeekButtonProps) {
           aria-label={`Peek at ${title}`}
           aria-expanded={peek.peeked === id}
           onClick={() => peek.onPeek(id)}
-          className="absolute top-2 right-2 opacity-0 group-hover/view-item:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden"
+          className={`absolute top-2 right-2 opacity-0 group-hover/view-item:opacity-100 focus-visible:opacity-100 ${isOnTouch ? "pointer-coarse:opacity-100" : "pointer-coarse:hidden"}`}
         >
           <PanelRightOpen aria-hidden className="size-4" />
         </Button>

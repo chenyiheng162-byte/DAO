@@ -122,7 +122,7 @@ spec/                      glossary, plans, ADRs, research
 - A server-only file ends in `.server.ts`. A browser-only one ends in `.client.ts`, and the server
   sees it as empty, so nothing the server renders may import it.
 - Inside the app, `@/` points to `apps/web/src`. Packages are imported one file at a time
-  (`@intuition-box/core/delegation/vote`, `@intuition-box/ui/delegate-card`,
+  (`@intuition-box/core/delegation/vote`, `@intuition-box/ui/account-avatar`,
   `@waveso/ui/button`).
 
 ## Code
@@ -136,7 +136,7 @@ spec/                      glossary, plans, ADRs, research
   types) and never swallowed. A wallet or contract failure reaches the person as the sentence
   `walletFailure` or `revertMessage` gives, from `packages/core/src/delegation`. A failing page
   shows its own `ErrorBoundary`, never a blank app.
-- **Names.** Files and folders in kebab-case (`delegate-card.tsx`, `use-voting-account.ts`).
+- **Names.** Files and folders in kebab-case (`item-card.tsx`, `use-voting-account.ts`).
   Components and types in PascalCase, functions and variables in camelCase with functions named
   by their verb, constants in SCREAMING_SNAKE_CASE. Hooks start with `use`, event handlers with
   `handle`, booleans with `is`, `has` or `can`.

@@ -196,8 +196,8 @@ _Avoid_: form, modal, editor.
 the composer, or the tab, loses nothing. It is never on the graph, so a proposal is not a draft.
 _Avoid_: unsaved changes, local copy.
 
-**View**: the one way the app lists things, in groups, as a list or a board, with the same controls
-above it. A page may draw them in its place, as the graph of the delegations. Its search, filters,
+**View**: the one way the app lists things, in groups, as a list, a board or cards, with the same
+controls above it. A page may draw them in its place, as the graph of the delegations. Its search, filters,
 groups and order are kept in the page's address, so a link shares it (ADR 0180).
 _Avoid_: table, grid, feed.
 
