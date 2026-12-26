@@ -56,7 +56,7 @@ export const STAGE_VIEW = viewAddress(
     stage: z.enum(STAGES).nullable().catch(null),
     /** The visitor's own: what they proposed, or hold a stake on. */
     mine: z.enum(["proposed", "backed"]).nullable().catch(null),
-    layout: z.enum(["list", "board"]).catch("list"),
+    layout: z.enum(["list", "board", "cards"]).catch("list"),
     /** `next`: what comes next in each stage (view-items.ts). `members`: by the members' vote. */
     order: z.enum(["next", "support", "members", "newest"]).catch("next"),
   }),

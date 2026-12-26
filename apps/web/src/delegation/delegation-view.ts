@@ -10,7 +10,7 @@ export const DELEGATION_VIEW = viewAddress(
   z.object({
     /** The quest whose delegations are shown, by its ID; none for the ones that apply to every quest. */
     quest: z.string().toLowerCase().nullable().catch(null),
-    layout: z.enum(["list", "graph"]).catch("list"),
+    layout: z.enum(["list", "cards", "graph"]).catch("list"),
   }),
 );
 

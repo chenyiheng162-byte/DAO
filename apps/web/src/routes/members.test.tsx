@@ -144,6 +144,21 @@ describe("Members, on the view", () => {
     expect(row.getAttribute("href")).toBe(`/members/${M1}`);
   });
 
+  it("says more of them on a card, each thing once", async () => {
+    open("/members?layout=cards");
+    const card = await screen.findByRole("link", { name: /one\.box/ });
+    // their address, which tells them from another of the same name
+    expect(
+      within(card).getByText(`${M1.slice(0, 6)}…${M1.slice(-4)}`),
+    ).toBeTruthy();
+    expect(within(card).getAllByText(/^Trusted by 1/)).toHaveLength(1);
+    expect(within(card).getAllByText("Governance")).toHaveLength(1);
+    expect(within(card).getByText("Voted on 4 quests")).toBeTruthy();
+    // someone without a name is their address already
+    const nominee = screen.getByRole("link", { name: /0xC0c0/i });
+    expect(within(nominee).getAllByText(/0xC0c0/i)).toHaveLength(1);
+  });
+
   it("offers to nominate someone in the composer, over this page", async () => {
     open("/members");
     const link = await screen.findByRole("link", { name: "nominate someone" });

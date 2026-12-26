@@ -10,6 +10,8 @@ const SKILLS = 2;
 
 export interface MemberPropertiesProps {
   item: MemberItem;
+  /** Under what others say of them, on a card: it isn't said again. */
+  isSummed?: boolean;
 }
 
 /**
@@ -17,27 +19,31 @@ export interface MemberPropertiesProps {
  * (ADR 0143): what others say they are good at, how many trust them, the
  * quests they voted on, and the stakes on their membership.
  */
-export function MemberProperties({ item }: MemberPropertiesProps) {
+export function MemberProperties({
+  item,
+  isSummed = false,
+}: MemberPropertiesProps) {
   const { person, isReading, support, createdAt } = item;
   const { atlas } = person.reputation;
   const trusted = atlas?.trust.accounts.length ?? 0;
   const { quests } = person;
   return (
     <>
-      {atlas?.skills.slice(0, SKILLS).map((skill) => (
-        <Badge
-          key={skill.label}
-          variant="outline"
-          className="hidden @4xl:inline-flex"
-        >
-          {skill.label}
-        </Badge>
-      ))}
+      {!isSummed &&
+        atlas?.skills.slice(0, SKILLS).map((skill) => (
+          <Badge
+            key={skill.label}
+            variant="outline"
+            className="hidden @4xl:inline-flex"
+          >
+            {skill.label}
+          </Badge>
+        ))}
       {isReading ? (
         <Skeleton className="h-4 w-20 rounded-sm" />
       ) : (
         <>
-          {trusted > 0 && <span>Trusted by {trusted}</span>}
+          {!isSummed && trusted > 0 && <span>Trusted by {trusted}</span>}
           <span>
             {quests === 0
               ? "No vote yet"

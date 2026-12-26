@@ -206,6 +206,20 @@ describe("the Delegations page", () => {
     expect(await screen.findByText(`the page of ${EVE}`)).toBeTruthy();
   });
 
+  it("shows the same on cards, with the address of who has a name", () => {
+    open("/delegations?layout=cards");
+    expect(bars()).toEqual(["zet.box2", "0x2222…22221"]);
+    const [unnamed, named] = screen
+      .getAllByRole("link")
+      .filter((a) => a.closest("[data-view-item]"));
+    expect(unnamed.textContent).toBe(
+      "0x2222…2222Up to 0.3 tTRUST a quest75% of the voiceSince Dec 11",
+    );
+    expect(named.textContent).toBe(
+      "eve.eth0x3333…3333Up to 0.1 tTRUST a quest25% of the voiceSince Dec 11",
+    );
+  });
+
   it("draws them as a graph, and back, in the address", async () => {
     const router = open("/delegations?quest=0xq1");
     await act(async () =>

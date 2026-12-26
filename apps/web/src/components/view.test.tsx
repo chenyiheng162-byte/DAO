@@ -42,11 +42,11 @@ const Address = () => {
   const { pathname, search } = useLocation();
   return <output>{pathname + search}</output>;
 };
-const open = (at = "/things") =>
+const open = (at = "/things", type = TYPE) =>
   render(
     <MemoryRouter initialEntries={[at]}>
       <StageView
-        type={TYPE}
+        type={type}
         items={ITEMS}
         isLoading={false}
         empty={() => null}
@@ -245,6 +245,52 @@ describe("The peek", () => {
   it("stays closed for an item the view doesn't have", () => {
     open("/things?peek=nothing");
     expect(peek()).toBeNull();
+  });
+});
+
+describe("Cards", () => {
+  const bar = (name: RegExp) => screen.getByRole("button", { name });
+  /** What Display offers, the one in use with a dot. */
+  const layouts = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Display" }));
+    return within(screen.getByRole("group", { name: "Layout" }))
+      .getAllByRole("button")
+      .map(
+        (b) =>
+          `${b.textContent}${b.getAttribute("aria-pressed") === "true" ? "•" : ""}`,
+      );
+  };
+
+  it("stand under the bar of each stage, which folds, and the keys go through them", () => {
+    open("/things?layout=cards");
+    press("j");
+    expect(document.activeElement).toBe(link("a"));
+    fireEvent.click(bar(/^Live ?2$/));
+    expect(screen.queryByRole("link", { name: "Thing a" })).toBeNull();
+    act(() => (document.activeElement as HTMLElement).blur());
+    press("j");
+    expect(document.activeElement).toBe(link("c"));
+  });
+
+  it("stand beside the peek while it is open", () => {
+    open("/things?layout=cards&peek=b");
+    const beside = () => link("b").closest("ul")?.parentElement?.dataset;
+    expect(isPeekingAt("b")).toBe(true);
+    expect(beside()).toHaveProperty("peeking");
+    press("Escape");
+    expect(beside()).not.toHaveProperty("peeking");
+  });
+
+  it("are one of three layouts", () => {
+    open("/things?layout=cards");
+    expect(layouts()).toEqual(["List", "Board", "Cards•"]);
+  });
+
+  it("take the place of a board where it would have one column", () => {
+    const { live } = TYPE.stages;
+    open("/things?layout=board", { ...TYPE, stages: { live } });
+    expect(layouts()).toEqual(["List", "Cards•"]);
+    expect(bar(/^Live ?2$/)).toBeTruthy();
   });
 });
 

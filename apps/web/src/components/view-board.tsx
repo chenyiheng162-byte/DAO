@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 
+import { CardGrid } from "./card-grid";
 import type { ViewEntry, ViewGroup } from "./view-groups";
 import { useViewPeek } from "./view-peek-context";
 
@@ -51,11 +52,11 @@ export function ViewBoard<T extends ViewEntry>({
           {group.items.length === 0 ? (
             <p className="px-1.5 pb-2 text-sm text-muted">None right now.</p>
           ) : (
-            <ul className="grid gap-2 @2xl:grid-cols-2 @5xl:grid-cols-3">
+            <CardGrid isTight>
               {group.items.map((item) => (
                 <Fragment key={item.id}>{children(item)}</Fragment>
               ))}
-            </ul>
+            </CardGrid>
           )}
         </section>
       ))}

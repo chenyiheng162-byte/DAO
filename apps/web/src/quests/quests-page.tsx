@@ -66,7 +66,7 @@ export function QuestsPage({ userAddress }: QuestsPageProps) {
                 proposer={nameOf(quest.proposer)}
               />
             )}
-            cover={(quest) => quest.image}
+            card={(quest) => ({ cover: quest.image })}
             empty={(stage) => <NoQuest stage={stage} />}
             claims={support.claims}
             itemOf={(claim) => claim.subject?.term_id}

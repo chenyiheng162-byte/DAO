@@ -7,28 +7,41 @@ import {
 } from "@waveso/ui/collapsible";
 import { ChevronRight } from "lucide-react";
 
+import { CardGrid } from "./card-grid";
 import type { ViewEntry, ViewGroup } from "./view-groups";
+import { useViewPeek } from "./view-peek-context";
 
 export interface ViewListProps<T extends ViewEntry> {
   groups: readonly ViewGroup<T>[];
   /** The groups that are folded, by ID. */
   folded: ReadonlySet<string>;
   onFold: (group: string, isFolded: boolean) => void;
+  /** Its items are cards, side by side. */
+  isCards?: boolean;
   /** Under a title of its own on the page, whose groups' names come a level lower. */
   isSection?: boolean;
-  /** An item's row. */
+  /** An item's row, or its card. */
   children: (item: T) => ReactNode;
 }
 
-/** A view as a list, as in Linear: a compact row for each item, under the bar of its group, which folds. */
+/**
+ * A view as a list, as in Linear: a compact row for each item, under the bar
+ * of its group, which folds. As cards, they stand under the same bars.
+ */
 export function ViewList<T extends ViewEntry>({
   groups,
   folded,
   onFold,
+  isCards = false,
   isSection = false,
   children,
 }: ViewListProps<T>) {
+  const peek = useViewPeek();
   const Name = isSection ? "h3" : "h2";
+  const itemsOf = (group: ViewGroup<T>) =>
+    group.items.map((item) => (
+      <Fragment key={item.id}>{children(item)}</Fragment>
+    ));
   return (
     <div className="space-y-3">
       {groups.map((group) => (
@@ -59,11 +72,18 @@ export function ViewList<T extends ViewEntry>({
             {group.action}
           </div>
           <CollapsibleContent>
-            <ul className="py-1">
-              {group.items.map((item) => (
-                <Fragment key={item.id}>{children(item)}</Fragment>
-              ))}
-            </ul>
+            {isCards ? (
+              // beside the peek while one is open, which would cover the card it
+              // shows; the panel's width is by the screen's, so this is too
+              <div
+                data-peeking={peek?.peeked ? "" : undefined}
+                className="@container py-3 lg:data-peeking:pr-129"
+              >
+                <CardGrid>{itemsOf(group)}</CardGrid>
+              </div>
+            ) : (
+              <ul className="py-1">{itemsOf(group)}</ul>
+            )}
           </CollapsibleContent>
         </Collapsible>
       ))}

@@ -143,6 +143,13 @@ describe("The quests", () => {
     expect(screen.getByText("None right now.")).toBeTruthy();
   });
 
+  it("shows what each quest asks for on cards, under its stage", () => {
+    renderAt("?layout=cards");
+    // no empty stage, which a board keeps for its columns
+    expect(headings()).toEqual(["Live1", "Proposed2", "Ended1"]);
+    expect(titles()).toHaveLength(4);
+  });
+
   it("searches as one types, and offers to clear a search that finds nothing", () => {
     renderAt();
     const field = screen.getByRole("searchbox", { name: "Search quests" });

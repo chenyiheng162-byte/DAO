@@ -6,10 +6,11 @@ import {
 } from "@intuition-box/core/delegation/delegation-graph";
 import type { DelegationLink } from "@intuition-box/core/delegation/published-delegations";
 import { AccountAvatar } from "@intuition-box/ui/account-avatar";
-import { List, Waypoints } from "lucide-react";
+import { LayoutGrid, List, Waypoints } from "lucide-react";
 import { getAddress, isAddress } from "viem";
 
 import { accountName, shortAddress } from "@/components/account";
+import { ItemCard } from "@/components/item-card";
 import { ItemRow } from "@/components/item-row";
 import { PageHeader } from "@/components/page-header";
 import { useView } from "@/components/use-view";
@@ -36,6 +37,7 @@ import { useDelegationGraph } from "./use-delegation-graph";
 
 const LAYOUTS = [
   { value: "list", label: "List", icon: List },
+  { value: "cards", label: "Cards", icon: LayoutGrid },
   { value: "graph", label: "Graph", icon: Waypoints },
 ] as const;
 
@@ -102,6 +104,7 @@ export function DelegationsPage() {
     ? links.filter((link) => isFoundIn(wordsOf(link, nameOf), q))
     : links;
   const isGraph = view.layout === "graph";
+  const isCards = view.layout === "cards";
   const otherLayout = DELEGATION_VIEW.write(params, {
     layout: isGraph ? "list" : "graph",
   });
@@ -164,6 +167,7 @@ export function DelegationsPage() {
                 />
               ),
             }))}
+            layout={isCards ? "cards" : "list"}
             drawing={
               isGraph && (
                 <div className="rounded-lg border border-edge bg-surface p-5 md:p-6">
@@ -214,31 +218,42 @@ export function DelegationsPage() {
               );
             }}
           >
-            {(link) => (
-              <ItemRow
-                item={{
+            {(link) => {
+              const shown = {
+                item: {
                   id: link.id,
                   title: nameOf(link.to),
                   isTitleData: !hasName(link.to),
                   tag: link.kind === "relay" ? "Relay" : undefined,
-                }}
-                href={pageHref({ kind: "person", id: link.to })}
-                media={
+                },
+                href: pageHref({ kind: "person", id: link.to }),
+                media: (
                   <AccountAvatar
                     address={link.to}
-                    size="xs"
+                    size={isCards ? "default" : "xs"}
                     member={isMember(link.to)}
                   />
-                }
-              >
-                <DelegationProperties
-                  link={link}
-                  share={shareOf(link, links)}
-                  isOneQuest={isOneQuest(link)}
-                  nameOf={nameOf}
+                ),
+                children: (
+                  <DelegationProperties
+                    link={link}
+                    share={shareOf(link, links)}
+                    isOneQuest={isOneQuest(link)}
+                    nameOf={nameOf}
+                  />
+                ),
+              };
+              return isCards ? (
+                <ItemCard
+                  {...shown}
+                  subtitle={
+                    hasName(link.to) ? shortAddress(link.to) : undefined
+                  }
                 />
-              </ItemRow>
-            )}
+              ) : (
+                <ItemRow {...shown} />
+              );
+            }}
           </View>
         )}
       </div>

@@ -118,7 +118,7 @@ export function ViewBar({
               {/* on a phone the three controls share a line */}
               <span className="sr-only @xl:not-sr-only">Display</span>
             </PopoverTrigger>
-            <PopoverContent align="end" className="flex w-64 flex-col gap-4">
+            <PopoverContent align="end" className="flex w-72 flex-col gap-4">
               <PopoverTitle className="sr-only">Display</PopoverTitle>
               {layout && <LayoutToggle choice={layout} />}
               {rows.map((row) => (

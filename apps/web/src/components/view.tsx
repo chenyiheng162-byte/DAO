@@ -3,6 +3,7 @@ import { useState, type ReactNode } from "react";
 import { Button } from "@waveso/ui/button";
 import { Skeleton } from "@waveso/ui/skeleton";
 
+import { CardGrid } from "./card-grid";
 import { Peek } from "./peek";
 import { usePeek } from "./use-peek";
 import { ViewBar, type ViewBarProps } from "./view-bar";
@@ -12,7 +13,7 @@ import { ViewList } from "./view-list";
 import { ViewPeekContext } from "./view-peek-context";
 
 /** How a view lays out what it lists. */
-export type ViewLayout = "list" | "board";
+export type ViewLayout = "list" | "board" | "cards";
 
 /** What a view opens of an item, and its peek shows: its page, by its name. */
 export interface ViewPage {
@@ -30,7 +31,7 @@ export interface ViewProps<T extends ViewEntry> {
   /** What it lists now, group by group, in the order they are shown. */
   groups: readonly ViewGroup<T>[];
   layout?: ViewLayout;
-  /** In place of the list or the board, a drawing of all it lists: the graph of the delegations. */
+  /** In place of its layout, a drawing of all it lists: the graph of the delegations. */
   drawing?: ReactNode;
   isLoading: boolean;
   /** What to say when there is nothing to list. */
@@ -43,13 +44,13 @@ export interface ViewProps<T extends ViewEntry> {
   peek?: (id: string) => ReactNode;
   /** Under a title of its own on the page, whose groups' names come a level lower. */
   isSection?: boolean;
-  /** An item in it: a row in a list, a card on a board. */
+  /** An item in it: a row in a list, a card elsewhere. */
   children: (item: T) => ReactNode;
 }
 
 /**
- * The one way the app lists things (glossary, View): in groups, as a list or
- * a board, with the same controls above it. J and K move through it, and
+ * The one way the app lists things (glossary, View): in groups, as a list, a
+ * board or cards, with the same controls above it. J and K move through it, and
  * Space peeks at an item beside it. What it is narrowed to and how it is
  * shown is its page's to keep in the address (use-view.ts).
  */
@@ -117,6 +118,7 @@ export function View<T extends ViewEntry>({
               groups={groups}
               folded={folded}
               onFold={fold}
+              isCards={layout === "cards"}
               isSection={isSection}
             >
               {children}
@@ -168,9 +170,19 @@ function ViewSkeleton({ noun, layout }: ViewSkeletonProps) {
       ) : (
         <div className="space-y-2">
           <Skeleton className="h-10 rounded-md" />
-          {[0, 1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-9 rounded-md" />
-          ))}
+          {layout === "cards" ? (
+            <CardGrid>
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <li key={i}>
+                  <Skeleton className="h-36 rounded-md" />
+                </li>
+              ))}
+            </CardGrid>
+          ) : (
+            [0, 1, 2, 3].map((i) => (
+              <Skeleton key={i} className="h-9 rounded-md" />
+            ))
+          )}
         </div>
       )}
     </div>

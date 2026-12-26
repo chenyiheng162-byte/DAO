@@ -4,6 +4,7 @@ import type { Stage } from "@intuition-box/core/dao/stage";
 import { AccountAvatar } from "@intuition-box/ui/account-avatar";
 import { getAddress } from "viem";
 
+import { shortAddress } from "@/components/account";
 import { ButtonLink } from "@/components/button-link";
 import { PageHeader } from "@/components/page-header";
 import { useComposerHref } from "@/components/use-composer-href";
@@ -15,6 +16,7 @@ import { MemberProperties } from "./member-properties";
 import { MEMBER_VIEW } from "./member-view";
 import { MEMBERSHIP_CLAIM } from "./membership-claim";
 import { PersonPage } from "./person-page";
+import { PersonSummary } from "./person-summary";
 import { accountOf, useMemberItems } from "./use-member-items";
 
 /** Saying who should be a member, and who should stay one. */
@@ -68,14 +70,32 @@ export function MembersPage({ userAddress }: MembersPageProps) {
             peek={(id) => (
               <PersonPage address={getAddress(id)} userAddress={userAddress} />
             )}
-            media={(item) => (
+            media={(item, layout) => (
               <AccountAvatar
                 address={item.id}
-                size="xs"
+                size={layout === "cards" ? "default" : "xs"}
                 member={item.stage === "live"}
               />
             )}
-            properties={(item) => <MemberProperties item={item} />}
+            // a board's are as short as its rows, for its columns to be read at a glance
+            card={(item, layout) =>
+              layout === "cards"
+                ? {
+                    subtitle: item.isTitleData
+                      ? undefined
+                      : shortAddress(item.id),
+                    body: (
+                      <PersonSummary
+                        reputation={item.person.reputation}
+                        isLoading={item.isReading}
+                      />
+                    ),
+                  }
+                : {}
+            }
+            properties={(item, layout) => (
+              <MemberProperties item={item} isSummed={layout === "cards"} />
+            )}
             empty={(stage) => <NoOne stage={stage} href={nominateHref} />}
             claims={claims}
             itemOf={accountOf}
