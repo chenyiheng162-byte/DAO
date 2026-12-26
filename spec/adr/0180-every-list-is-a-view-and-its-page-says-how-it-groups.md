@@ -53,8 +53,9 @@ then they will use well all other sections of the app".
   others stay over it. A line about several things unfolds onto them instead.
 - **A line can lead out of the app**, in a new tab, as a transfer does to its transaction. It has no page here, so
   nothing to peek at.
-- **What a view shows is in the address**, under the params its page names (`viewAddress`).
-- **Every page starts with the same header** (`PageHeader`), its name and what it is for.
+- **What a view shows is in the address**, under the params its page names (`viewAddress`). What is folded is not.
+- **Every page starts with the same header** (`PageHeader`), its name and what it is for. The home page, the login
+  and the page of an item have their own.
 
 Every list the app had moved over, one step at a time, in [the plan](../plan/one-view.md).
 
@@ -82,8 +83,15 @@ and the voting sliders stay as they are.
 - The peek goes past a line that has no page to show, one about several things.
 - On a touch screen the button that peeks is hidden, since pressing an item opens its page. It stays on the items
   one picks, where it is the only way to look at them.
-- Among the items one picks, Space still shows the one pointed at. It ticks a box only when the keys went to it, so
-  that looking at someone never chooses them.
+- Among the items one picks, Space still shows the one pointed at. It ticks a box only when the keys went to it or a
+  click pressed it, so that looking at someone never chooses them. ⌥ (Alt) and a click look too.
+- What the peek shows stays until one closes it or asks for another. A tab may leave its item out of the list, and so
+  may what one does in it, an approval for one, and with it would go an amount typed there or what an action said.
+- The button that peeks takes the place of a day at the end of a row, and of nothing else. A figure there, such as what
+  is left of a budget, stays beside it.
+- A list that couldn't be read says so whatever one searches, and one read again in vain keeps what it had.
+- `/vote-list` listed every claim about the quests, and was the one place to take back a stake on a proposal once it
+  was scheduled. The quest's page has it now, whatever its stage ("Your stake", `left-stakes.tsx`).
 - A search or a fold takes a line off the page, and what the line had started goes on. So the query client keeps how
   it goes, as it does for a stake that was sent (ADR 0176), and the line finds it again.
 - A list of over a hundred people shows 24, and the next ones as one nears its end, so that a letter typed in the
@@ -94,5 +102,6 @@ and the voting sliders stay as they are.
 - What a bar comes to counts the lines under it. After a search for someone, each month of the treasury says what
   they were paid.
 - The inbox has a tab for what is unread, and a line read there stays until one leaves the tab. The peek reads the
-  line it shows, which would otherwise leave the list and take `J` and `K` with it.
+  line it shows, which would otherwise leave the list and take `J` and `K` with it. A page seen in the peek of any
+  other list reads its line too, as the page itself does.
 - The bars of a list under a title of its own are a level lower for a screen reader (`isSection`).

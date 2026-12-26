@@ -40,7 +40,8 @@ a minute.
 - **A click that always opens the panel**, as in Notion. A link that goes to the page is what Linear does and
   what a link says, and a quest with many entries wants the whole page.
 - **Room made for the panel**, the list growing narrower beside it. Every row would change height under the
-  pointer, twice. Only the board gets room, at its end, to bring out the columns the panel covers.
+  pointer, twice. Only the board gets room, at its end, to bring out the columns the panel covers, and the cards
+  since ADR 0180, beside it.
 - **A shorter version of the page.** Two layouts of every item would drift apart, and staking is the point.
 - **Wave UI's `Drawer`.** It dims the page and holds it still. A `Dialog` that doesn't would make the dialogs
   opened from it, such as a stake's progress, lose the dimming behind them.

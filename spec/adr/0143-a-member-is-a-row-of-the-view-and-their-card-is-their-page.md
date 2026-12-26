@@ -5,7 +5,7 @@ and 0086 for where its note is. The page of one person was reworked the same day
 **Date:** 2026-12-23
 **Details:** `apps/web/src/members/members-page.tsx`, `apps/web/src/members/person-page.tsx`,
 `apps/web/src/members/person-reputation.tsx`, `apps/web/src/members/person-dialog.tsx`,
-`apps/web/src/members/member-properties.tsx`, `apps/web/src/delegation/delegate-card.tsx`,
+`apps/web/src/members/member-properties.tsx`, `apps/web/src/delegation/delegate-card.tsx` (gone, ADR 0180),
 `apps/web/src/delegation/relations.ts`, `apps/web/src/voting/stake-view.tsx`
 
 ## Context
