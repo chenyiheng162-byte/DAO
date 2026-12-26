@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { Link, useLocation, useSearchParams } from "react-router";
 
 import type { Hex } from "viem";
@@ -18,6 +18,7 @@ import { useMyDelegations } from "@/delegation/use-my-delegations";
 import { VoicesICarry } from "@/delegation/voices-i-carry";
 import { useCurveId } from "@/intuition/multivault";
 import { pageMeta } from "@/lib/page-meta";
+import { useArrival } from "@/lib/use-arrival";
 import { useAuth } from "@/lib/use-auth";
 import { useAccountNames } from "@/members/use-account-names";
 import { ControlDashboard } from "@/profile/control-dashboard";
@@ -53,6 +54,9 @@ export default function Profile() {
   const { address, authenticated, ready, login } = useAuth();
   const [params, setParams] = useSearchParams();
   const { hash } = useLocation();
+  // the way to one account, from the top bar, opens on it
+  const content = useRef<HTMLDivElement>(null);
+  useArrival(content);
   const tab = profileTabOf(params.get("tab"));
   const selectTab = useCallback(
     (next: ProfileTab) =>
@@ -130,7 +134,7 @@ export default function Profile() {
           is not deployed here.
         </p>
       ) : (
-        <div className="mt-8">
+        <div ref={content} className="mt-8">
           <ProfileTabs active={tab} onSelect={selectTab}>
             <ProfilePanel tab="accounts">
               <div className="space-y-6">
