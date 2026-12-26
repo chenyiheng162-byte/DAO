@@ -400,7 +400,8 @@ One source of truth per idea, as `CLAUDE.md` asks.
    the board is the default for quests. Built as compact rows, to confirm.
 6. **The wallet.** At the bottom of the sidebar, with the account's face and menu (recommended),
    or in the top bar as today.
-7. **All claims.** The developers' docs (recommended), a tools page, or removed.
+7. **All claims.** The developers' docs, a tools page, or removed. Settled on 2026-12-25, removed. No
+   page led to it, and each claim is voted on where it belongs. Its address leads to the quests.
 8. **Short identifiers.** Linear's `ENG-123` comes from a counter. Ours are term IDs, and a
    counter would be a second key the graph doesn't hold. The readable slug covers most of the
    need.
