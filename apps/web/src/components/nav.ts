@@ -4,6 +4,7 @@ import {
   CircleUserRound,
   Gem,
   House,
+  Inbox,
   Landmark,
   LayoutGrid,
   Link2,
@@ -27,6 +28,14 @@ export interface NavItem {
   /** The link leaves the app's shell: it wears an arrow. */
   leaves?: boolean;
 }
+
+/** What happened to what is the visitor's: first in the menu, above the DAO's pages. */
+export const NAV_INBOX: NavItem = {
+  to: "/inbox",
+  label: "Inbox",
+  icon: Inbox,
+  keys: ["G", "I"],
+};
 
 /** The DAO's pages, by what a member comes for. */
 export const NAV_GROUPS: Array<{ label: string; items: NavItem[] }> = [

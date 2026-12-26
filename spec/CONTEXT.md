@@ -196,10 +196,14 @@ _Avoid_: form, modal, editor.
 the composer, or the tab, loses nothing. It is never on the graph, so a proposal is not a draft.
 _Avoid_: unsaved changes, local copy.
 
-**View**: the one list of a content type's items, by stage, as a list or a board. Its search,
-filters and order are kept in the page's address, so a link shares it
-(spec/brainstorm/dao-and-content-types.md).
+**View**: the one way the app lists things, in groups, as a list, a board or cards, with the same
+controls above it. A page may draw them in its place, as the graph of the delegations. Its search, filters,
+groups and order are kept in the page's address, so a link shares it (ADR 0180).
 _Avoid_: table, grid, feed.
+
+**Group**: what a view puts together under one bar, which folds. A stage, a day, a month, a person, or how
+recent it is (ADR 0180).
+_Avoid_: section, category.
 
 **Peek**: a quick look at an item without leaving its view, its page in a panel beside the list. Space opens
 it, and `J` and `K` move it from one item to the next (ADR 0173).
@@ -210,6 +214,12 @@ is one action, of a person or of a delegate for the owners it carries. The end o
 too, with the entries that won it (ADR 0172). The visitor's own is their **History**, a tab of their
 profile (ADR 0170).
 _Avoid_: log, timeline.
+
+**Inbox**: what happened to what is the visitor's: the quests they vote on, the votes cast for them, the
+voices they were given, what they proposed or backed, their membership. It is one line per item, with the
+last thing that happened and what they can still do, the newest first. What they have read is kept in
+their browser (ADR 0179).
+_Avoid_: notifications, alerts, feed.
 
 **Command menu**: the dialog ⌘K (Ctrl K) or Search opens, to go to a page, create something in the
 composer or find a quest.

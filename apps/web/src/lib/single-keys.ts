@@ -3,10 +3,13 @@ import { useSyncExternalStore } from "react";
 import { browserStore } from "./browser-store";
 import { isTyping } from "./is-typing";
 
-/** A passing notice. Base UI makes it a dialog, but it doesn't stand over the page. */
-const NOTICE = '[data-slot="toast"]';
-/** What stands over the page and has the keys: the composer, the command menu, an open list. */
-const OVER = `[role="dialog"]:not(${NOTICE}), [role="listbox"], [role="menu"]`;
+/**
+ * What stands over the page and has the keys: the composer, the command menu,
+ * an open list. A notice takes none, though Base UI gives it the role of a
+ * dialog, and it may stay for a minute.
+ */
+const OVER =
+  '[role="dialog"]:not([data-slot="toast"]), [role="listbox"], [role="menu"]';
 
 /** Whether the page may answer a key: pressed without ⌘, Ctrl or Alt, not answered yet, with nothing open over the page. Escape on a notice is the notice's. */
 export const isPageKey = (e: KeyboardEvent) =>
@@ -20,7 +23,7 @@ export const isPageKey = (e: KeyboardEvent) =>
   !(
     e.key === "Escape" &&
     e.target instanceof Element &&
-    e.target.closest(NOTICE)
+    e.target.closest('[data-slot="toast"]')
   ) &&
   !document.querySelector(OVER);
 

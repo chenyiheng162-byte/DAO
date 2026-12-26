@@ -156,7 +156,7 @@ export function QuestEntries({
           {perspective === "members" && members.isLoading
             ? "Reading the members’ votes…"
             : perspective === "members" && isClosed && members.source === "live"
-              ? "The votes at the close couldn’t be read here, so the entries stand by the members’ stakes as they are now."
+              ? "The votes at the close couldn’t be read, so the entries stand by the members’ stakes as they are now."
               : SAYS[isClosed ? "closed" : "open"][perspective]}
         </p>
         <PerspectiveSelect

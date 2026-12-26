@@ -295,7 +295,14 @@ const QUESTS: Kinds = { kinds: ["quest", "entry"] };
 
 describe("useActivityFeed: everything members decide (ADR 0170)", () => {
   it("asks for the stakes by the claims there are, then by the ones made since", async () => {
-    indexer.claims = [value("one")];
+    indexer.claims = [
+      {
+        ...value("one"),
+        counter_term_id: "claim-one-against",
+        created_at: "2026-12-23T09:00:00Z",
+        creator_id: ADMIN,
+      },
+    ];
     indexer.triples = [created("one")];
     const { result } = renderHook(() => useActivityFeed(VALUES), {
       wrapper: wrapper(),

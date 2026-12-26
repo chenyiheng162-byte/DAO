@@ -31,7 +31,13 @@ import { useQuests } from "@/quests/use-quests";
 
 import { COMMAND_MENU_EVENT } from "./command-menu-trigger";
 import { Keys } from "./keys";
-import { NAV_GROUPS, NAV_HELP, NAV_PROFILE, type NavItem } from "./nav";
+import {
+  NAV_GROUPS,
+  NAV_HELP,
+  NAV_INBOX,
+  NAV_PROFILE,
+  type NavItem,
+} from "./nav";
 import { openShortcuts } from "./shortcuts-trigger";
 import { useComposerHref } from "./use-composer-href";
 
@@ -97,7 +103,7 @@ export function CommandMenu() {
   const { quests } = useQuests({ enabled: open });
   const isTouch = useMediaQuery("(pointer: coarse)");
   const pages: Command[] = [
-    ...NAV_GROUPS.flatMap((group) => group.items).map(goTo),
+    ...[NAV_INBOX, ...NAV_GROUPS.flatMap((group) => group.items)].map(goTo),
     PROPOSALS,
     ...[NAV_PROFILE, ...NAV_HELP].map(goTo),
     ...(isTouch ? [] : [SHORTCUTS]),

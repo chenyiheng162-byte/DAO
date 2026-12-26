@@ -74,11 +74,20 @@ describe("datesOf", () => {
 });
 
 describe("readItemClaims", () => {
+  const row = (id: string, predicate: string, object: string) => ({
+    term_id: id,
+    counter_term_id: `${id}-against`,
+    created_at: "2026-12-15T09:16:00+00:00",
+    creator_id: "0xzet",
+    subject: { term_id: `atom-of-${id}`, label: "Open books", data: null },
+    predicate: { label: predicate },
+    object: { term_id: "dao", label: object },
+  });
+
   it("reads every claim, past the rows the indexer returns at once", async () => {
-    const rows = Array.from({ length: 251 }, (_, i) => ({
-      term_id: `claim-${i}`,
-      ...claim("is value of", "intuition.box"),
-    }));
+    const rows = Array.from({ length: 251 }, (_, i) =>
+      row(`claim-${i}`, "is value of", "intuition.box"),
+    );
     const asked: unknown[] = [];
     const gql: GraphqlRequest = async (_query, variables) => {
       asked.push(variables.where);
@@ -87,13 +96,25 @@ describe("readItemClaims", () => {
     };
     const claims = await readItemClaims(gql);
     expect(claims).toHaveLength(251);
-    expect(claims[0]).toEqual({ kind: "value", id: "claim-0" });
+    expect(claims[0]).toEqual({
+      kind: "value",
+      id: "claim-0",
+      counterId: "claim-0-against",
+      creator: "0xzet",
+      at: new Date("2026-12-15T09:16:00Z"),
+      subject: { id: "atom-of-claim-0", label: "Open books", data: null },
+      objectId: "dao",
+    });
     expect(asked[0]).toEqual(claimsWhere(ITEM_KINDS));
   });
 
   it("leaves out a claim whose labels say nothing it knows", async () => {
     const gql: GraphqlRequest = async () => ({
-      triples: [{ term_id: "claim", ...claim("is value of", "Another DAO") }],
+      triples: [
+        row("claim", "is value of", "Another DAO"),
+        // not resolved by the indexer yet
+        { ...row("new", "is value of", "intuition.box"), subject: null },
+      ],
     });
     expect(await readItemClaims(gql)).toEqual([]);
   });

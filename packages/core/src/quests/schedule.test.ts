@@ -15,6 +15,7 @@ import {
   parseTimestampAtomText,
   planDateSchedule,
   resolveQuestSchedule,
+  scheduledBy,
   scheduleWitnessCandidates,
   timestampAtomText,
   type ScheduleTriple,
@@ -670,6 +671,55 @@ describe("scheduleWitnessCandidates: who holds which timestamp, for the enforcer
       startsOn: [],
       endsOn: [],
     });
+  });
+});
+
+describe("scheduledBy: who gave a quest the start that counts, and when", () => {
+  const ADMIN = getAddress("0x1111111111111111111111111111111111111111");
+  const OTHER = getAddress("0x2222222222222222222222222222222222222222");
+  const options = { admins: [ADMIN, OTHER], startsOn: "starts_on" };
+  const start = (
+    data: string,
+    ...positions: Array<[string, string, string]>
+  ): ScheduleTriple => ({
+    creator_id: ADMIN,
+    predicate: { label: "starts_on" },
+    object: { label: null, data },
+    positions: positions.map(([account_id, shares, created_at]) => ({
+      account_id,
+      shares,
+      created_at,
+    })),
+  });
+
+  it("is the admin on the latest start held, the first one when two hold it", () => {
+    const moved = [
+      start("1796688000", [ADMIN, "1", "2026-12-01T10:00:00Z"]),
+      start(
+        "1797292800",
+        [OTHER, "1", "2026-12-03T10:00:00Z"],
+        [ADMIN, "1", "2026-12-02T10:00:00Z"],
+      ),
+    ];
+    expect(scheduledBy(moved, options)).toEqual({
+      admin: ADMIN,
+      at: new Date("2026-12-02T10:00:00Z"),
+    });
+  });
+
+  it("is nobody for a proposal, a date taken back, or one held by no admin", () => {
+    expect(scheduledBy([], options)).toBeNull();
+    expect(scheduledBy(null, options)).toBeNull();
+    const stranger = "0x3333333333333333333333333333333333333333";
+    expect(
+      scheduledBy(
+        [
+          start("1796688000", [ADMIN, "0", "2026-12-01T10:00:00Z"]),
+          start("1797292800", [stranger, "5", "2026-12-01T10:00:00Z"]),
+        ],
+        options,
+      ),
+    ).toBeNull();
   });
 });
 

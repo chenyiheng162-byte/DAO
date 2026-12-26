@@ -5,7 +5,7 @@
 **Extends:** 0170 (the activity is the DAO's, one line per action)
 **Details:** `packages/core/src/dao/activity.ts` (`datesOf`, `questActivity`),
 `apps/web/src/activity/use-activity-feed.ts`, `apps/web/src/activity/activity-row.tsx`,
-`apps/web/src/activity/activity-feed.tsx`, `useQuestAtClose` in `apps/web/src/quests/use-quest-outcome.ts`,
+`apps/web/src/activity/activity-line.ts`, `useQuestAtClose` in `apps/web/src/quests/use-quest-outcome.ts`,
 `useEndedQuests` in `apps/web/src/quests/use-quests.ts`
 
 ## Context
@@ -49,8 +49,15 @@ quest (ADR 0076).
 
 ## Consequences
 
-- On mainnet the winners show once the enforcer's deployment there is in the app, since the vote at the close
-  is read from it. Until then the line says that the quest ended.
+- The winners show on every network, with or without the enforcer (2026-12-25, before mainnet's first quest
+  ended). MultiVault alone holds the vote at the close. The enforcer's deployment block only starts the search
+  for the closing block, so a network without one is searched from block 0, which gives the same block and the
+  same winners for testnet's three quests that ended. Mainnet's public nodes serve the vault as it was back to
+  January 2026.
+- The quest's page turns to its results by itself, on a page left open as the quest ends. Its vote is asked for
+  again during half a minute, while the chain gets past the end. On mainnet, 10 of 14 first tries came too
+  early, and viem keeps the number of the last block for 4 seconds, so one more try a second later never
+  helped. Any other failure is tried once more, then the current positions stand in, as before.
 - An admin who moves a quest sends two transactions, so it is two lines, the new dates and the ones taken
   back. The day the app can change the dates of a scheduled quest, they can become one, as a flip is.
 - `/activity` reads the list of quests for their ends. The end of a quest older than the last line shown is

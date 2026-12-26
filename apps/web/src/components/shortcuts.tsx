@@ -21,7 +21,7 @@ import { useShortcutLabel } from "@/lib/use-shortcut-label";
 
 import { openCommandMenu } from "./command-menu-trigger";
 import { Keys } from "./keys";
-import { NAV_GROUPS, NAV_PROFILE } from "./nav";
+import { NAV_GROUPS, NAV_INBOX, NAV_PROFILE } from "./nav";
 import { SHORTCUTS_EVENT } from "./shortcuts-trigger";
 import { viewSearch } from "./use-view-keys";
 
@@ -29,7 +29,11 @@ import { viewSearch } from "./use-view-keys";
 const GO_MS = 1500;
 
 /** The pages G and a letter go to. */
-const PAGES = [...NAV_GROUPS.flatMap((group) => group.items), NAV_PROFILE];
+const PAGES = [
+  NAV_INBOX,
+  ...NAV_GROUPS.flatMap((group) => group.items),
+  NAV_PROFILE,
+];
 
 const pageOf = (letter: string) =>
   PAGES.find(({ keys }) => keys?.[1]?.toLowerCase() === letter);

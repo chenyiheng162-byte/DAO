@@ -12,6 +12,7 @@ export default [
   route("api/docs-search", "routes/resources/docs-search.ts"), // the documentation's search
 
   route("activity", "routes/activity.tsx"), // every quest's activity, live
+  route("inbox", "routes/inbox.tsx"), // what happened to what is yours, and what you can still do
   route("delegations", "routes/delegations.tsx"), // who lends their voice to whom
   route("onboarding", "routes/onboarding.tsx"), // get started: pick your delegates
   route("profile", "routes/profile.tsx"), // your accounts, delegates and voices
@@ -19,7 +20,7 @@ export default [
   route("propose", "routes/propose.tsx"), // moved into the composer: on to /?new=quest
   route("schedule", "routes/schedule-redirect.ts"), // done on the quest's page now: on to it, or to the proposals
   route("treasury", "routes/treasury.tsx"), // the DAO's two Safes on Ethereum
-  route("vote-list", "routes/vote-list.tsx"), // every claim, to vote on
+  route("vote-list", "routes/vote-list-redirect.ts"), // every claim to vote on, gone: on to the quests
 
   ...prefix("budget", [
     index("routes/budget.tsx"), // the monthly budget, and the lines members back

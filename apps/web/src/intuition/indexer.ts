@@ -1,6 +1,8 @@
 import { gqlRequest } from "@intuition-box/core/intuition/graphql";
 import type { QueryClient } from "@tanstack/react-query";
 
+import { sleep } from "@/lib/misc";
+
 const TX_EVENTS = /* GraphQL */ `
   query TxIndexed($hash: String!) {
     events(where: { transaction_hash: { _eq: $hash } }, limit: 1) {
@@ -9,18 +11,18 @@ const TX_EVENTS = /* GraphQL */ `
   }
 `;
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 /**
  * Resolves once the indexer has processed a transaction (its events are
- * queryable), or after `timeoutMs`. Returns whether it was seen.
+ * queryable), or after `timeoutMs`. Returns whether it was seen. It asks often
+ * for a minute, then now and then: the indexer limits requests.
  */
 export async function waitForIndexer(
   hash: string,
   timeoutMs = 60_000,
 ): Promise<boolean> {
   const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
+  let waited = 0;
+  while (waited < timeoutMs) {
     try {
       const d = await gqlRequest<{ events: Array<{ id: string }> }>(TX_EVENTS, {
         hash: hash.toLowerCase(),
@@ -29,7 +31,8 @@ export async function waitForIndexer(
     } catch {
       // transient indexer error: keep polling
     }
-    await sleep(1500);
+    await sleep(waited < 60_000 ? 1_500 : 15_000);
+    waited = Date.now() - start;
   }
   return false;
 }
@@ -41,9 +44,17 @@ export async function waitForIndexer(
 export async function refreshAfterTx(
   queryClient: QueryClient,
   hashes: Array<string | undefined>,
+  timeoutMs?: number,
 ): Promise<void> {
   const list = hashes.filter(Boolean) as string[];
   // the last transaction is indexed after the earlier ones
-  if (list.length) await waitForIndexer(list[list.length - 1]);
+  if (list.length) await waitForIndexer(list[list.length - 1], timeoutMs);
   await queryClient.invalidateQueries({ queryKey: ["intuition"] });
 }
+
+/** Reads what the visitor's wallet holds again, and nothing else of the page: the indexer limits requests. */
+export const readHeldAgain = (queryClient: QueryClient): Promise<void> =>
+  queryClient.invalidateQueries({
+    queryKey: ["intuition"],
+    predicate: ({ meta }) => meta?.isOwn === true,
+  });
