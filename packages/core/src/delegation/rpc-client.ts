@@ -28,7 +28,7 @@ export const MULTICALL3: Address = "0xcA11bde05977b3631167028862bE2a173976CA11";
 /** How long a batch waits for more requests: the reads of one render land in one batch. */
 const BATCH_WAIT_MS = 16;
 const RETRIES = 2;
-/** The longest `Retry-After` worth sitting through. viem sleeps as long as told, and the Intuition RPC says 900 s. */
+/** The longest `Retry-After` worth sitting through: two retries, so 10 s at most. viem sleeps as long as told, and the Intuition RPC says 900 s. */
 const MAX_RETRY_WAIT_MS = 5_000;
 
 /**
@@ -56,7 +56,7 @@ function refuseLongWaits(url: string, fetchFn?: typeof fetch): typeof fetch {
     const response = await (fetchFn ?? fetch)(input, init);
     const after = response.headers.get("Retry-After");
     if (response.status !== 429 || !after) return response;
-    // Seconds or an HTTP date, read as viem reads it.
+    // Seconds or an HTTP date, read as viem reads it. An unreadable one gives NaN, which passes: viem then backs off.
     const seconds = Number.parseInt(after, 10);
     const wait = Number.isNaN(seconds)
       ? Date.parse(after) - Date.now()
