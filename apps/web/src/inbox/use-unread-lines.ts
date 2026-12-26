@@ -16,8 +16,11 @@ export function useUnreadLines(isOpen: boolean): {
   /** Empties it of the lines read by now. */
   clear: () => void;
 } {
-  const { lines = [], isUnread } = useInbox();
-  const [listed, setListed] = useState(NONE);
+  const { wallet, lines = [], isUnread } = useInbox();
+  const [kept, setKept] = useState({ wallet, ids: NONE });
+  // the lines of another wallet have the same IDs
+  const listed = kept.wallet === wallet ? kept.ids : NONE;
+  const setListed = (ids: ReadonlySet<string>) => setKept({ wallet, ids });
   const news = isOpen
     ? lines.filter((line) => isUnread(line) && !listed.has(line.id))
     : [];

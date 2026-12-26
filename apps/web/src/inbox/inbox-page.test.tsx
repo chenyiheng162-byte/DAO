@@ -390,24 +390,30 @@ describe("The Unread tab", () => {
   const LINES = [about("a"), about("b"), about("c")];
   /** Reads a line by its place, as its page or a peek does. */
   let read: (at: number) => void;
+  /** Connects another wallet, whose lines are about the same things. */
+  let connect: (wallet: string) => void;
 
-  /** The page with what is read kept for real, "b" already. */
+  /** The page with what each wallet read kept for real, "b" already, and "a" for ZET. */
   function Page() {
+    const [wallet, setWallet] = useState(ME);
     const [known, setKnown] = useState<ReadonlySet<string>>(
-      new Set(["value:b"]),
+      new Set([`${ME} value:b`, `${ZET} value:a`]),
     );
+    const markOf = ({ id }: InboxLine) => `${wallet} ${id}`;
+    const isUnread = (l: InboxLine) => !known.has(markOf(l));
     const mark = (lines: readonly InboxLine[]) =>
-      setKnown((prev) => new Set([...prev, ...lines.map((l) => l.id)]));
+      setKnown((prev) => new Set([...prev, ...lines.map(markOf)]));
     read = (at) => act(() => mark([LINES[at]]));
+    connect = (next) => act(() => setWallet(next));
     return (
       <InboxContext
         value={{
-          wallet: ME,
+          wallet,
           lines: LINES,
           quests: [],
           error: null,
-          unread: LINES.filter((l) => !known.has(l.id)).length,
-          isUnread: (l) => !known.has(l.id),
+          unread: LINES.filter(isUnread).length,
+          isUnread,
           markRead: mark,
         }}
       >
@@ -452,6 +458,15 @@ describe("The Unread tab", () => {
     await press("All");
     await press("Unread");
     expect(shown()).toBe("c•");
+  });
+
+  it("starts again with another wallet, whose lines have the same IDs", async () => {
+    open("/inbox?show=unread");
+    expect(shown()).toBe("a• c•");
+    connect(ZET);
+    expect(shown()).toBe("b• c•");
+    await press("Mark all as read");
+    expect(shown()).toBe("");
   });
 
   it("empties once everything is marked as read, and says so", async () => {
