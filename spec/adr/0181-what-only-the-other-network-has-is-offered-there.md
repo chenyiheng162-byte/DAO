@@ -21,6 +21,8 @@ network that had it.
 - **Where no quest is under way**, the quests and the entry form offer the one that runs on the other network.
   So does "This week’s quest" on the home of someone with a wallet (ADR 0183). A visitor's card still leads to
   the quests. If two run, the one that ends first is offered.
+- **The dates belong to the network the quest is on.** The page asks for the dates its admins hold and
+  uses that same list of admins to tell whether the quest is live (ADR 0178).
 - **The page goes by all the quests it read.** A search or a filter can hide one that runs. The offer stays
   outside the view (ADR 0180), whose rows all belong to this network.
 - **This network has to answer first.** If it couldn't be read, the page says so and keeps trying (ADR 0184).

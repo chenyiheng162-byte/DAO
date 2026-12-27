@@ -16,7 +16,16 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getAddress } from "viem";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 
 import { PeekContext } from "@/components/peek-context";
 import { WeekTile } from "@/home/dao-tiles";
@@ -25,28 +34,33 @@ import { QuestPage } from "./quest-page";
 import { QuestsPage } from "./quests-page";
 import { SubmitEntry } from "./submit-entry";
 
-const ADMIN = "0x00000000000000000000000000000000000000aa";
-const STRANGER = "0x00000000000000000000000000000000000000bb";
-vi.mock("@/lib/constants", async (original) => ({
-  ...(await original<object>()),
-  QUEST_ADMINS: ["0x00000000000000000000000000000000000000aa"],
-}));
+// Each network's admins come from the build when the page loads (ADR 0178).
+const ADMIN = vi.hoisted(() => {
+  const testnet = "0x00000000000000000000000000000000000000aa";
+  const mainnet = "0x00000000000000000000000000000000000000bb";
+  vi.stubEnv("VITE_QUEST_ADMINS_TESTNET", testnet);
+  vi.stubEnv("VITE_QUEST_ADMINS_MAINNET", mainnet);
+  return { testnet, mainnet };
+});
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 /** What each network's indexer holds, or that it fails or never answers. */
 type Indexer = object[] | Promise<object[]> | "fails" | "hangs" | "no data";
 let has: Record<NetworkKey, Indexer>;
 /** The reads each network was asked for, by URL. */
-const asked = vi.fn<(url: string) => void>();
+const asked = vi.fn<(url: string, admins?: string[]) => void>();
 const { mainnet, testnet } = INTUITION_NETWORKS;
 vi.mock("@intuition-box/core/intuition/graphql", async () => {
   const { INTUITION } = await import("@intuition-box/core/intuition/network");
   return {
     gqlRequest: async (
       _query: string,
-      variables: { termId?: string },
+      variables: { termId?: string; admins?: string[] },
       url = INTUITION.graphqlUrl,
     ) => {
-      asked(url);
+      asked(url, variables.admins);
       const holds =
         await has[url === mainnet.graphqlUrl ? "mainnet" : "testnet"];
       if (holds === "hangs") return new Promise(() => {});
@@ -84,7 +98,7 @@ const quest = (
   id: string,
   label: string,
   days?: [number, number],
-  holder = ADMIN,
+  holder = ADMIN.testnet,
 ) => {
   const date = (predicate: string, inDays: number) => ({
     creator_id: holder,
@@ -98,7 +112,7 @@ const quest = (
   });
   return {
     term_id: `claim of ${id}`,
-    creator_id: ADMIN,
+    creator_id: ADMIN.testnet,
     created_at: "2026-12-15T09:15:42Z",
     subject: {
       term_id: id,
@@ -111,7 +125,7 @@ const quest = (
     },
   };
 };
-const live = quest(ID, TITLE, [-3, 4]);
+const live = quest(ID, TITLE, [-3, 4], ADMIN.mainnet);
 const ended = quest(OLD, TITLE, [-20, -13]);
 
 let client: QueryClient;
@@ -198,7 +212,7 @@ describe("A quest that only the other network has", () => {
   });
 
   it("is offered on the quests, whatever stage they show, and opens on its page", async () => {
-    has.mainnet = [quest(OLD, "Map the graph", [-1, 6]), live];
+    has.mainnet = [quest(OLD, "Map the graph", [-1, 6], ADMIN.mainnet), live];
     render(at(<QuestsPage />, "/quests?stage=live"));
     expect(await screen.findByText(/is live on Mainnet until/)).toBeTruthy();
     expect(screen.getByText("No quest is live right now")).toBeTruthy();
@@ -251,7 +265,7 @@ describe("What the view leaves out (ADR 0180)", () => {
   });
 
   it("doesn't ask elsewhere when the view alone hides the live quest", async () => {
-    has.testnet = [live, ended];
+    has.testnet = [quest(ID, TITLE, [-3, 4]), ended];
     cards();
     expect(await screen.findByText("No quests match")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Clear the filters" }));
@@ -261,6 +275,29 @@ describe("What the view leaves out (ADR 0180)", () => {
 });
 
 describe("The other network", () => {
+  it.each<[NetworkKey, NetworkKey]>([
+    ["testnet", "mainnet"],
+    ["mainnet", "testnet"],
+  ])(
+    "from %s, asks for and takes only the dates the admins of %s hold there",
+    async (here, there) => {
+      setNetworkResolver(() => here);
+      has[here] = [];
+      has[there] = [
+        // This one would come first if an admin here counted there too.
+        quest(OLD, "Map the graph", [-3, 1], ADMIN[here]),
+        quest(ID, TITLE, [-3, 4], ADMIN[there]),
+      ];
+      render(at(<SubmitEntry />));
+      expect(
+        await screen.findByText(/^“Give actionable feedback” is live on/),
+      ).toBeTruthy();
+      expect(asked).toHaveBeenCalledWith(INTUITION_NETWORKS[there].graphqlUrl, [
+        getAddress(ADMIN[there]),
+      ]);
+    },
+  );
+
   it("is asked once, by every part of the page and each time one comes back", async () => {
     const all = () =>
       together(<WeekTile members={0} isLoading={false} hasError={false} />);
@@ -301,7 +338,7 @@ describe("The other network", () => {
   });
 
   it.each<[string, Indexer]>([
-    ["doesn’t have it either", [quest(OLD, TITLE, [-3, 4])]],
+    ["doesn’t have it either", [quest(OLD, TITLE, [-3, 4], ADMIN.mainnet)]],
     ["can't be read", "fails"],
     ["never answers", "hangs"],
     ["sends no data", "no data"],
@@ -331,7 +368,10 @@ describe("The other network", () => {
   );
 
   it("has no live quest to offer when no admin holds its dates, or it is over", async () => {
-    has.mainnet = [quest(ID, TITLE, [-3, 4], STRANGER), ended];
+    has.mainnet = [
+      quest(ID, TITLE, [-3, 4], ADMIN.testnet),
+      quest(OLD, TITLE, [-20, -13], ADMIN.mainnet),
+    ];
     render(at(<SubmitEntry />));
     expect(await screen.findByText(/^No quest is live right now/)).toBeTruthy();
     await waitFor(() => expect(timesAsked(mainnet)).toBe(1));

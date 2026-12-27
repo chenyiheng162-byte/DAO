@@ -10,6 +10,7 @@ import { useQuery } from "@tanstack/react-query";
 
 import type { Elsewhere } from "@/components/network-switch";
 import { useCurveId } from "@/intuition/multivault";
+import { questAdmins } from "@/lib/constants";
 import { useNow } from "@/lib/use-now";
 
 import { formatEnd } from "./quest-dates";
@@ -29,13 +30,14 @@ export function useQuestElsewhere(id?: string): QuestElsewhere | undefined {
   // the default curve is the same one on both networks
   const curveId = useCurveId();
   const { key, graphqlUrl } = otherNetwork();
+  const admins = questAdmins(key);
   const { data } = useQuery({
     // apart from the "intuition" reads, which every transaction reads again
     queryKey: ["other-network", key, "quests"],
     queryFn: () =>
       gqlRequest<GetTriplesDetailedData, GetTriplesDetailedVars>(
         GET_TRIPLES_DETAILED,
-        questClaims(curveId),
+        questClaims(curveId, admins),
         graphqlUrl,
       )
         .then((answer) => answer ?? null)
@@ -49,7 +51,7 @@ export function useQuestElsewhere(id?: string): QuestElsewhere | undefined {
   const now = new Date(useNow(60_000));
   const quests = (data?.triples ?? []).flatMap(({ subject }) =>
     subject
-      ? [{ subject, ...questSchedule(subject.as_subject_triples, now) }]
+      ? [{ subject, ...questSchedule(subject.as_subject_triples, now, admins) }]
       : [],
   );
   const quest =
