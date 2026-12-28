@@ -71,7 +71,7 @@ export interface OnOtherNetworkProps extends Elsewhere {
   href?: string;
 }
 
-/** Offers what the other network has. The visitor still chooses (ADR 0181). */
+/** Offers what the other network has. The visitor still chooses (ADR 0185). */
 export function OnOtherNetwork({
   title,
   liveUntil,

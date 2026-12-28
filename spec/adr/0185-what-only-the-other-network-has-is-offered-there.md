@@ -1,4 +1,4 @@
-# 0181. What only the other network has is offered there
+# 0185. What only the other network has is offered there
 
 **Status:** Proposed (Claude, 2026-12-25), from
 [#120](https://github.com/intuition-box/DAO/issues/120).

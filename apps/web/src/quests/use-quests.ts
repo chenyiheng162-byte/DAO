@@ -343,7 +343,7 @@ export function useQuestAtom(termId: string | undefined) {
     error: !valid
       ? new Error(`Invalid quest id: ${termId ?? "(none)"}`)
       : atomQuery.error,
-    // read, and this network has no such atom (ADR 0181)
+    // read, and this network has no such atom (ADR 0185)
     isMissing: valid && atomQuery.data?.atom === null,
   };
 }

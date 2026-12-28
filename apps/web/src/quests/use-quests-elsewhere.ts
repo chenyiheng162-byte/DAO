@@ -22,7 +22,7 @@ export interface QuestElsewhere extends Elsewhere {
 
 /**
  * A quest missing here, by its address or, without one, the one running now
- * (ADR 0181). All parts of the page share one answer until the page reloads.
+ * (ADR 0185). All parts of the page share one answer until the page reloads.
  * Even a failure stands, unlike a read of this network (ADR 0184).
  */
 export function useQuestElsewhere(id?: string): QuestElsewhere | undefined {
