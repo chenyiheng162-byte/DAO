@@ -19,6 +19,7 @@ import { OnOtherNetwork } from "@/components/network-switch";
 import { useIsPeek } from "@/components/peek-context";
 import { useComposerHref } from "@/components/use-composer-href";
 import { WhenNear } from "@/components/when-near";
+import { LOCALE } from "@/lib/locale";
 import { useNow } from "@/lib/use-now";
 
 import { Countdown } from "./countdown";
@@ -229,7 +230,7 @@ function Opening({ start, onOpen }: { start: Date; onOpen: () => void }) {
       <Countdown target={start} onDone={onOpen} />
       <p className="mt-3 max-w-prose text-sm leading-relaxed text-muted">
         On{" "}
-        {start.toLocaleString(undefined, {
+        {start.toLocaleString(LOCALE, {
           weekday: "long",
           month: "long",
           day: "numeric",
