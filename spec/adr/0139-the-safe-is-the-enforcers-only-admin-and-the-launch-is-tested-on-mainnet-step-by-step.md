@@ -34,7 +34,7 @@ the Timelock's delay is 0, the Safe pauses the enforcer and upgrades it at once 
   the lead developer: the Safe schedules one quest, then one delegated vote, then the other paths
   of the stress test (#102), from small amounts.
 - The departure from `CLAUDE.md`'s rule that a change to a flow sending transactions runs on
-  13579 first is deliberate, and is to be confirmed with Jérémy: the only admin and every role
+  13579 first is deliberate, and is to be confirmed with Jeremie: the only admin and every role
   are the Safe's, and the Safe exists on 1155 only.
 
 ## Alternatives considered

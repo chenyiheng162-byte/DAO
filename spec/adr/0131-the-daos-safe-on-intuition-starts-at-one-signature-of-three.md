@@ -1,17 +1,17 @@
 # 0131 — The DAO's Safe on Intuition starts at one signature of three
 
-**Status:** Accepted (user and Jérémy, 2026-12-22)
+**Status:** Accepted (user and Jeremie, 2026-12-22)
 **Date:** 2026-12-22
 **Supersedes in part:** 0124 (a threshold of 2, and signers named later)
 **Follows:** 0110 (the upgradeable enforcer), 0124 (a new Safe on Intuition mainnet 1155)
 **Details:** `contracts/script/DeployQuestVoteEnforcer.s.sol` (`_checkSafe`, `MIN_SAFE_THRESHOLD`);
-the meeting of 2026-12-22 with Jérémy
+the meeting of 2026-12-22 with Jeremie
 
 ## Context
 
 ADR 0124 creates the DAO's Safe on Intuition mainnet 1155 with three signers and a threshold of 2,
 and the deploy script refuses a Safe that fewer than 2 signers drive. At the meeting of 2026-12-22,
-the user and Jérémy named the signers and chose speed while the DAO is being built: the contract
+the user and Jeremie named the signers and chose speed while the DAO is being built: the contract
 will change often in the weeks after the launch.
 
 The names are Trust Name Service names. Its registry on 1155,

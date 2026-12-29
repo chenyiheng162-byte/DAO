@@ -76,7 +76,7 @@ triple's cost.
 - Values and budget lines vote like quests: each round is a scheduled domain, and its items are
   entries `(item, best of, round)`. The app's claims `(value, is value of, intuition.box)` and
   `(line, is budget line of, intuition.box)` (`spec/plan/dao-app.md`, D6 and D10, "to confirm")
-  change shape, which Jérémy confirms.
+  change shape, which Jeremie confirms.
 - The Safe holds shares on every link. On 1155, the three links the graph batch created get the
   vault's minimum with the upgrade, and the schedule batch of each new scheduled domain backs its
   link.

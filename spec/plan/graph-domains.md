@@ -16,7 +16,7 @@ domain the Safe adds after the deployment works at once, with no upgrade and no 
 │   ├── Quest #1          is subdomain of    a scheduled domain: starts_on, ends_on held by an admin
 │   │   └── (entry, best of, Quest #1)       the votes
 │   └── Quest #2          is subdomain of
-├── Budget                is domain of root  a domain added later (to confirm with Jérémy)
+├── Budget                is domain of root  a domain added later (to confirm with Jeremie)
 │   └── Budget 2027-01    is subdomain of    a scheduled domain
 │       └── (line, best of, Budget 2027-01)  the votes
 └── ...
@@ -224,7 +224,7 @@ Until the Safe's batch lands, the Safe holds none of the tree's links, so no vot
 
 ## Open
 
-- **Values and budget lines as scheduled domains** (Jérémy): each round a node with dates, its
+- **Values and budget lines as scheduled domains** (Jeremie): each round a node with dates, its
   items `(item, best of, round)`, in place of `(value, is value of, intuition.box)` and
   `(line, is budget line of, intuition.box)` (`spec/plan/dao-app.md`, D6, D10, "to confirm").
 - **The contract's name:** the user renames it later.

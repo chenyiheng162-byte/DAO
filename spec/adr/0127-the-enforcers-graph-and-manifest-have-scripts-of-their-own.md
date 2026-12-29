@@ -13,7 +13,7 @@
 ## Context
 
 ADR 0126 leaves the graph to `setup-mainnet.ts` and fills the manifest from the chain.
-`setup-mainnet.ts` is Jérémy's script for mainnet: the quests' ontology, the first quests with
+`setup-mainnet.ts` is Jeremie's script for mainnet: the quests' ontology, the first quests with
 their schedules and rewards, and the values. The enforcer's deployment needs more from the graph:
 the DAO's triple `(DAO, of, intuition.box)` (ADR 0112), which neither network holds yet, and the
 delegation accounts' predicates (`has voting account`, `has delegation manager`), which the
@@ -98,7 +98,7 @@ named the contract its transaction created.
 ## Alternatives considered
 
 - **The DAO's triple and the predicates in `setup-mainnet.ts`**: one script on mainnet, but it
-  changes Jérémy's script beyond the enforcer's seam, and the testnet rehearsal would still need
+  changes Jeremie's script beyond the enforcer's seam, and the testnet rehearsal would still need
   another way to create the triple.
 - **The addresses copied from the deploy script's log**: ADR 0126 refuses values copied by hand.
 - **Each creation's transaction as forge's entry names it**: with the hashes written crosswise,
