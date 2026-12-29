@@ -8,11 +8,10 @@ import {
 import { Separator } from "@waveso/ui/separator";
 import { ArrowDown, ArrowUp } from "lucide-react";
 
+import { LOCALE } from "@/lib/locale";
 import { cn } from "@/lib/misc";
 
-import { ClaimPosition } from "./types";
-
-type Side = (typeof ClaimPosition)[keyof typeof ClaimPosition];
+import { ClaimPosition, type ClaimSide } from "./types";
 
 export interface ClaimRowProps {
   numPositionsFor: number;
@@ -24,7 +23,7 @@ export interface ClaimRowProps {
   currency: string;
   /** The visitor's own stake, as a display amount, if they hold a position. */
   userPosition?: string;
-  positionDirection?: Side;
+  positionDirection?: ClaimSide;
   /** Buttons shown above the stake summary, top right (Redeem now, clear). */
   actions?: ReactNode;
   /** Picked up by a drag: raised above the rows around it. */
@@ -33,7 +32,7 @@ export interface ClaimRowProps {
 }
 
 /** A tint toward the side the visitor holds, on the right of the card. */
-const heldTint = (side?: Side) =>
+const heldTint = (side?: ClaimSide) =>
   side === ClaimPosition.claimFor
     ? "bg-linear-to-r from-transparent to-primary/20"
     : "bg-linear-to-r from-transparent to-warning/20";
@@ -127,7 +126,7 @@ function PositionCount({
   count,
   held,
 }: {
-  side: Side;
+  side: ClaimSide;
   count: number;
   held: boolean;
 }) {
@@ -135,7 +134,7 @@ function PositionCount({
   const Arrow = isFor ? ArrowUp : ArrowDown;
   return (
     <span
-      aria-label={`${count.toLocaleString("en-US")} ${count === 1 ? "position" : "positions"} ${isFor ? "FOR" : "AGAINST"}`}
+      aria-label={`${count.toLocaleString(LOCALE)} ${count === 1 ? "position" : "positions"} ${isFor ? "FOR" : "AGAINST"}`}
       className={cn(
         "inline-flex h-9 w-16 items-center justify-center gap-1.5 rounded-lg border text-sm max-sm:flex-1",
         held
@@ -146,7 +145,7 @@ function PositionCount({
       )}
     >
       <Arrow aria-hidden className="size-4" />
-      {count.toLocaleString("en-US")}
+      {count.toLocaleString(LOCALE)}
     </span>
   );
 }
@@ -192,7 +191,7 @@ function StakeSplit({
           className="block size-8 rounded-full"
           style={{
             background: staked
-              ? `conic-gradient(var(--color-for) ${forShare}%, var(--color-against) 0)`
+              ? `conic-gradient(var(--primary) ${forShare}%, var(--warning) 0)`
               : "var(--neutral)",
             mask: "radial-gradient(farthest-side, #0000 calc(99% - 4px), #000 calc(100% - 4px))",
           }}
@@ -220,12 +219,12 @@ function StakeSplit({
           <Figure
             side="for"
             label="Depositors"
-            value={numPositionsFor.toLocaleString("en-US")}
+            value={numPositionsFor.toLocaleString(LOCALE)}
           />
           <Figure
             side="against"
             label="Depositors"
-            value={numPositionsAgainst.toLocaleString("en-US")}
+            value={numPositionsAgainst.toLocaleString(LOCALE)}
             align="end"
           />
         </dl>

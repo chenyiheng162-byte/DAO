@@ -39,11 +39,11 @@ import {
 } from "../delegation/manager-link";
 import {
   encodeManagerPublication,
-  encodePublication,
   type PublicationKind,
 } from "../delegation/publication";
 import type { QuestVoteEnforcerConfig } from "../delegation/quest-vote-enforcer";
-import { signDelegation, type SignedDelegation } from "../delegation/signing";
+import { REDEEMED_DELEGATION } from "../delegation/redeemed-votes";
+import type { SignedDelegation } from "../delegation/signing";
 import { userOpHash } from "../delegation/user-operation";
 import { deriveVotingAccount } from "../delegation/voting-account";
 
@@ -118,6 +118,7 @@ export const net = {
   /** Transaction hash (lowercase) → its sender, for `getTransaction`; a hash not listed fails. */
   txSenders: {} as Record<string, Address>,
   txReads: [] as string[],
+  receiptReads: [] as string[],
   receiptLogs: [] as Log[],
   /** The delegate signal's world: membership claims, each quest's entries, who holds what (`account:term`, lowercase), the reads made. */
   claims: [] as Array<{ term_id: Hex; subject: { data: string } }>,
@@ -170,6 +171,7 @@ export function resetNet(wallet: Address | undefined) {
     logsError: null,
     txSenders: {},
     txReads: [],
+    receiptReads: [],
     receiptLogs: [],
     claims: [],
     questEntries: {},
@@ -235,6 +237,30 @@ function entryPointLogs(tx: Sent): Log[] {
         ),
       }) as unknown as Log,
   );
+}
+
+/** A `RedeemedDelegation` log as the canonical DelegationManager emits it, for receipt-based attribution tests. */
+export function redeemedDelegationLog(
+  rootDelegator: Address,
+  redeemer: Address,
+  address: Address = FRAMEWORK.delegationManager,
+): Log {
+  const topics = encodeEventTopics({
+    abi: [REDEEMED_DELEGATION],
+    eventName: "RedeemedDelegation",
+    args: { rootDelegator, redeemer },
+  });
+  const data = encodeAbiParameters(REDEEMED_DELEGATION.inputs.slice(2), [
+    {
+      delegate: redeemer,
+      delegator: rootDelegator,
+      authority: `0x${"ff".repeat(32)}`,
+      caveats: [],
+      salt: 1n,
+      signature: "0x",
+    },
+  ]);
+  return { address, topics, data } as unknown as Log; // only address, topics and data are read by parseEventLogs
 }
 
 /** Records a sent transaction, its hash and its receipt logs (those a test set, else the EntryPoint's). */
@@ -306,6 +332,12 @@ export const fakeClient = {
     const from = net.txSenders[hash.toLowerCase()];
     if (!from) throw new Error("transaction not found");
     return { hash, from };
+  },
+  getTransactionReceipt: async ({ hash }: { hash: Hex }) => {
+    net.receiptReads.push(hash);
+    const logs = net.txLogs[hash.toLowerCase()];
+    if (!logs) throw new Error("receipt not found");
+    return { transactionHash: hash, logs };
   },
   call: async () => {
     if (net.callError) throw net.callError;
@@ -450,73 +482,6 @@ export const memoryKeyStorage = (): KeyStorage => ({
 });
 
 let rowCount = 0;
-
-/** A wallet-model delegation from `owner`'s voting account to `delegate`, signed and published (ADR 0047: the deprecated readers' tests). */
-export async function publishWalletDelegation(
-  config: QuestVoteEnforcerConfig,
-  owner: PrivateKeyAccount,
-  delegate: Address,
-  {
-    cap = 10n ** 18n,
-    domainId = config.collectionId,
-    expiresAt,
-  }: { cap?: bigint; domainId?: Hex; expiresAt?: bigint } = {},
-): Promise<SignedDelegation> {
-  const va = (await deriveVotingAccount(CHAIN, owner.address)).address;
-  net.owners[va] = owner.address;
-  const delegation = await signDelegation(
-    walletClientFor(owner),
-    buildDelegation({
-      config,
-      ownerVotingAccount: va,
-      ownerWallet: owner.address,
-      delegateWallet: delegate,
-      domainId,
-      capPerQuest: cap,
-      expiresAt,
-    }),
-    CHAIN,
-  );
-  net.rows.push({
-    tripleId: `0x${(++rowCount).toString(16).padStart(64, "0")}`,
-    createdAt: new Date(1_800_000_000_000 + rowCount).toISOString(),
-    creator: owner.address,
-    account: delegate,
-    description: encodePublication({ chainId: CHAIN, delegation }).description,
-  });
-  return delegation;
-}
-
-/** A wallet-model relay of `parent` from `carrier`'s wallet to `next` (ADR 0047: the deprecated readers' tests). */
-export async function publishWalletRelay(
-  config: QuestVoteEnforcerConfig,
-  carrier: PrivateKeyAccount,
-  parent: SignedDelegation,
-  next: Address,
-  { cap, domainId }: { cap?: bigint; domainId?: Hex } = {},
-): Promise<SignedDelegation> {
-  const relay = await signDelegation(
-    walletClientFor(carrier),
-    buildRelay({
-      config,
-      parent,
-      carrierWallet: carrier.address,
-      nextWallet: next,
-      capPerQuest: cap,
-      domainId,
-    }),
-    CHAIN,
-  );
-  net.rows.push({
-    tripleId: `0x${(++rowCount).toString(16).padStart(64, "0")}`,
-    createdAt: new Date(1_800_000_000_000 + rowCount).toISOString(),
-    creator: carrier.address,
-    account: next,
-    description: encodePublication({ chainId: CHAIN, delegation: relay })
-      .description,
-  });
-  return relay;
-}
 
 /** A wallet onboarded on the delegation account (spec/plan/delegation-account.md "Setup"). */
 export type Member = {

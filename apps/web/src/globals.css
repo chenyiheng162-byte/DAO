@@ -40,6 +40,12 @@ body {
   touch-action: pan-y pinch-zoom;
 }
 
+/* the browser's own parts, its scrollbars and date pickers, follow the system
+   as Paper and Graphite do */
+html {
+  color-scheme: light dark;
+}
+
 * {
   -webkit-tap-highlight-color: transparent;
 }
@@ -48,7 +54,7 @@ body {
   background: rgb(141 241 201 / 0.3);
 }
 
-/* Hero glow, as on intuition.box: the brand mint over Wave's indigo. */
+/* Hero glow, as on Intuition Box: the brand mint over Wave's indigo. */
 @utility bg-hero-glow-mint {
   background-image:
     radial-gradient(
@@ -70,7 +76,7 @@ body {
     50% -126px;
 }
 
-/* Title gradient used for page heroes on intuition.box. */
+/* Title gradient used for page heroes on Intuition Box. */
 @utility ib-title {
   @apply bg-linear-to-br from-contrast from-15% to-muted to-85% bg-clip-text text-transparent;
 }
