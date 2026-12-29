@@ -29,7 +29,7 @@ import {
   scheduleWitnessCandidates,
   type ScheduleTriple,
 } from "@intuition-box/core/quests/schedule";
-import { getAddress, isAddress, isAddressEqual, type Hex } from "viem";
+import { isAddressEqual, type Hex } from "viem";
 
 import {
   DELEGATION_CHAIN_ID,
@@ -212,14 +212,12 @@ export function useOwnVote({
         wallet,
         questId,
         entryOf: witness.entryOf,
-        // the path QuestVoteEnforcer is given on every link, read on it (ADR 0154) once the planner needs it (ADR 0191)
+        // the path QuestVoteEnforcer is given on every link, read on it (ADR 0154) once the planner needs it (ADR 0191), its links tried with the admins the manifest names (ADR 0192)
         votePath: () =>
           readVotePath(client, {
             config,
             questId,
-            admins: QUEST_ADMINS.filter((a) => isAddress(a)).map((a) =>
-              getAddress(a),
-            ),
+            admins: deployment.admins,
           }),
         slippageBps: DEFAULT_SLIPPAGE_BPS,
         withdrawnFirst,

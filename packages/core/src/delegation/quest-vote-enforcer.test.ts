@@ -99,6 +99,7 @@ describe("questVoteEnforcerDeployment: the per-chain manifest (ADR 0014)", () =>
       predicates: { hasVotingAccountId: null, hasDelegationManagerId: null },
       timelock: null,
       pauser: null,
+      admins: [],
     });
   });
 
@@ -259,7 +260,61 @@ describe("questVoteEnforcerDeployment: the DAO level, the Timelock and the pause
   });
 });
 
+describe("questVoteEnforcerDeployment: the enforcer's admins (ADR 0192)", () => {
+  const load = (m: unknown) =>
+    questVoteEnforcerDeployment(
+      13579,
+      { 13579: m },
+      { multivault: MULTIVAULT },
+    );
+  // A placeholder: never a listed admin.
+  const SAFE: Address = "0x5afe5afe5afe5afe5afe5afe5afe5afe5afe5afe";
+
+  it("reads the admins the manifest names, checksummed, in its order", () => {
+    expect(
+      load({ ...manifest, admins: [SAFE.toLowerCase(), ADMIN] }),
+    ).toMatchObject({
+      kind: "deployed",
+      admins: [getAddress(SAFE), getAddress(ADMIN)],
+    });
+  });
+
+  it("names none when the manifest lists none", () => {
+    expect(load(manifest)).toMatchObject({ kind: "deployed", admins: [] });
+    expect(load({ ...manifest, admins: [] })).toMatchObject({
+      kind: "deployed",
+      admins: [],
+    });
+  });
+
+  it.each([
+    ["a zero admin", [SAFE, zeroAddress]],
+    ["an admin that is not an address", [SAFE, "the Safe"]],
+    ["admins that are not a list", SAFE],
+  ])("refuses a manifest with %s, naming the field", (_label, bad) => {
+    expect(load({ ...manifest, admins: bad })).toMatchObject({
+      kind: "invalid",
+      reason: expect.stringContaining("admins"),
+    });
+  });
+});
+
 describe("shipped manifests", () => {
+  it("each name the enforcer's admins, the ones a vote's path is tried with (ADR 0192)", () => {
+    for (const [chainId, json] of Object.entries(ENFORCER_MANIFESTS)) {
+      const network = Object.values(INTUITION_NETWORKS).find(
+        (n) => n.chain.id === Number(chainId),
+      );
+      const result = questVoteEnforcerDeployment(
+        Number(chainId),
+        { [chainId]: json },
+        { multivault: network!.multivault },
+      );
+      assert(result.kind === "deployed", `manifest for ${chainId}`);
+      expect(result.admins.length, `admins of ${chainId}`).toBeGreaterThan(0);
+    }
+  });
+
   it("are each valid for their chain and its vault", () => {
     for (const [chainId, json] of Object.entries(ENFORCER_MANIFESTS)) {
       const network = Object.values(INTUITION_NETWORKS).find(

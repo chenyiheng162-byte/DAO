@@ -141,8 +141,9 @@ and #113 has the Safe's scheduling batch back a quest's link. The rest comes aft
 - **`packages/core`**
   - `domain-tree.ts` (new): reads, from the enforcer and the MultiVault on chain, the path of a
     vote on a quest, the quests then the DAO (ADR 0134), and for each hop the first listed admin
-    who holds its link on the default curve. Reading a deeper tree from the indexer, and a
-    snapshot's leaves, root and proofs, are not built yet.
+    who holds its link on the default curve, among the admins the manifest names (ADR 0192).
+    Reading a deeper tree from the indexer, and a snapshot's leaves, root and proofs, are not
+    built yet.
   - `quest-vote-enforcer.ts`: the new terms and args, the only ones the app signs and sends: the
     app speaks to one enforcer, v3 (ADR 0168).
   - `manager-link.ts` and `chain-verification.ts`: the manager link names the DAO, at the most

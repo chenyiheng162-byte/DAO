@@ -72,6 +72,8 @@ const deployment = loadQuestVoteEnforcer(CHAIN, INTUITION.multivault);
 if (deployment.kind !== "deployed")
   throw new Error("the testnet manifest ships with the app");
 const config = deployment.config;
+// the path's links are tried with the admins the manifest names, here its first (ADR 0192)
+const [PATH_ADMIN] = deployment.admins;
 
 const DAY = 86_400n;
 const NOW = 1_800_000_000n;
@@ -102,10 +104,11 @@ function quest({ own }: { own: bigint }) {
   net.block = NOW;
   net.reads = {
     getBondingCurveConfig: () => ({ registry: ADMIN, defaultCurveId: 1n }),
-    isAdmin: ({ args }) => args?.[0] === ADMIN,
+    isAdmin: ({ args }) => args?.[0] === ADMIN || args?.[0] === PATH_ADMIN,
     getShares: ({ args }) => {
       const [account, term] = args as [Address, Hex]; // getShares(account, term, curve)
-      if (account === ADMIN) return 1n;
+      // the setting's admin holds the schedule; both hold the path's links
+      if (account === ADMIN || account === PATH_ADMIN) return 1n;
       if (account === DELEGATE.address && term === T1) return own;
       return 0n;
     },
@@ -181,7 +184,7 @@ describe("useDelegateVote: the delegate’s carried voices on a quest (spec/plan
     ]);
   });
 
-  it("gives the enforcer the path the app reads on it, on every link of the voice: up to the DAO, each hop the listed admin's (ADR 0154)", async () => {
+  it("gives the enforcer the path the app reads on it, on every link of the voice: up to the DAO, each hop a listed admin the manifest names (ADRs 0154, 0192)", async () => {
     quest({ own: 5n });
     await publishDelegation(config, OWNER, DELEGATE.address);
     const { result } = render(OPEN);
@@ -204,11 +207,11 @@ describe("useDelegateVote: the delegate’s carried voices on a quest (spec/plan
       const [args] = decodeAbiParameters(ARGS_ABI, caveat.args);
       return { path: args.path, hopAdmins: args.hopAdmins };
     });
-    // no admin holds a link on the fake network, so each hop names the listed admin
+    // the setting's admin holds each link too: the hops name the manifest's (ADR 0192)
     expect(paths).toEqual(
       chain.map(() => ({
         path: [config.collectionId, DAO],
-        hopAdmins: [ADMIN, ADMIN],
+        hopAdmins: [PATH_ADMIN, PATH_ADMIN],
       })),
     );
   });

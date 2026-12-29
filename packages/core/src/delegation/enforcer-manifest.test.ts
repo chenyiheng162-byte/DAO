@@ -323,7 +323,7 @@ describe("enforcerManifest: the manifest the app reads, from the deployment (ADR
     hasDelegationManagerId: HAS_DELEGATION_MANAGER,
   };
 
-  it("is read back by the app as the proxy's deployment, with the DAO level, the Timelock and the pauser", () => {
+  it("is read back by the app as the proxy's deployment, with the DAO level, the Timelock, the pauser and the admins", () => {
     const manifest = enforcerManifest({
       chainId: CHAIN_ID,
       broadcast,
@@ -356,6 +356,8 @@ describe("enforcerManifest: the manifest the app reads, from the deployment (ADR
       predicates,
       timelock: TIMELOCK,
       pauser: SAFE,
+      // the admins a vote's path is tried with (ADR 0192)
+      admins: [ADMIN, OTHER],
     });
   });
 
