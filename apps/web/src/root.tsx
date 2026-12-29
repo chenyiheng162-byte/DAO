@@ -15,10 +15,13 @@ import { parse } from "cookie";
 import { useAccount, useSwitchChain } from "wagmi";
 
 import { ErrorPage } from "@/components/error-page";
+import { LoadingBar } from "@/components/loading-bar";
 import { Providers } from "@/components/providers";
 import { RootLayout, SIDEBAR_COOKIE } from "@/components/root-layout";
 import { getEnv } from "@/lib/env.server";
+import { Leaving } from "@/lib/leaving";
 import { withRequestNetwork } from "@/lib/network.server";
+import { skipQueryChanges } from "@/lib/skip-query-changes";
 import { RenderedAt } from "@/lib/use-now";
 import { readWalletState } from "@/lib/wallet-state.server";
 
@@ -30,14 +33,22 @@ import "./globals.css";
 
 // where the app is served: link previews and the canonical address point here
 const SITE_URL = "https://dao.intuition.box";
-const TITLE = "intuition.box DAO";
+const TITLE = "Intuition Box DAO";
 const DESCRIPTION =
-  "Members decide what intuition.box stands for, who its members are and where its budget goes, with claims and stakes on the Intuition graph.";
+  "Members decide what Intuition Box stands for, who its members are and where its budget goes, with claims and stakes on the Intuition graph.";
 const OG_IMAGE = `${SITE_URL}/og.png`;
 
-export const meta: Route.MetaFunction = ({ loaderData }) => {
+/** What the browser's tab says when the whole page fails. */
+const failureName = (error: unknown) =>
+  isRouteErrorResponse(error) && error.status === 404
+    ? "Page not found"
+    : "Error";
+
+export const meta: Route.MetaFunction = ({ loaderData, error }) => {
   return [
-    { title: loaderData ? TITLE : `Error | ${TITLE}` },
+    {
+      title: loaderData ? TITLE : `${failureName(error)} · ${TITLE}`,
+    },
     { name: "description", content: DESCRIPTION },
     // the browser's bar matches the page: Paper's white or Graphite's page
     {
@@ -52,7 +63,7 @@ export const meta: Route.MetaFunction = ({ loaderData }) => {
     },
     { property: "og:type", content: "website" },
     { property: "og:url", content: SITE_URL },
-    { property: "og:site_name", content: "Intuition.box" },
+    { property: "og:site_name", content: "Intuition Box" },
     { property: "og:title", content: TITLE },
     { property: "og:description", content: DESCRIPTION },
     { property: "og:image", content: OG_IMAGE },
@@ -104,6 +115,8 @@ export async function loader({ request }: Route.LoaderArgs) {
   };
 }
 
+export const shouldRevalidate = skipQueryChanges;
+
 /**
  * The document around every page, the error page included. Paper and
  * Graphite follow the system: Wave UI's themes read prefers-color-scheme.
@@ -132,12 +145,15 @@ export function Layout({ children }: { children: ReactNode }) {
 export default function App({ loaderData }: Route.ComponentProps) {
   return (
     <RenderedAt value={loaderData.renderedAt}>
+      <LoadingBar />
       <Toaster position="top-right" />
       <Providers
         walletConnectProjectId={loaderData.env.WALLETCONNECT_PROJECT_ID}
         walletState={loaderData.walletState}
       >
-        <AppLayout sidebarOpen={loaderData.sidebarOpen} />
+        <Leaving>
+          <AppLayout sidebarOpen={loaderData.sidebarOpen} />
+        </Leaving>
       </Providers>
     </RenderedAt>
   );

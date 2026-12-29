@@ -13,7 +13,7 @@ The DAO's app is deployed as one Docker container, built from the `Dockerfile` a
 
 <Facts>
   <Fact value="8080" label="port the container listens on" />
-  <Fact value="26.7.0" label="Node, which builds and serves the app" />
+  <Fact value="26.15.1" label="Node, which builds and serves the app" />
   <Fact value="1.3.13" label="bun, which installs the packages" />
   <Fact value="30 s" label="between two health checks on /" />
 </Facts>
@@ -147,6 +147,8 @@ The DAO's funds are in two Safe accounts on Ethereum mainnet, so the server read
 - **When a read fails,** the pages still show. The last good answer is served when there is one. Otherwise the home page and the budget leave the figure out with a sentence, and the treasury page lists what could not be read.
 - **The Safe Transaction Service has a quota without a key,** which is why each Safe's transfers are kept 30 minutes.
 - **The cache is in memory,** so it is empty after a restart and is not shared between instances.
+
+The home reads four more places from the server, all with no key and nothing to set: the community's Google calendar (kept 30 minutes), GitHub's search across `intuition-box` (10 minutes), Discord's invitation (5 minutes) and the blog's feed on Medium (1 hour). One that is down leaves its own tile without an answer.
 
 ## Deploying the Quest publisher
 

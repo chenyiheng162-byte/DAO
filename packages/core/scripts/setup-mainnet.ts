@@ -1,5 +1,5 @@
 /**
- * Sets the intuition.box DAO up on Intuition MAINNET (1155), from one OWS
+ * Sets the Intuition Box DAO up on Intuition MAINNET (1155), from one OWS
  * wallet: the quest ontology's atoms, the first two quests with their schedule
  * and reward, and the DAO's values. The enforcer is deployed by
  * `contracts/script/DeployQuestVoteEnforcer.s.sol` (ADR 0126), its graph set
