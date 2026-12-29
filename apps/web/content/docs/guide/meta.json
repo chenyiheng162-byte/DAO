@@ -2,6 +2,7 @@
   "title": "Using the app",
   "pages": [
     "index",
+    "home",
     "a-week",
     "voting",
     "entries",
@@ -12,6 +13,7 @@
     "budget",
     "treasury",
     "activity",
+    "inbox",
     "faq"
   ]
 }
