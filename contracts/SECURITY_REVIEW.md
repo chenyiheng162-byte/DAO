@@ -5756,3 +5756,224 @@ The fork suites did not run again: no source, script or fork test changes.
 - [ ] N-6, on pull request #112.
 - [ ] On pull request #111: a case that sends `handleOps` with the gas the app sends (N-2).
 - [ ] Before the Safe signs, the conditions of the passes above stand.
+
+## A vote's gas in the launch's fork suite: the grid of ADR 0190, and each vote cast as the app sends it (2026-12-29, spec ADR 0190)
+
+**Commit:** on `feat/vote-args-path` after `a8fc71de` (pull request #111)
+**Author:** Claude
+**Scope:** `test/fork/MainnetLaunch.fork.t.sol` and `test/fork/DelegationFork.sol`. No source,
+script or deploy path changes: the bytecode is the one the pass of `36d0f751` reviewed. The section
+also covers the gas tests `a5191172` added to the same suite with the app's new call gas, which had
+no section here.
+
+### What is done with N-2
+
+| The pass asks | What is done |
+| --- | --- |
+| Cast `depositBatch` | Every voice of the eleven gas tests is one `depositBatch`, in the two older tests too |
+| Cast each vote once at the app's limits | Each vote that fits is searched, then cast as the app sends it. Every owner then holds shares on every entry. Every leaf is checked as used, but in the three single votes of each of the two older tests, which check the shares only |
+| Add a case that calls `handleOps` with the gas the app sends | Every cast is one: the operation the app builds, in a `handleOps` given the gas the app gives its transaction and no more. Two new tests put eight owners' voices in one user operation, the number N-1 names, delegated then relayed, on a quest and on the deepest path. A third puts three of the largest voices in one |
+| Say which state is measured | "The state measured", below |
+| Change the constants in the commit that changes the app's | `a5191172` changed the app's call gas and the suite's copy of it together. The suite's copy of the transaction's sum is new here; the app's sum is `a1b84111`'s and does not change |
+
+### The eleven tests
+
+They sit under "A vote's gas on a quest and on the deepest path". For each of its votes, a test:
+
+1. searches the least call gas limit under which the user operation casts the vote, and asserts
+   that the app gives at least that (`buildVotesCall` in `vote.ts`);
+2. builds the operation as the app does, and searches the least gas of a `handleOps` transaction
+   that casts it;
+3. sends that transaction with the gas the app gives it (`buildHandleOpsCall` in
+   `user-operation.ts`), and asserts that it lands, that the operation succeeds and that the stakes
+   are placed.
+
+The last two tests of the table do otherwise, as their rows say.
+
+| Test | Votes | From |
+| --- | --- | --- |
+| `test_Launch_AVoteOnAQuestFitsTheGasTheAppGivesIt` | The own vote, a delegated vote, a relayed vote and two relayed voices, on quest 1 | `2005c120`. `depositBatch` and steps 2 and 3 are new |
+| `test_Launch_AVoteOnTheDeepestPathFitsTheGasTheAppGivesIt` | The same four, eight hops below the DAO | `2005c120`. The same are new |
+| `test_Launch_ALongerChainFitsTheGasTheAppGivesIt` | One voice of 3, 4, 6 and 8 links on one entry, and of 8 links AGAINST | `a5191172`. Steps 2 and 3 are new: its cast gave `handleOps` no gas of its own |
+| `test_Launch_AVoiceOnMoreEntriesFitsTheGasTheAppGivesIt` | One voice of 3 links on 7, 10 and 32 entries, on 32 AGAINST, and of 8 links on 32 | `a5191172`. The same are new |
+| `test_Launch_TwoLargerVoicesInOneOperationFitTheGasTheAppGivesThem` | Two voices of 6 links on 10 entries, and of 8 links on 32 | `a5191172`. The same are new |
+| `test_Launch_ThreeOfTheLargestVoicesInOneOperationFitTheGasTheAppGivesThem` | Three voices of 8 links on 32 entries | New |
+| `test_Launch_TheVaultsFirstDepositOfAnEpochFitsTheGasTheAppGivesIt` | One voice of 3 links on 1 entry, and of 8 links on 32, each the vault's first deposit of an epoch, from a wallet that deposited 60 days before | New |
+| `test_Launch_SeveralOwnersVoicesInOneOperationAreCastAsTheAppSendsThem` | Eight owners' voices on quest 1, delegated (2 links), then relayed (3 links) | New |
+| `test_Launch_SeveralOwnersVoicesOnTheDeepestPathAreCastAsTheAppSendsThem` | The same, eight hops below the DAO | New |
+| `test_Launch_TheLargestVoiceAgainstIsNotCastUnderTheGasTheAppGivesIt` | One voice of 8 links on 32 entries, all AGAINST. It asserts that the vote needs more call gas than the app gives, sends it as the app would, and asserts that the transaction lands, that the operation fails, that no entry gets a stake and that the leaf stays unused | `a5191172`. The send through a `handleOps` of the app's gas is new |
+| `test_Launch_AVoteThatPassesTheAppsRunUnderItsLimitIsCast` | The own vote on 1 entry and one voice of 8 links on 32. It asserts that the app's run under the limit (`simulateRedemption`) needs at least the operation's call gas, and at most 10,000 more | `a5191172`. Its searches now fail when nothing fails |
+
+### The state measured
+
+- **The chain.** A local fork of 1155 at block 13,158,143. The suite runs at the block its RPC
+  serves, or at `INTUITION_MAINNET_FORK_BLOCK`. The enforcer is the v3 the deploy script deploys on
+  the fork, behind its proxy. The graph is 1155's, with the three links of the tree backed as the
+  Safe's batch backs them.
+- **The sessions.** Quest 1, two hops below the DAO, unless a row says "8 hops": a session the test
+  files eight hops below the DAO, the deepest path the enforcer takes.
+- **The wallets and the entries.** Wallets that never deposited, and entries the test creates and
+  nobody staked on: each stake is the first on its entry, the costlier one. One test takes the
+  costliest state of the vault's bookkeeping instead ("The vault's bookkeeping by epoch", below).
+- **The votes.** One `depositBatch` a voice, FOR unless a row says AGAINST. No link carries a
+  snapshot root: the app signs none (ADR 0159).
+- **The transactions.** Each test runs in isolate mode, where every call the test makes is a
+  transaction of its own: the first read of an account or of a slot costs what it costs on chain,
+  and a transaction pays for its data. Forge adds a transaction's 21,000 to the gas a call is
+  given, so a transaction of gas T is a call given T less 21,000. Each test checks first that a
+  call gets its gas less its data's (`_assertACallGetsItsGasLessItsDatas`).
+- **The searches.** A search halves the distance between a gas that fails and one that passes until
+  it is under 1,000, so a figure is at most 1,000 above the true least. A search in which nothing
+  fails measured nothing, and fails the test. Each probe runs on a copy of the fork and gives back
+  the memory it used (`givesItsMemoryBack`): a test's memory otherwise grows with every probe and
+  its cost with the square of it, and forge gives a test 1,073,741,824 gas. The heaviest of the
+  eleven uses 507,341,538.
+- **Not counted.** The gas of posting a transaction's data to the parent chain, which forge and
+  anvil do not charge ("The gas of posting the data", below).
+
+### Measures
+
+"To spare" is the gas the app sends less the least gas of the transaction. "Posting the data" is
+read on 1155 and is no part of the other columns (below).
+
+| Vote | Least call gas | The app gives | Least gas of the transaction | The app sends | To spare | Posting the data |
+| --- | --- | --- | --- | --- | --- | --- |
+| The own vote, 1 link | 497,069 | 1,500,000 | 1,652,604 | 2,115,225 | 462,621 | 9,799 |
+| A delegated vote, 2 links | 753,906 | 1,500,000 | 1,667,354 | 2,127,733 | 460,379 | 11,617 |
+| A relayed vote, 3 links | 947,265 | 1,500,000 | 1,681,935 | 2,140,217 | 458,282 | 13,019 |
+| Two relayed voices, 3 links each | 1,689,453 | 2,500,000 | 2,769,244 | 3,217,987 | 448,743 | 16,767 |
+| 8 hops: the own vote | 611,328 | 1,500,000 | 1,658,149 | 2,120,481 | 462,332 | 11,461 |
+| 8 hops: a delegated vote | 932,616 | 1,500,000 | 1,678,885 | 2,138,257 | 459,372 | 13,331 |
+| 8 hops: a relayed vote | 1,190,429 | 1,500,000 | 1,699,217 | 2,155,949 | 456,732 | 14,950 |
+| 8 hops: two relayed voices | 2,125,976 | 2,500,000 | 2,803,746 | 3,249,487 | 445,741 | 18,724 |
+| 1 voice, 3 links, 1 entry | 947,265 | 1,500,000 | 1,681,932 | 2,140,205 | 458,273 | 13,028 |
+| 1 voice, 4 links, 1 entry | 1,140,625 | 1,700,000 | 1,903,390 | 2,359,089 | 455,699 | 14,733 |
+| 1 voice, 6 links, 1 entry | 1,527,343 | 2,100,000 | 2,345,684 | 2,796,904 | 451,220 | 17,832 |
+| 1 voice, 8 links, 1 entry | 1,914,062 | 2,500,000 | 2,788,434 | 3,234,719 | 446,285 | 20,663 |
+| 1 voice, 8 links, 1 entry, AGAINST | 1,926,757 | 2,500,000 | 2,788,434 | 3,234,719 | 446,285 | 20,689 |
+| 1 voice, 3 links, 7 entries | 1,579,101 | 2,160,000 | 2,379,940 | 2,836,336 | 456,396 | 16,620 |
+| 1 voice, 3 links, 10 entries | 1,894,531 | 2,490,000 | 2,729,358 | 3,184,347 | 454,989 | 18,525 |
+| 1 voice, 3 links, 32 entries | 4,273,437 | 4,910,000 | 5,288,602 | 5,736,631 | 448,029 | 30,670 |
+| 1 voice, 3 links, 32 entries, AGAINST | 4,415,038 | 4,910,000 | 5,288,635 | 5,736,703 | 448,068 | 30,592 |
+| 1 voice, 8 links, 32 entries | 5,646,484 | 5,910,000 | 6,483,282 | 6,910,073 | 426,791 | 38,254 |
+| 2 voices, 6 links, 10 entries | 4,650,390 | 5,680,000 | 6,223,055 | 6,647,113 | 424,058 | 29,631 |
+| 2 voices, 8 links, 32 entries | 10,274,413 | 11,320,000 | 12,381,389 | 12,757,650 | 376,261 | 47,811 |
+| 3 voices, 8 links, 32 entries | 14,911,132 | 16,730,000 | 18,290,316 | 18,605,311 | 314,995 | 55,758 |
+| 8 owners' voices, delegated, 2 links | 4,693,359 | 8,500,000 | 9,177,234 | 9,584,423 | 407,189 | 29,770 |
+| 8 owners' voices, relayed, 3 links | 6,155,273 | 8,500,000 | 9,302,758 | 9,684,475 | 381,717 | 37,976 |
+| 8 hops: 8 owners' voices, delegated | 5,776,366 | 8,500,000 | 9,273,115 | 9,668,519 | 395,404 | 31,536 |
+| 8 hops: 8 owners' voices, relayed | 7,756,835 | 8,500,000 | 9,448,976 | 9,810,523 | 361,547 | 39,578 |
+| The vault's first deposit of an epoch: 3 links, 1 entry | 1,019,531 | 1,500,000 | 1,681,932 | 2,140,205 | 458,273 | 13,019 |
+| The vault's first deposit of an epoch: 8 links, 32 entries | 5,718,750 | 5,910,000 | 6,483,275 | 6,910,061 | 426,786 | 38,236 |
+
+- **The call.** Every row fits what the app gives. The nearest is the largest voice as the vault's
+  first deposit of an epoch, which keeps 191,250; on the deepest path it is the relayed vote, which
+  keeps 309,571.
+- **The transaction.** Every row is cast under what the app sends. The nearest is three of the
+  largest voices, with 314,995 to spare. The three figures for eight owners' voices that the pass
+  also measured are within 686 of its own (9,177,177, 9,302,559 and 9,448,290), where the app's sum
+  before `a1b84111` sent 9,010,000.
+- **The least gas of a transaction follows its operation's limits, not what the call uses.** The
+  EntryPoint refuses to start a call it cannot give its whole limit, so a vote AGAINST or in the
+  vault's costliest state needs the same transaction as the same vote without.
+- **One voice does not fit, as ADR 0190 says:** 8 links on 32 entries, all AGAINST, needs 6,027,343
+  where the app gives 5,910,000. Sent as the app would send it, the transaction lands and the
+  EntryPoint reports the operation as failed: no entry gets a stake, and the delegation stays
+  unused. The app runs a vote under its limit first and sends nothing when that run fails.
+- **The app's run needs a little more than the operation:** 500,976 for 497,069 on the own vote,
+  and 5,650,390 for 5,646,484 on the largest voice. A vote that passes the run is cast.
+
+### The vault's bookkeeping by epoch
+
+The pass found that the vault's state moves a vote's gas most. The vault keeps its books by epoch:
+30 at the fork's block. A relayed voice of 3 links on 1 entry needs 947,265 from a wallet that
+never deposited, in an epoch others opened. It needs 1,019,531, so 72,266 more, when it is the
+vault's first deposit of an epoch and comes from a wallet that deposited in an earlier one. The
+test makes that state: the owner votes, the Safe schedules quest 1 again 60 days later, the entries
+are created, and only then do the 60 days pass, so that the measured voice is the first deposit
+after them.
+
+Two probes on a copy, not kept, split the 72,266: 64,453 for a wallet that never deposited making
+the vault's first deposit of an epoch, and 8,789 for a wallet that deposited 60 days earlier in an
+epoch others opened. The first is paid once an epoch, by whoever deposits first on any term: in the
+second probe the Safe's schedule and the creation of the entries had opened the epoch, and the
+voice paid the 8,789 only.
+
+### The gas of posting the data
+
+By Nitro's design 1155 takes the gas of posting a transaction's data to the parent chain out of
+the transaction's gas limit, and forge and anvil do not. The app's sum does not count it (ADR
+0190), so each "to spare" above has to cover it.
+
+`NodeInterface.gasEstimateL1Component` on 1155, at block 13,161,342 on 2026-12-29, was asked for
+the calldata of each transaction of the table, printed by the suite on a copy. It answers 9,799
+for the own vote on a quest and 55,758 for three of the largest voices, at a base fee of 10,000,000
+wei. Each transaction has at least 5.6 times that to spare, three of the largest voices being the
+nearest (314,995 for 55,758), and the own vote has 47 times. These are read-only calls and no
+transaction was sent on 1155: as in the pass, nothing here checks on a live chain that the node
+charges the part it estimates.
+
+### What the cases pin
+
+Ten mutants of the suite's own sums and plumbing, each on a copy, against the eleven tests:
+
+| Mutant | Tests that fail |
+| --- | --- |
+| The transaction's gas without its data's gas | 3: eight relayed voices on the deepest path, two of the largest voices, three of the largest. Each on "handleOps reverts under the gas the app sends" |
+| The call's limit in place of `callReserve` | 1: three of the largest voices |
+| Both, the app's sum before `a1b84111` | 7 |
+| A verification limit of 100,000 in place of 300,000 | 3, the same as the first row, each with `FailedOp(0, "AA26 over verificationGasLimit")` |
+| `callReserve` without the EntryPoint's 10,000 | None |
+| The sum without `HANDLE_OPS_OVERHEAD`, 150,000 | None |
+| The sum without `HANDLE_OPS_OVERHEAD` and the pre-verification gas, 210,000 together | None |
+| One test without its isolate line | That test, on "a call is not given its gas less its data's" |
+| `handleOps` given no gas of its own | 9, on "the transaction casts the vote whatever its gas" |
+| A search that ignores the call's limit | 11, on "the vote passes whatever its gas" |
+
+- **Pinned:** the data's gas and the 64ths held back from the call's limit, the two terms
+  `a1b84111` added, and the verification limit. Three of the largest voices alone pin
+  `callReserve`. A further probe puts the verification of that operation between 130,000 and
+  150,000 gas, of the 300,000 the app gives.
+- **Not pinned:** the 150,000, the 60,000 and the 10,000. The nearest transaction has 314,995 to
+  spare, more than the three add up to, so no case of the suite tells whether they are needed.
+- **The suite's sums are copies kept by hand.** A change of `vote.ts` or of `user-operation.ts`
+  alone fails nothing here, as the pass says of the three older constants. Checked once, and not
+  kept as a test: for the calldata of each of the 27 transactions of the table, `intrinsicGas`,
+  `callReserve` and the three constants of `user-operation.ts` give the gas the suite sends.
+
+### `DelegationFork.sol`
+
+`_opUnder` is split in two, so that a test can send a signed operation under a gas of its own:
+`_signedOp` builds and signs the one operation, and `_opOutcome` reads what the EntryPoint logged
+for it. `_opUnder` calls them around the `handleOps` it sent before, and the pre-verification gas
+of every operation, 60,000, is now a named constant. The other suites send what they sent, and pass
+with the counts of the pass.
+
+### Runs
+
+| Check | Result |
+| --- | --- |
+| `forge build --force --deny warnings` | No warning |
+| `forge test`, on local forks of 1155 at block 13,158,143 and of 13579 at block 10,554,497 | 13 suites: 531 pass, 0 fail, 3 skipped. The fork suites: `MainnetLaunch` 51 and 2 skipped, `DelegationManager` 38 and 1 skipped, `QuestVoteEnforcer` 51, `DeployQuestVoteEnforcer` 20, `MultiVault` 8, `RaiseUpgradeDelay` 4 |
+| The three skips | `test_Fork_OpenFinding_L3_NoDelegatedVoteBetweenTwoSchedulesOfOneAdmin` (the open finding L-3), `test_Deployed_TheCodeIsTheBuildsAndTheSettingsThePins` (`LAUNCH_ENFORCER` is not set: v3 is not deployed) and `test_RevertWhen_TheGraphIsNotCreatedYet` (the graph exists at the fork's block) |
+| The eleven gas tests alone, on the final files | 11 pass, with the figures of the full run |
+| `forge coverage --no-match-path 'test/fork/*' --report summary` | 359 pass. `src/QuestVoteEnforcer.sol` 100%: lines 246/246, statements 321/321, branches 54/54, functions 46/46. The gas tests skip themselves in a coverage build |
+| Ten mutants, on a copy | The table above |
+| The app's sum against the suite's, 27 transactions | Equal for each |
+| `forge fmt --check`, on copies of the two files | No line this commit adds would change. Two older lines of `MainnetLaunch.fork.t.sol` would |
+| `bun run typecheck`, `lint`, `format:check`, `test`, `build` | Each exits 0: `packages/core` 1,246 pass and 67 skipped, `apps/web` 1,299 pass |
+
+Slither and the storage layout check did not run again: no source changes.
+
+### Open
+
+- [ ] A `contract-reviewer` pass of these tests and of the test of `c39a1e64`.
+- [ ] The 150,000, the 60,000 and the 10,000 of the transaction's sum are pinned by no case.
+- [ ] The app's sum does not count the gas of posting the data on 1155. ADR 0190 leaves it
+      undecided, and the nearest transaction of the suite has 5.6 times that gas to spare today.
+- [ ] One voice does not fit the call gas of ADR 0190: 8 links on 27 entries or more, all AGAINST.
+      The app refuses it before it sends anything.
+- [ ] On the deepest path the suite measures chains of up to three links: the app votes on quests
+      only (ADR 0190).
+- [ ] N-5, at the next change of the source, and N-6, on pull request #112.
+- [ ] Before the Safe signs, the conditions of the passes above stand.
