@@ -5151,3 +5151,28 @@ not the code a deployment runs.
 - [ ] Before the Safe signs, the conditions of the passes above stand: the deployed mode passes
       from the reviewed commit on a fork taken after the real deployment and before the Safe's
       batch.
+
+## The lead developer's decisions on ADR 0169, J-1's guard and H-2 (2026-12-29, spec ADRs 0169, 0188)
+
+**Commit:** on `feat/graph-domains` after `2005c120` (pull request #110)
+**Author:** Claude, recording the lead developer's decisions of 2026-12-29
+
+- **ADR 0169 is accepted as proposed:** the record a delegated link leaves is the hash of its
+  redeemer and execution.
+- **J-1's guard stays out of this version.** ADR 0169 keeps its reason: J-1 needs four signatures
+  the app never makes and the owner's own keys, which already spend the voting account's budget
+  through delegations that carry the enforcer. A later version can add the guard, and it is
+  reconsidered if a version limits one of the account's signers on chain.
+- **H-2 is closed by ADR 0188.** The "Events" sections of `.claude/rules/security.md` and
+  `.claude/rules/solidity.md` name the exception: storage written and deleted inside one
+  redemption emits no event of its own, when its write comes with the event of the use it stands
+  for. `checkedLink` is the only such storage: `_useDelegation` writes it with `DelegationUsed`,
+  and its deletions in `_consumeCheckedLink` and `afterHook` emit nothing. Any other write without
+  an event stays a finding.
+
+These settle the open items of the sections above that waited for the lead developer: the
+decisions on ADR 0169 and on J-1's guard, and H-2. The index and the plan no longer mark ADR 0169
+as proposed, and the plan's "Open" keeps J-1's guard for a later version.
+
+No `contract-reviewer` pass covers this section's commit: it changes no source, test, script or
+deploy path.
