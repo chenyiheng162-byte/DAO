@@ -65,3 +65,15 @@ export function keepsOrNarrows(
     depthOf(levels, domainId) > depthOf(levels, parentId)
   );
 }
+
+/**
+ * The domain a relay of a voice on `domainId` is signed on: the voice's own,
+ * or the quests when the voice was given on the DAO. The app never signs a
+ * delegation or a relay on the DAO (ADR 0155), and the quests are the one
+ * domain under it the app delegates on (ADR 0193).
+ */
+export function relayDomain(levels: DomainLevels, domainId: Hex): Hex {
+  return depthOf(levels, domainId) === DAO_DEPTH
+    ? levels.collectionId
+    : domainId;
+}

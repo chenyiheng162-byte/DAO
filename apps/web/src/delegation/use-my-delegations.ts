@@ -12,6 +12,7 @@ import {
   type CurrentDelegation,
   type DelegateRow,
 } from "@intuition-box/core/delegation/delegate-split";
+import type { DomainLevels } from "@intuition-box/core/delegation/delegation-domain";
 import {
   buildDelegation,
   buildRelay,
@@ -173,6 +174,8 @@ export type MyDelegations =
       relays: SignedRelay[];
       /** The voices the wallet carries, to pass on. */
       voices: CarriedVoice[];
+      /** The deployment's levels, the DAO and the quests: a relay is never signed on the DAO (ADR 0193). */
+      levels: DomainLevels;
     };
 
 /** Relay levels read under a delegate; the chain verification allows 8 links in all. */
@@ -287,6 +290,10 @@ export function useMyDelegations() {
         totalPerQuest: delegations.reduce((sum, d) => sum + d.cap, 0n),
         relays: liveRelaysThroughManager(mine, wallet, reads.ctx.config),
         voices,
+        levels: {
+          daoId: reads.ctx.config.daoId,
+          collectionId: reads.ctx.config.collectionId,
+        },
       };
     },
     enabled: !!wallet && !!client && deployment.kind === "deployed",
@@ -606,6 +613,7 @@ export function useMyDelegations() {
         current: data.delegations,
         voices: data.voices,
         relays: data.relays,
+        levels: data.levels,
       });
       if (plan.kind === "invalid")
         throw new Error(`${message}. ${plan.reason}`);
@@ -673,6 +681,7 @@ export function useMyDelegations() {
         current,
         voices,
         relays: found?.relays ?? [],
+        levels: ctx.config,
       });
       if (plan.kind === "invalid") throw new Error(plan.reason);
       if (
@@ -774,6 +783,7 @@ export function useMyDelegations() {
         voices: [voice],
         shares: currentShares(query.data.delegations),
         live: query.data.relays,
+        levels: query.data.levels,
       });
     },
     [query.data],

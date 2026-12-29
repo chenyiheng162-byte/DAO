@@ -1,7 +1,7 @@
 import type { Hex } from "viem";
 import { describe, expect, it } from "vitest";
 
-import { coversQuest, keepsOrNarrows } from "./delegation-domain";
+import { coversQuest, keepsOrNarrows, relayDomain } from "./delegation-domain";
 
 // Placeholders: never the deployed ids.
 const DAO: Hex = `0x${"da".repeat(32)}`;
@@ -110,5 +110,24 @@ describe("keepsOrNarrows: a relay keeps or narrows its parent’s domain, never 
     expect(keepsOrNarrows(WITH_DAO, COLLECTION, `0x${"DA".repeat(32)}`)).toBe(
       false,
     );
+  });
+});
+
+describe("relayDomain: the domain a carried voice is passed on for (ADRs 0155, 0193)", () => {
+  it.each<[string, Hex, Hex]>([
+    ["a voice on the DAO is passed on for the quests", DAO, COLLECTION],
+    ["a voice on the quests keeps them", COLLECTION, COLLECTION],
+    ["a voice on one quest keeps it", QUEST, QUEST],
+  ])("with the DAO level: %s", (_label, domainId, relayed) => {
+    expect(relayDomain(WITH_DAO, domainId)).toBe(relayed);
+  });
+
+  it("keeps the DAO’s id, one more term, where the deployment has no DAO level", () => {
+    expect(relayDomain(NO_DAO, DAO)).toBe(DAO);
+    expect(relayDomain(NO_DAO, COLLECTION)).toBe(COLLECTION);
+  });
+
+  it("tells the DAO whatever the case of its id", () => {
+    expect(relayDomain(WITH_DAO, `0x${"DA".repeat(32)}`)).toBe(COLLECTION);
   });
 });

@@ -801,6 +801,7 @@ export function MyDelegates({
     current: live ?? [],
     voices: data.voices,
     relays: data.relays,
+    levels: data.levels,
   });
   const revoking = new Set(
     plan.kind === "ok" ? plan.revoke.map((d) => d.hash) : [],

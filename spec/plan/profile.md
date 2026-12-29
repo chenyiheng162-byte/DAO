@@ -78,6 +78,7 @@ per delegate, percentage and TRUST per quest).
    page, not a page of its own.
 8. Delegating passes on every carried voice (ADR 0017): saving "My delegates" also signs, for each
    voice B carries, one relay per delegate at B's shares (carried cap × share). A voice received
-   later shows "Pass on to my delegates" in "Voices I carry".
+   later shows "Pass on to my delegates" in "Voices I carry". A voice given on the DAO is passed on
+   for the quests (ADR 0193).
 9. No expiry field in v0.1: revocation is the way out (ADR 0017).
 

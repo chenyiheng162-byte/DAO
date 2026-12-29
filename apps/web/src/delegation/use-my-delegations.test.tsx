@@ -9,6 +9,7 @@ import type { QuestVoteEnforcerConfig } from "@intuition-box/core/delegation/que
 import { INTUITION } from "@intuition-box/core/intuition/network";
 import {
   CHAIN,
+  DAO,
   DELEGATE,
   net,
   onboard,
@@ -19,7 +20,7 @@ import {
   resetNet,
 } from "@intuition-box/core/test/fake-network";
 import { act, renderHook, waitFor } from "@testing-library/react";
-import { getAddress, parseEther } from "viem";
+import { getAddress, parseEther, type Hex } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { wrapper } from "@/test/delegation-harness";
@@ -57,6 +58,28 @@ vi.mock(
   "@/intuition/ipfs-utils",
   async () => (await import("@/test/delegation-harness")).ipfsMock,
 );
+/** The deployment's DAO level: 13579's manifest has none, 1155's has one. A test sets it to read as 1155 does. */
+const level = vi.hoisted((): { daoId: Hex | null } => ({ daoId: null }));
+vi.mock(
+  "@intuition-box/core/delegation/deployments",
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import("@intuition-box/core/delegation/deployments")
+      >();
+    return {
+      ...actual,
+      loadQuestVoteEnforcer: (
+        ...args: Parameters<typeof actual.loadQuestVoteEnforcer>
+      ) => {
+        const loaded = actual.loadQuestVoteEnforcer(...args);
+        return loaded.kind === "deployed" && level.daoId
+          ? { ...loaded, config: { ...loaded.config, daoId: level.daoId } }
+          : loaded;
+      },
+    };
+  },
+);
 
 const deployment = loadQuestVoteEnforcer(CHAIN, INTUITION.multivault);
 if (deployment.kind !== "deployed")
@@ -69,6 +92,7 @@ let publisherAnswer: (() => Response) | null;
 let publisherBodies: unknown[];
 beforeEach(() => {
   resetNet(OWNER.address);
+  level.daoId = null;
   publisherAnswer = null;
   publisherBodies = [];
   vi.stubGlobal(
@@ -625,6 +649,31 @@ describe("useMyDelegations: passing on the voices the wallet carries (ADR 0017)"
     expect(pinnedRelays().map((p) => [p.to, p.delegation.authority])).toEqual([
       [DELEGATE.address, carried.hash],
     ]);
+  });
+
+  it("passes a voice given on the whole DAO on for the quests, never on the DAO (ADRs 0155, 0193)", async () => {
+    level.daoId = DAO;
+    await funded();
+    await publishDelegation(config, OWNER, DELEGATE.address, {
+      cap: parseEther("3"),
+    });
+    // signed by other means: the app signs no delegation on the DAO
+    const carried = await publishDelegation(config, OTHER, OWNER.address, {
+      cap: parseEther("2"),
+      domainId: DAO,
+    });
+    const { result } = await loaded();
+    expect(result.current.passOnPlan(carried.hash)).toMatchObject({
+      kind: "ok",
+      sign: [{ delegate: DELEGATE.address, domainId: config.collectionId }],
+    });
+    await act(() => result.current.passOn(carried.hash));
+    expect(
+      pinnedRelays().map((p) => [
+        p.delegation.authority,
+        delegationTerms(p.delegation, config)?.domainId,
+      ]),
+    ).toEqual([[carried.hash, config.collectionId]]);
   });
 
   it("has nothing to pass on without a delegate, or once every delegate has its relay", async () => {

@@ -1379,7 +1379,14 @@ async function saveDelegates(
   label: string,
   stopAfter?: number,
 ): Promise<SaveRun> {
-  const planned = planSave({ total, rows, current, voices: [], relays: [] });
+  const planned = planSave({
+    total,
+    rows,
+    current,
+    voices: [],
+    relays: [],
+    levels: config,
+  });
   if (planned.kind === "invalid") throw new Error(planned.reason);
   const edges = await delegationEdgesThroughManager(published);
   for (const { delegate } of planned.sign)
@@ -4298,7 +4305,14 @@ async function main(): Promise<void> {
         { delegate: b.wallet, percent: 50, domainId: every },
         { delegate: c.wallet, percent: 50, domainId: every },
       ];
-      const whole = planSave({ total, rows, current, voices: [], relays: [] });
+      const whole = planSave({
+        total,
+        rows,
+        current,
+        voices: [],
+        relays: [],
+        levels: config,
+      });
       assert(
         "the edit plans one revocation and two signatures",
         whole.kind === "ok" &&
@@ -4356,6 +4370,7 @@ async function main(): Promise<void> {
         current: after,
         voices: [],
         relays: [],
+        levels: config,
       });
       assert(
         "left: one signature (wallet 7), no revocation, no relay",
