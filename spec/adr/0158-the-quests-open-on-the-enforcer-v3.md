@@ -1,6 +1,6 @@
 # 0158 — The quests open on the enforcer v3
 
-**Status:** Proposed (user, 2026-12-23): Jérémy decides after reviewing #110 to #113
+**Status:** Proposed (user, 2026-12-23): Jeremie decides after reviewing #110 to #113
 **Superseded in part by:** 0163 (v3 on a new proxy, in place of the upgrade)
 **Date:** 2026-12-23
 **Follows:** 0120 (the enforcer's domains come in two steps), 0153 (each new link signs a depth),
@@ -18,7 +18,7 @@ either way.
 A link signed for v2 carries no depth, and v3 reads it as 5 (ADRs 0153, 0156). The quests already
 take two of those levels below the DAO, the quests and then a quest. A member who signs at the
 opening may not come back for one or two months. At the meeting of 2026-12-23, the user and
-Jérémy leaned toward opening on v3, so that members sign links with a depth from their first
+Jeremie leaned toward opening on v3, so that members sign links with a depth from their first
 signature.
 
 ## Decision
@@ -31,7 +31,7 @@ signature.
 - **The v3 pull requests merge into v2's:** #110 into `feat/enforcer-v2` (#100), and #111 to #113
   above it, so that merging #100 into `dev` brings v2 and v3 together. #100 itself does not
   change.
-- **v2 stays the fallback:** if Jérémy keeps v2 for the opening, the quests open on it and v3
+- **v2 stays the fallback:** if Jeremie keeps v2 for the opening, the quests open on it and v3
   comes later, as ADR 0120 planned.
 
 ## Alternatives considered

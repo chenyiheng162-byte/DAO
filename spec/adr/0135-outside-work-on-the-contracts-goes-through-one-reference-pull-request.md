@@ -1,9 +1,9 @@
 # 0135 — Outside work on the contracts goes through one reference pull request
 
-**Status:** Accepted (user and Jérémy, 2026-12-22)
+**Status:** Accepted (user and Jeremie, 2026-12-22)
 **Date:** 2026-12-22
 **Follows:** 0110 (the upgradeable enforcer), 0126 (deployed by the Foundry script only)
-**Details:** the meeting of 2026-12-22 with Jérémy; Mission 11, which brings outside developers to
+**Details:** the meeting of 2026-12-22 with Jeremie; Mission 11, which brings outside developers to
 the DAO
 
 ## Context

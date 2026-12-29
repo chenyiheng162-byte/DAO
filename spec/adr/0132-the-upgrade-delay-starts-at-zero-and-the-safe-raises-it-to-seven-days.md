@@ -1,19 +1,19 @@
 # 0132 — The upgrade delay starts at zero, and the Safe raises it to seven days
 
-**Status:** Accepted (user and Jérémy, 2026-12-22)
+**Status:** Accepted (user and Jeremie, 2026-12-22)
 **Date:** 2026-12-22
 **Supersedes in part:** 0110 (an upgrade waits 7 days from the deployment on)
 **Follows:** 0110 (the upgradeable enforcer), 0130 (the manager link's caveats), 0131 (the Safe at
 one signature of three)
 **Details:** OpenZeppelin's `TimelockController` (`updateDelay`, `getMinDelay`);
 `contracts/script/DeployQuestVoteEnforcer.s.sol` (`UPGRADE_DELAY`); the meeting of 2026-12-22
-with Jérémy
+with Jeremie
 
 ## Context
 
 ADR 0110 makes a `TimelockController` with a delay of 7 days the only account that may upgrade the
 enforcer, so a member who disagrees with a queued upgrade can revoke first. The deploy script
-creates it with `UPGRADE_DELAY = 7 days`. At the meeting of 2026-12-22, the user and Jérémy chose
+creates it with `UPGRADE_DELAY = 7 days`. At the meeting of 2026-12-22, the user and Jeremie chose
 to let each change of the first weeks land the day it is ready, and to reach 7 days later without
 redeploying the proxy.
 

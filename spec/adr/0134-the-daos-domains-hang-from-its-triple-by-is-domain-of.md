@@ -1,6 +1,6 @@
 # 0134 — The DAO's domains hang from its triple by `is domain of`, and each quest is a subdomain of the quests
 
-**Status:** Accepted (user and Jérémy, 2026-12-22)
+**Status:** Accepted (user and Jeremie, 2026-12-22)
 **Date:** 2026-12-22
 **Supersedes in part:** 0120 (one predicate, `is a subdomain of`, between domains, and `best of` as
 the link from a quest to the quests), 0123 (a quest is one of the quests when
@@ -10,7 +10,7 @@ the link from a quest to the quests), 0123 (a quest is one of the quests when
 **Details:** `packages/core/src/quests/constants.ts` and
 `apps/web/src/quests/propose-quest-form.tsx` (the two `best of` claims);
 `QuestVoteEnforcer._validateDomain` (`QuestNotInCollection`); `createTriples` with a triple as
-object, simulated on 13579 and 1155 on 2026-12-22; the meeting of 2026-12-22 with Jérémy
+object, simulated on 13579 and 1155 on 2026-12-22; the meeting of 2026-12-22 with Jeremie
 
 ## Context
 
@@ -18,7 +18,7 @@ ADR 0120 links every domain to its parent with one predicate, `is a subdomain of
 contract's first upgrade on, and keeps `best of` as the link from a quest to the quests. The code
 files a quest proposal as `(quest, best of, Intuition.box Quest)`, the triple members vote on, and
 an entry as `(entry, best of, quest)`. The enforcer's first version counts a quest as one of the
-quests when that `best of` triple exists. At the meeting of 2026-12-22, the user and Jérémy drew
+quests when that `best of` triple exists. At the meeting of 2026-12-22, the user and Jeremie drew
 the tree with the DAO's whole triple at its root, so that anyone can build "DAO of X" the same
 way, `is domain of` under it, and each quest as a subdomain of the quests. The MultiVault accepts
 a triple as the object of a triple on both networks.

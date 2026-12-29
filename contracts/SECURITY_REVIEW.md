@@ -1965,7 +1965,7 @@ the new `test/QuestVoteEnforcer.faults.t.sol` and `test/fork/MultiVault.fork.t.s
 The enforcer gains one setting, and with it one change in what it accepts: a quest is one of the
 quests when `(quest, is subdomain of, collection)` exists (ADR 0134), where the check read
 `(quest, best of, collection)`, which a proposal no admin has scheduled also has. The user and
-Jérémy set the launch at their meeting of 2026-12-22 (ADRs 0131-0134), and the user accepted ADRs
+Jeremie set the launch at their meeting of 2026-12-22 (ADRs 0131-0134), and the user accepted ADRs
 0135-0137 the same day. Besides ADR 0134, three of them reach this branch:
 
 - The DAO's Safe keeps the admin list (ADR 0133), besides the pause and the Timelock's three roles.
