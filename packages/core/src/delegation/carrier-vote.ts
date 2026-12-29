@@ -17,14 +17,15 @@ import {
   handleOpsGas,
   readOwnLines,
   resolveManagerAccess,
+  votePathOf,
+  type AccessReason,
   type BlockedEntry,
   type Lines,
   type OwnLines,
   type OwnVoteContext,
   type OwnVoteEntry,
-  type WalletReason,
+  type VotePathSource,
 } from "./own-vote";
-import type { DomainPath } from "./quest-vote-enforcer";
 import { redeemThroughManager, type RedemptionResult } from "./redemption";
 import type { SignedDelegation } from "./signing";
 import { floatCovers, type Submitter } from "./user-operation";
@@ -92,7 +93,7 @@ export type CarrierVotePlan =
    */
   | {
       kind: "wallet";
-      reason: Exclude<WalletReason, "float-low" | "budget-low">;
+      reason: AccessReason;
       own: OwnLines;
       carried: CarriedPart;
     }
@@ -103,6 +104,17 @@ export type CarrierVotePlan =
       have: bigint;
       own: OwnLines;
       carried: CarriedPart;
+    }
+  /**
+   * The enforcer cannot give the path up to the DAO: the wallet votes the own
+   * lines, and no carried voice is planned, since none can be cast without
+   * the path (ADR 0191).
+   */
+  | {
+      kind: "wallet";
+      reason: "no-vote-path";
+      own: OwnLines;
+      carried: null;
     };
 
 export type CarrierVoteInput = {
@@ -119,16 +131,20 @@ export type CarrierVoteInput = {
   /** Unix seconds, ideally the latest block's. */
   now: bigint;
   carried: readonly CarriedChain[];
-  /** The path up to the DAO (`readVotePath`), in every link's args (ADR 0154). */
-  votePath: DomainPath;
+  /** The path up to the DAO, in every link's args (ADR 0154). */
+  votePath: VotePathSource;
+  /** The terms the carrier's wallet withdraws whole before this vote: they block none of its own lines (ADR 0191). */
+  withdrawnFirst?: readonly Hex[];
 };
 
 /**
- * Plans the carrier's vote: the own lines (`readOwnLines`), the DA and its
- * key, the own budget, then the carried voices read after the own deposits
- * when those are in the call, and the float for the call's gas (ADRs 0046 and
- * 0190: 500,000, then for each voice 1,000,000 and more for its links past
- * the third and its entries past the first, the own voice counted).
+ * Plans the carrier's vote: the own lines (`readOwnLines`), the path up to
+ * the DAO, the DA and its key, the own budget, then the carried voices read
+ * after the own deposits when those are in the call, and the float for the
+ * call's gas (ADRs 0046 and 0190: 500,000, then for each voice 1,000,000 and
+ * more for its links past the third and its entries past the first, the own
+ * voice counted). Every carried voice gives the path, so it is read whoever
+ * casts the own lines (ADR 0191).
  */
 export async function planCarrierVote(
   ctx: OwnVoteContext,
@@ -144,7 +160,7 @@ export async function planCarrierVote(
     window,
     now,
     carried,
-    votePath,
+    withdrawnFirst,
   } = input;
   const lines = await readOwnLines(ctx, {
     wallet,
@@ -152,7 +168,16 @@ export async function planCarrierVote(
     entryOf,
     slippageBps,
     entries: ownEntries,
+    withdrawnFirst,
   });
+  const votePath = await votePathOf(input.votePath);
+  if (!votePath)
+    return {
+      kind: "wallet",
+      reason: "no-vote-path",
+      own: lines,
+      carried: null,
+    };
   const planCarried = async (
     landedBefore: DepositLine[],
   ): Promise<CarriedPart> =>

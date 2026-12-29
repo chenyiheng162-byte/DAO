@@ -26,6 +26,7 @@ import {
 import { decodePermissionContexts } from "@metamask/smart-accounts-kit/utils";
 import { act, renderHook } from "@testing-library/react";
 import {
+  ContractFunctionRevertedError,
   decodeAbiParameters,
   decodeFunctionData,
   isAddressEqual,
@@ -275,5 +276,90 @@ describe("useOwnVote: the own vote through the browser key (ADRs 0033, 0070, 007
       blocked: [{ termId: FOR, reason: "holds-other-side" }],
     });
     expect(net.sent).toEqual([]);
+  });
+});
+
+const NO_PATH =
+  "The quest’s path to the DAO cannot be read: your wallet signs this vote";
+
+/** The enforcer is from before the DAO's tree: it has no such getter, so the read reverts. Returns the reads made. */
+function noTree() {
+  const reads = vi.fn<() => never>(() => {
+    throw new ContractFunctionRevertedError({
+      abi: [],
+      functionName: "IS_DOMAIN_OF_ID",
+      message: "execution reverted",
+    });
+  });
+  net.reads.IS_DOMAIN_OF_ID = reads;
+  return reads;
+}
+
+describe("useOwnVote: the path up to the DAO is read only for a vote the key casts (ADR 0191)", () => {
+  it("hands the vote to the wallet with one line when the enforcer cannot give it", async () => {
+    const reads = noTree();
+    expect(await hook().prepare(ONE)).toEqual({
+      kind: "wallet",
+      reason: NO_PATH,
+    });
+    expect(reads).toHaveBeenCalledTimes(1);
+    expect(net.sent).toEqual([]);
+  });
+
+  it("does not ask for it when the wallet votes for another reason", async () => {
+    resetNet(OWNER.address);
+    vault();
+    const reads = noTree();
+    expect(await hook().prepare(ONE)).toEqual({
+      kind: "wallet",
+      reason: "Your account is not set up: your wallet signs this vote",
+    });
+    expect(reads).not.toHaveBeenCalled();
+  });
+
+  it("hands a carrier's own lines to the wallet too", async () => {
+    const meta = await carry();
+    noTree();
+    expect(await hook(meta).prepare(ONE)).toEqual({
+      kind: "wallet",
+      reason: NO_PATH,
+    });
+  });
+
+  it("says the carried voices wait when an own line is refused, and that none does without the path", async () => {
+    const meta = await carry();
+    // the carrier holds the other side of the entry
+    net.reads.getShares = ({ args }) =>
+      args?.[0] === ADMIN ||
+      (isAddressEqual(args?.[0] as Address, OWNER.address) &&
+        args?.[1] === AGAINST)
+        ? 1n
+        : 0n; // (owner, term, curve)
+    expect(await hook(meta).prepare(ONE)).toMatchObject({
+      kind: "blocked",
+      carriedWait: true,
+    });
+    noTree();
+    expect(await hook(meta).prepare(ONE)).toMatchObject({
+      kind: "blocked",
+      carriedWait: false,
+    });
+  });
+
+  it("keeps a node's own failure, which says nothing of the enforcer", async () => {
+    net.reads.IS_DOMAIN_OF_ID = () => {
+      throw new Error("HTTP request failed. Status: 429");
+    };
+    await expect(hook().prepare(ONE)).rejects.toThrow(
+      "HTTP request failed. Status: 429",
+    );
+  });
+});
+
+describe("useOwnVote: a side the wallet withdraws whole before the vote (ADR 0191)", () => {
+  it("plans the line that takes its place while that side is still held", async () => {
+    vault(parseEther("1"));
+    expect((await hook().prepare(ONE)).kind).toBe("blocked");
+    expect((await hook().prepare(ONE, [AGAINST])).kind).toBe("key");
   });
 });
