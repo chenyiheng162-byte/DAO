@@ -1,6 +1,6 @@
 # 0165 — The deployment's code is proven by reading the chain until the explorer can verify it
 
-**Status:** Proposed (user, 2026-12-23): settled with Jérémy before the deployment, who may bring a
+**Status:** Proposed (user, 2026-12-23): settled with Jeremie before the deployment, who may bring a
 way to verify through Sourcify
 **Date:** 2026-12-23
 **Follows:** 0126 (only the Foundry script deploys the enforcer), 0163 (`MainnetLaunch.fork.t.sol`
