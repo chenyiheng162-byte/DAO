@@ -54,6 +54,9 @@ contract QuestVoteEnforcerTest is Test {
     uint256 internal constant CURVE_ID = 1;
     uint256 internal constant STAKE = 1e16;
     uint256 internal constant CAP = 1 ether;
+    /// The depth the tests' links sign: 5, what the enforcer read in terms without one before the
+    /// 224-byte terms became the only ones (spec ADR 0186).
+    uint256 internal constant DEPTH = 5;
     uint64 internal constant OPENS = 3 days;
     uint64 internal constant CLOSES = 1 days;
     uint256 internal constant START = 1_765_152_000;
@@ -186,23 +189,33 @@ contract QuestVoteEnforcerTest is Test {
         vault.setShares(holder, link, CURVE_ID, 1);
     }
 
+    /// Terms in the only layout the enforcer reads, at `DEPTH`, with no snapshot root (spec ADR
+    /// 0186).
+    function _termsOf(bytes32 domainId, uint256 cap, address manager_, bytes32 link)
+        internal
+        view
+        returns (bytes memory)
+    {
+        return abi.encode(wallet, domainId, cap, manager_, link, DEPTH, bytes32(0));
+    }
+
     function _terms() internal view returns (bytes memory) {
-        return abi.encode(wallet, collection, CAP);
+        return _termsOf(collection, CAP, address(0), bytes32(0));
     }
 
     function _termsWith(bytes32 domainId, uint256 cap) internal view returns (bytes memory) {
-        return abi.encode(wallet, domainId, cap);
+        return _termsOf(domainId, cap, address(0), bytes32(0));
     }
 
     /// A manager link's terms (spec ADR 0033): the wallet, the domain, the cap and the owner's
     /// delegation manager.
     function _managerTerms(bytes32 domainId, uint256 cap) internal view returns (bytes memory) {
-        return abi.encode(wallet, domainId, cap, dm);
+        return _termsOf(domainId, cap, dm, bytes32(0));
     }
 
     /// A delegation's terms naming the delegate's manager link (spec ADR 0039).
     function _linkedTerms(bytes32 link) internal view returns (bytes memory) {
-        return abi.encode(wallet, collection, CAP, address(0), link);
+        return _termsOf(collection, CAP, address(0), link);
     }
 
     function _mockLink(bytes32 link, bool disabled) internal {
@@ -884,14 +897,6 @@ contract QuestVoteEnforcerTest is Test {
 
     ////////////////////////////// Decoding //////////////////////////////
 
-    function test_GetTermsInfo_DecodesTerms() public view {
-        QuestVoteEnforcer.Terms memory t = enforcer.getTermsInfo(_terms());
-        assertEq(t.wallet, wallet);
-        assertEq(t.domainId, collection);
-        assertEq(t.capPerSession, CAP);
-        assertEq(t.manager, address(0), "a 96-byte link is not a manager link");
-    }
-
     /// Terms with every field (ADRs 0151, 0153).
     function _treeTerms(bytes32 domainId, uint256 maxDepth, bytes32 root) internal view returns (bytes memory) {
         return abi.encode(
@@ -920,18 +925,6 @@ contract QuestVoteEnforcerTest is Test {
         assertEq(t.delegateLink, LINK);
         assertEq(t.maxDepth, 3);
         assertEq(t.snapshotRoot, root);
-    }
-
-    /// Terms signed before the domain tree read with the default depth and no root (ADR 0153).
-    function test_GetTermsInfo_ReadsTheShorterLengthsWithTheDefaultDepthAndNoRoot() public view {
-        bytes[3] memory shorter =
-            [_terms(), _managerTerms(collection, CAP), abi.encode(wallet, collection, CAP, address(0), LINK)];
-        for (uint256 i; i < shorter.length; ++i) {
-            QuestVoteEnforcer.Terms memory t = enforcer.getTermsInfo(shorter[i]);
-            assertEq(t.maxDepth, enforcer.DEFAULT_MAX_DEPTH());
-            assertEq(t.maxDepth, 5);
-            assertEq(t.snapshotRoot, bytes32(0));
-        }
     }
 
     function testFuzz_GetTermsInfo_RoundTripsTreeTerms(
@@ -963,8 +956,8 @@ contract QuestVoteEnforcerTest is Test {
         enforcer.getTermsInfo(terms);
     }
 
-    function test_RevertWhen_TermsHaveLengthBetweenALinkCheckedDelegationAndTreeTerms() public {
-        bytes memory terms = abi.encodePacked(_linkedTerms(LINK), bytes32(0), bytes31(0));
+    function test_RevertWhen_TermsAreShorterThanTreeTerms() public {
+        bytes memory terms = abi.encodePacked(abi.encode(wallet, collection, CAP, address(0), LINK, DEPTH), bytes31(0));
         vm.expectRevert(abi.encodeWithSelector(QuestVoteEnforcer.InvalidTermsLength.selector, 223));
         enforcer.getTermsInfo(terms);
     }
@@ -975,47 +968,51 @@ contract QuestVoteEnforcerTest is Test {
         enforcer.getTermsInfo(terms);
     }
 
-    function test_GetTermsInfo_DecodesManagerTerms() public view {
-        QuestVoteEnforcer.Terms memory t = enforcer.getTermsInfo(_managerTerms(collection, CAP));
-        assertEq(t.wallet, wallet);
-        assertEq(t.domainId, collection);
-        assertEq(t.capPerSession, CAP);
-        assertEq(t.manager, dm);
+    /// The lengths signed for the enforcer v2 revert like any other: no member signed them for v3
+    /// (ADR 0186).
+    function test_RevertWhen_TermsHaveALengthSignedForV2() public {
+        bytes[3] memory v2 = [
+            abi.encode(wallet, collection, CAP),
+            abi.encode(wallet, collection, CAP, dm),
+            abi.encode(wallet, collection, CAP, dm, LINK)
+        ];
+        for (uint256 i; i < v2.length; ++i) {
+            vm.expectRevert(abi.encodeWithSelector(QuestVoteEnforcer.InvalidTermsLength.selector, v2[i].length));
+            enforcer.getTermsInfo(v2[i]);
+        }
     }
 
-    function test_RevertWhen_TermsHaveLengthBetweenTheTwoKinds() public {
-        bytes memory terms = abi.encodePacked(_terms(), bytes31(0));
-        vm.expectRevert(abi.encodeWithSelector(QuestVoteEnforcer.InvalidTermsLength.selector, 127));
-        enforcer.getTermsInfo(terms);
+    /// Every length but 224 reverts (ADR 0186).
+    function testFuzz_RevertWhen_TermsAreNotTreeTerms(uint256 length) public {
+        length = bound(length, 0, 1024);
+        vm.assume(length != 224);
+        vm.expectRevert(abi.encodeWithSelector(QuestVoteEnforcer.InvalidTermsLength.selector, length));
+        enforcer.getTermsInfo(new bytes(length));
     }
 
-    function test_RevertWhen_TermsHaveLengthBetweenALinkCheckedDelegationAndTreeTermsAt192() public {
-        bytes memory terms = abi.encodePacked(_linkedTerms(LINK), bytes32(0));
-        vm.expectRevert(abi.encodeWithSelector(QuestVoteEnforcer.InvalidTermsLength.selector, 192));
-        enforcer.getTermsInfo(terms);
+    /// The hook reads the terms as `getTermsInfo` does: an own vote through a manager link signed for
+    /// v2 reverts, and so does a delegated vote through a delegation signed for v2 (ADR 0186).
+    function test_RevertWhen_AVoteRedeemsALinkSignedForV2() public {
+        _toWindow();
+        vm.expectRevert(abi.encodeWithSelector(QuestVoteEnforcer.InvalidTermsLength.selector, 128));
+        _hookLink(
+            abi.encode(wallet, collection, CAP, dm), _args(quest, entryA), _deposit(wallet, tripleA, STAKE), va, dm
+        );
+        vm.expectRevert(abi.encodeWithSelector(QuestVoteEnforcer.InvalidTermsLength.selector, 96));
+        _hook(abi.encode(wallet, collection, CAP), _args(quest, entryA), _deposit(wallet, tripleA, STAKE), delegate);
     }
 
-    function test_RevertWhen_TermsHaveLengthBetweenAManagerLinkAndALinkCheckedDelegation() public {
-        bytes memory terms = abi.encodePacked(_managerTerms(collection, CAP), bytes31(0));
-        vm.expectRevert(abi.encodeWithSelector(QuestVoteEnforcer.InvalidTermsLength.selector, 159));
-        enforcer.getTermsInfo(terms);
+    /// The contract has no default depth, and no getter for the lengths signed for v2 (ADR 0186).
+    function test_AnswersNoDefaultDepthNorTheLengthsSignedForV2() public view {
+        string[4] memory gone =
+            ["DEFAULT_MAX_DEPTH()", "TERMS_LENGTH()", "MANAGER_TERMS_LENGTH()", "LINKED_TERMS_LENGTH()"];
+        for (uint256 i; i < gone.length; ++i) {
+            (bool answered,) = address(enforcer).staticcall(abi.encodeWithSignature(gone[i]));
+            assertFalse(answered, gone[i]);
+        }
     }
 
     ////////////////////////////// The delegate's manager link (spec ADR 0039) //////////////////////////////
-
-    function test_DecodesLinkCheckedTerms() public view {
-        QuestVoteEnforcer.Terms memory t = enforcer.getTermsInfo(_linkedTerms(LINK));
-        assertEq(t.wallet, wallet);
-        assertEq(t.domainId, collection);
-        assertEq(t.capPerSession, CAP);
-        assertEq(t.manager, address(0));
-        assertEq(t.delegateLink, LINK);
-    }
-
-    function test_DecodesShorterTermsWithNoDelegateLink() public view {
-        assertEq(enforcer.getTermsInfo(_terms()).delegateLink, bytes32(0));
-        assertEq(enforcer.getTermsInfo(_managerTerms(collection, CAP)).delegateLink, bytes32(0));
-    }
 
     /// A live delegate link: the delegated vote passes and uses the delegation as before.
     function test_DelegateLink_LiveLetsTheVotePass() public {
@@ -1059,21 +1056,21 @@ contract QuestVoteEnforcerTest is Test {
         _hook(_linkedTerms(LINK), _args(quest, entryA), _deposit(wallet, tripleA, STAKE), delegate);
     }
 
-    /// A 160-byte manager link keeps the voting-account check.
+    /// A manager link naming a delegate link keeps the voting-account check.
     function test_RevertWhen_LinkedManagerLinkIsNotFromTheVotingAccount() public {
         _mockLink(LINK, false);
-        bytes memory terms = abi.encode(wallet, collection, CAP, dm, LINK);
+        bytes memory terms = _termsOf(collection, CAP, dm, LINK);
         vm.expectRevert(abi.encodeWithSelector(QuestVoteEnforcer.ManagerLinkNotFromVotingAccount.selector, dm, va));
         _hookLink(terms, _args(quest, entryA), _deposit(wallet, tripleA, STAKE), dm, dm);
     }
 
-    /// A 160-byte manager link with a live or a zero delegate link is an own vote as at 128 bytes:
-    /// no window, no cap, no flag.
+    /// A manager link with a live or a zero delegate link is an own vote: no window, no cap, no
+    /// flag.
     function test_LinkedManagerLink_OwnVotePassesWithALiveOrZeroLink() public {
         vm.warp(1);
         _mockLink(LINK, false);
-        bytes memory live = abi.encode(wallet, collection, CAP, dm, LINK);
-        bytes memory zero = abi.encode(wallet, collection, CAP, dm, bytes32(0));
+        bytes memory live = _termsOf(collection, CAP, dm, LINK);
+        bytes memory zero = _termsOf(collection, CAP, dm, bytes32(0));
         _hookLink(live, _args(quest, entryA), _deposit(wallet, tripleA, CAP + 1), va, dm);
         _hookLink(zero, _args(quest, entryA), _deposit(wallet, tripleA, CAP + 1), va, dm);
         assertFalse(enforcer.isUsed(manager, HASH, quest));
@@ -1082,15 +1079,9 @@ contract QuestVoteEnforcerTest is Test {
     /// A manager link may carry a delegate link too; a disabled one stops the own vote.
     function test_RevertWhen_ManagerLinkCarriesADisabledDelegateLink() public {
         _mockLink(LINK, true);
-        bytes memory terms = abi.encode(wallet, collection, CAP, dm, LINK);
+        bytes memory terms = _termsOf(collection, CAP, dm, LINK);
         vm.expectRevert(abi.encodeWithSelector(QuestVoteEnforcer.DelegateLinkDisabled.selector, LINK));
         _hookLink(terms, _args(quest, entryA), _deposit(wallet, tripleA, STAKE), va, dm);
-    }
-
-    function test_RevertWhen_ManagerTermsNameNoManager() public {
-        bytes memory terms = abi.encode(wallet, collection, CAP, address(0));
-        vm.expectRevert(QuestVoteEnforcer.ZeroAddress.selector);
-        enforcer.getTermsInfo(terms);
     }
 
     function test_RevertWhen_TermsHaveTheWrongLength() public {
@@ -1762,8 +1753,8 @@ contract QuestVoteEnforcerTest is Test {
         _hook(_treeTerms(collection, 0, bytes32(0)), _args(quest, entryA), _deposit(wallet, tripleA, STAKE), delegate);
     }
 
-    /// A link signed before the domain tree reaches 5 levels below its domain, not 6 (ADR 0153).
-    function test_Depth_ShorterTermsReachFiveLevels() public {
+    /// A link signed at depth 5 reaches 5 levels below its domain, not 6 (ADR 0153).
+    function test_Depth_FiveReachesFiveLevelsNotSix() public {
         _toWindow();
         (bytes32 five, bytes32[] memory toFive) = _deepTree(5);
         _deepVote(_terms(), five, toFive, "");
@@ -1771,9 +1762,9 @@ contract QuestVoteEnforcerTest is Test {
         _deepVote(_terms(), six, toSix, abi.encodeWithSelector(QuestVoteEnforcer.SessionTooDeep.selector, 6, 5));
     }
 
-    /// A manager link signed before the domain tree reaches 5 levels for the owner's own votes: on the
-    /// DAO, as on 1155 (ADR 0152), a session 6 levels below it is out of reach.
-    function test_Depth_ShorterManagerTermsReachFiveLevelsForTheOwnVote() public {
+    /// A manager link's depth bounds the owner's own votes too: signed at depth 5 on the DAO, as on
+    /// 1155 (ADR 0152), it leaves a session 6 levels below the DAO out of reach.
+    function test_Depth_AManagerLinkBoundsTheOwnVote() public {
         (bytes32 four, bytes32[] memory toFour) = _deepTree(4);
         (bytes32 five, bytes32[] memory toFive) = _deepTree(5);
         QuestVoteEnforcer.ScheduleWitness memory none;
@@ -1789,8 +1780,8 @@ contract QuestVoteEnforcerTest is Test {
         _hookLink(_managerTerms(dao, CAP), _argsPath(five, _one(entryA), none, none, toFive), exec, va, dm);
     }
 
-    /// A manager link with every field takes the most, `MAX_PATH_HOPS`, and reaches a session 8 levels
-    /// below the DAO (ADR 0153).
+    /// A manager link signed at the most, `MAX_PATH_HOPS`, reaches a session 8 levels below the DAO
+    /// (ADR 0153).
     function test_Depth_TheMostReachesEightLevels() public {
         (bytes32 seven, bytes32[] memory toSeven) = _deepTree(7);
         assertEq(toSeven.length, enforcer.MAX_PATH_HOPS());

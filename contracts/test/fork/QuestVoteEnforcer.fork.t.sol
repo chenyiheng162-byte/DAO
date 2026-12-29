@@ -281,8 +281,13 @@ contract QuestVoteEnforcerForkTest is Test {
 
     ////////////////////////////// Delegations //////////////////////////////
 
+    /// A delegation's caveat at depth 5, in the only layout the enforcer reads (spec ADR 0186).
     function _qve(address owner, bytes32 domainId, uint256 cap) internal view returns (Caveat memory) {
-        return Caveat({enforcer: address(enforcer), terms: abi.encode(owner, domainId, cap), args: ""});
+        return Caveat({
+            enforcer: address(enforcer),
+            terms: abi.encode(owner, domainId, cap, address(0), bytes32(0), uint256(5), bytes32(0)),
+            args: ""
+        });
     }
 
     function _only(Caveat memory c) internal pure returns (Caveat[] memory list) {

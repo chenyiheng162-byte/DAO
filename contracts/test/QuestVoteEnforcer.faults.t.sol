@@ -34,9 +34,9 @@ uint256 constant CHECKED_SLOT = 14;
 // them (spec ADR 0134).
 uint256 constant PROPOSAL = 2;
 
-/// The three terms a hook reads: a delegation or relay (96 bytes), a delegation naming its
-/// delegate's link (160 bytes, spec ADR 0039) and the manager link (128 bytes, spec ADR 0033),
-/// each also drawn in its full 224-byte form, with a depth and no snapshot root (spec ADR 0153).
+/// The three terms a hook reads, each in the 224 bytes the enforcer reads, with a depth and no
+/// snapshot root (spec ADRs 0153, 0186): a delegation or relay, a delegation naming its delegate's
+/// link (spec ADR 0039) and the manager link (spec ADR 0033).
 enum Kind {
     Delegation,
     LinkedDelegation,
@@ -91,7 +91,7 @@ enum Fault {
     PathBelowTheDao,
     // NotAnAdmin: a stranger named for the first hop
     UnlistedHopAdmin,
-    // SessionTooDeep: full terms of depth 0 on a domain above the quest
+    // SessionTooDeep: terms of depth 0 on a domain above the quest
     BeyondItsDepth,
     // DelegationWithoutEnforcer: the link below a manager link carries no enforcer, except on an
     // own vote
@@ -115,8 +115,7 @@ struct Draw {
     uint256 value;
     // Which delegate link a linked delegation names.
     uint8 link;
-    // The full 224-byte terms, with `depth`: 2 to 8 when drawn, so the DAO is within reach.
-    bool tree;
+    // The depth the terms sign: 2 to 8 when drawn, so the DAO is within reach.
     uint8 depth;
     // The admin the path names at each hop; both hold every link of the tree.
     uint8 hopAdmin;
@@ -149,8 +148,7 @@ contract QuestVoteEnforcerFaultHandler is Test {
         address delegator;
         address redeemer;
         bytes32 link;
-        // The full terms and their depth.
-        bool tree;
+        // The depth the terms sign.
         uint256 maxDepth;
         // The admin the path names at each hop, a stranger at the first one, the path stopping at
         // the quests.
@@ -419,7 +417,6 @@ contract QuestVoteEnforcerFaultHandler is Test {
         draw_.value = _value % (CAP + 1);
         // forge-lint: disable-next-line(unsafe-typecast) - the remainder is 0 or 1
         draw_.link = uint8(_link % 2);
-        draw_.tree = (_shape >> 48) % 2 == 0;
         // forge-lint: disable-next-line(unsafe-typecast) - 2 to 8
         draw_.depth = uint8(2 + (_shape >> 56) % 7);
         // forge-lint: disable-next-line(unsafe-typecast) - the remainder is 0 or 1
@@ -442,7 +439,6 @@ contract QuestVoteEnforcerFaultHandler is Test {
         vote_.delegator = _draw.kind == Kind.ManagerLink ? votingAccount : walletManager;
         vote_.redeemer = _redeemer(_draw.redeemer);
         vote_.link = links[_draw.link];
-        vote_.tree = _draw.tree;
         vote_.maxDepth = _draw.depth;
         vote_.hopAdmin = _draw.hopAdmin;
         vote_.clean = _draw.fault == Fault.None;
@@ -486,7 +482,6 @@ contract QuestVoteEnforcerFaultHandler is Test {
         } else if (fault_ == Fault.UnlistedHopAdmin) {
             _vote.strangerHop = true;
         } else if (fault_ == Fault.BeyondItsDepth) {
-            _vote.tree = true;
             _vote.maxDepth = 0;
             if (_vote.domain == quests[_vote.quest]) _vote.domain = collection;
         } else if (fault_ == Fault.Unenforced) {
@@ -589,7 +584,7 @@ contract QuestVoteEnforcerFaultHandler is Test {
         }
         if (_vote.quest == PROPOSAL) ++onAProposal;
         if (!_before.hopAdminListed || !_before.linksHeld || _vote.strangerHop || _vote.shortPath) ++offTheTree;
-        if (_vote.tree && _depthOf(_vote) > _vote.maxDepth) ++beyondTheDepth;
+        if (_depthOf(_vote) > _vote.maxDepth) ++beyondTheDepth;
         if (_vote.receiver != wallet) ++forAnotherReceiver;
         if (_vote.termId != _entryTerm(_vote.quest, false) && _vote.termId != _entryTerm(_vote.quest, true)) {
             ++notOnAnEntryOfTheQuest;
@@ -633,14 +628,9 @@ contract QuestVoteEnforcerFaultHandler is Test {
     }
 
     function _terms(Vote memory _vote) internal view returns (bytes memory) {
-        if (_vote.tree) {
-            address manager_ = _vote.kind == Kind.ManagerLink ? walletManager : address(0);
-            bytes32 link_ = _vote.kind == Kind.LinkedDelegation ? _vote.link : bytes32(0);
-            return abi.encode(wallet, _vote.domain, CAP, manager_, link_, _vote.maxDepth, bytes32(0));
-        }
-        if (_vote.kind == Kind.Delegation) return abi.encode(wallet, _vote.domain, CAP);
-        if (_vote.kind == Kind.LinkedDelegation) return abi.encode(wallet, _vote.domain, CAP, address(0), _vote.link);
-        return abi.encode(wallet, _vote.domain, CAP, walletManager);
+        address manager_ = _vote.kind == Kind.ManagerLink ? walletManager : address(0);
+        bytes32 link_ = _vote.kind == Kind.LinkedDelegation ? _vote.link : bytes32(0);
+        return abi.encode(wallet, _vote.domain, CAP, manager_, link_, _vote.maxDepth, bytes32(0));
     }
 
     function _execution(Vote memory _vote) internal view returns (bytes memory) {
@@ -972,9 +962,8 @@ contract QuestVoteEnforcerFaultsTest is StdInvariant, Test {
         handler.voteWith(_draw(Kind.LinkedDelegation, 1, 0, Redeemer.SubDelegate, Fault.None));
         handler.voteWith(_draw(Kind.Delegation, 2, 1, Redeemer.Wallet, Fault.None));
         handler.voteWith(_draw(Kind.ManagerLink, 0, 0, Redeemer.Delegate, Fault.None));
-        // Full terms on the DAO, at the least depth that reaches it, the path naming admin 1.
+        // Terms on the DAO, at the least depth that reaches it, the path naming admin 1.
         Draw memory full = _draw(Kind.Delegation, 3, 1, Redeemer.Delegate, Fault.None);
-        full.tree = true;
         full.domain = Domain.Dao;
         full.hopAdmin = 1;
         handler.voteWith(full);
@@ -1197,7 +1186,6 @@ contract QuestVoteEnforcerFaultsTest is StdInvariant, Test {
             fault: fault,
             value: 0.5 ether,
             link: 0,
-            tree: false,
             depth: 2,
             hopAdmin: 0
         });

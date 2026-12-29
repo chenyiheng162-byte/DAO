@@ -1,8 +1,8 @@
 # Plan: every domain of the DAO, read from the graph (step 2 of ADR 0120)
 
-**Status:** plan, decided, being built (user, 2026-12-23; ADRs 0150 to 0163, 0165 to 0169, of
-which 0158, 0165 and 0169 are proposed). It lands on a new proxy on 1155, before the quests open (ADRs
-0158, proposed, and 0163), with no deployment on 13579 (ADR 0161).
+**Status:** plan, decided, being built (user, 2026-12-23; ADRs 0150 to 0163, 0165 to 0169 and
+0186, of which 0158, 0165 and 0169 are proposed). It lands on a new proxy on 1155, before the
+quests open (ADRs 0158, proposed, and 0163), with no deployment on 13579 (ADR 0161).
 
 ## Goal
 
@@ -30,7 +30,7 @@ domain the Safe adds after the deployment works at once, with no upgrade and no 
 | What a vote is | a deposit on `(entry, best of, scheduled domain)` or its counter-triple (ADR 0134) |
 | How a domain is resolved | a path from the scheduled domain up to the DAO, given by the redeemer and checked hop by hop by every link; the link's domain is on it, at most its depth above the scheduled domain (ADRs 0150, 0154) |
 | Which links count | those a listed admin holds shares on, at every level (ADR 0150) |
-| Depth | `maxDepth` signed in each new link: 8 for a delegation or a relay on every quest and 0 on one quest, until the delegation flow lets the member choose (ADR 0159); the most, `MAX_PATH_HOPS` (8), for a manager link; a link in v2's 160-byte layout reads as 5 (ADR 0153), whatever its domain, one quest included (ADR 0156) |
+| Depth | `maxDepth` signed in each link: 8 for a delegation or a relay on every quest and 0 on one quest, until the delegation flow lets the member choose (ADR 0159); the most, `MAX_PATH_HOPS` (8), for a manager link; no link goes without a depth, since the enforcer reads only the 224-byte terms (ADR 0186) |
 | Graph manipulation | the live tree by default; a snapshot root fixes a delegation's domains when it is signed: the hops below its domain must be leaves of it (ADRs 0151, 0154) |
 | The manager link | names the DAO, so own votes reach every domain; on 1155 from the first signature, 2026-12-23 (ADR 0152); a delegate's vote through it needs the enforcer on the link below it, in the same redemption, for the same redeemer and vote (ADRs 0167, 0169, proposed) |
 | A delegation's domain | a domain hanging from the DAO by `is domain of`, or one below it, never the DAO itself: a domain added later gets its own delegations, each with its depth (ADR 0155) |
@@ -41,11 +41,11 @@ domain the Safe adds after the deployment works at once, with no upgrade and no 
 
 ### Terms
 
-- A new link is `abi.encode(wallet, domainId, capPerSession, manager, delegateLink, maxDepth,
+- A link is `abi.encode(wallet, domainId, capPerSession, manager, delegateLink, maxDepth,
   snapshotRoot)`, 224 bytes, for a delegation, a relay or a manager link alike (`manager` and
-  `delegateLink` zero where they do not apply, as today).
-- The three v2 lengths (96, 128 and 160 bytes) still decode, with `maxDepth` 5 (ADR 0153) and
-  `snapshotRoot` zero.
+  `delegateLink` zero where they do not apply).
+- Every other length reverts `InvalidTermsLength`, the three v2 lengths (96, 128 and 160 bytes)
+  included: no member signed them for the new proxy (ADR 0186).
 - `maxDepth` above `MAX_PATH_HOPS` (8) reverts.
 
 ### Args (from the redeemer, untrusted)

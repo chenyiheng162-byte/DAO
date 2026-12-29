@@ -447,19 +447,21 @@ describe("questVoteEnforcerAbi: the deployment's settings", () => {
 });
 
 describe("questVoteEnforcerAbi: the manager-link surface", () => {
-  it("reads votingAccountOf, votingAccountInitCode and the terms lengths", () => {
+  it("reads votingAccountOf and votingAccountInitCode, and none of the getters the enforcer v3 dropped (ADR 0186)", () => {
     const names = questVoteEnforcerAbi
       .filter((item) => item.type === "function")
       .map((item) => item.name);
     expect(names).toEqual(
-      expect.arrayContaining([
-        "votingAccountOf",
-        "votingAccountInitCode",
-        "TERMS_LENGTH",
-        "MANAGER_TERMS_LENGTH",
-        "LINKED_TERMS_LENGTH",
-      ]),
+      expect.arrayContaining(["votingAccountOf", "votingAccountInitCode"]),
     );
+    for (const dropped of [
+      "TERMS_LENGTH",
+      "MANAGER_TERMS_LENGTH",
+      "LINKED_TERMS_LENGTH",
+      "DEFAULT_MAX_DEPTH",
+    ]) {
+      expect(names).not.toContain(dropped);
+    }
   });
 
   it("decodes ManagerLinkNotFromVotingAccount and DelegateLinkDisabled", () => {

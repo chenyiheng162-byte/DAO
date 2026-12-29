@@ -58,12 +58,10 @@ contract QuestVoteEnforcer is
 
     ////////////////////////////// Types //////////////////////////////
 
-    /// @notice Signed caveat terms, in one of four lengths: `abi.encode(wallet, domainId,
-    ///         capPerSession)` for a delegation or a relay, `abi.encode(wallet, domainId,
-    ///         capPerSession, manager)` for a manager link (spec ADR 0033), `abi.encode(wallet,
-    ///         domainId, capPerSession, manager, delegateLink)` for either with the delegate's manager
-    ///         link checked (spec ADR 0039), each read with `DEFAULT_MAX_DEPTH` and no snapshot root
-    ///         (spec ADR 0153), and `abi.encode(Terms)` with every field (spec ADRs 0151, 0153).
+    /// @notice Signed caveat terms, `abi.encode(Terms)`, the only layout read (`TREE_TERMS_LENGTH`
+    ///         bytes, spec ADR 0186): a manager link names the owner's delegation manager (spec ADR
+    ///         0033), a delegation or a relay names none, either may name the delegate's manager link
+    ///         (spec ADR 0039), and every link signs its depth (spec ADRs 0151, 0153).
     /// @param wallet The owner's wallet: the only receiver allowed. A redeemer equal to it is delegated
     ///        like any other (spec ADR 0129).
     /// @param domainId The domain's term id: a node of the DAO's tree, the DAO itself included. The link
@@ -207,8 +205,7 @@ contract QuestVoteEnforcer is
     error RenounceDisabled();
     /// @notice The execution is not a single call in default execution mode.
     error InvalidExecutionMode(ModeCode mode);
-    /// @notice The terms are not `TERMS_LENGTH`, `MANAGER_TERMS_LENGTH`, `LINKED_TERMS_LENGTH` or
-    ///         `TREE_TERMS_LENGTH` bytes.
+    /// @notice The terms are not `TREE_TERMS_LENGTH` bytes (spec ADR 0186).
     error InvalidTermsLength(uint256 length);
     /// @notice The terms sign a depth above `MAX_PATH_HOPS` (spec ADR 0153).
     error InvalidMaxDepth(uint256 maxDepth, uint256 max);
@@ -329,18 +326,9 @@ contract QuestVoteEnforcer is
 
     ////////////////////////////// State //////////////////////////////
 
-    /// @notice Byte length of a delegation's or a relay's terms, `abi.encode(wallet, domainId, capPerSession)`.
-    uint256 public constant TERMS_LENGTH = 96;
-    /// @notice Byte length of a manager link's terms, `abi.encode(wallet, domainId, capPerSession, manager)`.
-    uint256 public constant MANAGER_TERMS_LENGTH = 128;
-    /// @notice Byte length of terms naming the delegate's manager link,
-    ///         `abi.encode(wallet, domainId, capPerSession, manager, delegateLink)` (spec ADR 0039).
-    uint256 public constant LINKED_TERMS_LENGTH = 160;
-    /// @notice Byte length of terms with every field, `abi.encode(Terms)`: the depth and the snapshot
-    ///         root too (spec ADRs 0151, 0153).
+    /// @notice Byte length of the terms, `abi.encode(Terms)`: the only length read, so every link signs
+    ///         its depth and its snapshot root (spec ADRs 0151, 0153, 0186).
     uint256 public constant TREE_TERMS_LENGTH = 224;
-    /// @notice The depth of terms with no depth field, signed before the domain tree (spec ADR 0153).
-    uint256 public constant DEFAULT_MAX_DEPTH = 5;
     /// @notice The most hops a path may have, from the session up to the DAO; bounds the path loops and
     ///         every link's depth (spec ADRs 0153, 0154).
     uint256 public constant MAX_PATH_HOPS = 8;
@@ -711,29 +699,14 @@ contract QuestVoteEnforcer is
         delete _getStorage().checkedLink[msg.sender][_delegator];
     }
 
-    /// @notice Decodes and length-checks caveat terms. The three shorter lengths, signed before the
-    ///         domain tree, read with `DEFAULT_MAX_DEPTH` and no snapshot root (spec ADR 0153).
-    /// @param _terms abi-encoded `Terms`, or one of its three shorter prefixes.
+    /// @notice Decodes and length-checks caveat terms: only `TREE_TERMS_LENGTH` bytes are read, and a
+    ///         depth above `MAX_PATH_HOPS` is refused (spec ADRs 0153, 0186).
+    /// @param _terms abi-encoded `Terms`.
     /// @return terms_ The decoded terms.
     function getTermsInfo(bytes calldata _terms) public pure returns (Terms memory terms_) {
-        if (_terms.length == TREE_TERMS_LENGTH) {
-            terms_ = abi.decode(_terms, (Terms));
-            if (terms_.maxDepth > MAX_PATH_HOPS) revert InvalidMaxDepth(terms_.maxDepth, MAX_PATH_HOPS);
-            return terms_;
-        }
-        if (_terms.length == TERMS_LENGTH) {
-            (terms_.wallet, terms_.domainId, terms_.capPerSession) = abi.decode(_terms, (address, bytes32, uint256));
-        } else if (_terms.length == MANAGER_TERMS_LENGTH) {
-            (terms_.wallet, terms_.domainId, terms_.capPerSession, terms_.manager) =
-                abi.decode(_terms, (address, bytes32, uint256, address));
-            if (terms_.manager == address(0)) revert ZeroAddress();
-        } else if (_terms.length == LINKED_TERMS_LENGTH) {
-            (terms_.wallet, terms_.domainId, terms_.capPerSession, terms_.manager, terms_.delegateLink) =
-                abi.decode(_terms, (address, bytes32, uint256, address, bytes32));
-        } else {
-            revert InvalidTermsLength(_terms.length);
-        }
-        terms_.maxDepth = DEFAULT_MAX_DEPTH;
+        if (_terms.length != TREE_TERMS_LENGTH) revert InvalidTermsLength(_terms.length);
+        terms_ = abi.decode(_terms, (Terms));
+        if (terms_.maxDepth > MAX_PATH_HOPS) revert InvalidMaxDepth(terms_.maxDepth, MAX_PATH_HOPS);
     }
 
     /// @notice Decodes redeemer args.

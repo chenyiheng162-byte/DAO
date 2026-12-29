@@ -57,6 +57,9 @@ abstract contract DelegationFork is Test {
 
     uint64 internal constant OPENS = 3 days;
     uint64 internal constant CLOSES = 1 days;
+    /// The depth the suites' links sign: 5, what the enforcer read in terms without one before the
+    /// 224-byte terms became the only ones (spec ADR 0186).
+    uint256 internal constant DEPTH = 5;
     /// The manager link's cap: the owner's total per quest (Q4 a).
     uint256 internal constant MANAGER_CAP = 1 ether;
     /// One delegation's cap per quest.
@@ -204,13 +207,21 @@ abstract contract DelegationFork is Test {
     ////////////////////////////// Delegations //////////////////////////////
 
     function _qve(address wallet, bytes32 domainId, uint256 cap) internal view returns (Caveat memory) {
-        return Caveat({enforcer: address(enforcer), terms: abi.encode(wallet, domainId, cap), args: ""});
+        return Caveat({
+            enforcer: address(enforcer),
+            terms: abi.encode(wallet, domainId, cap, address(0), bytes32(0), DEPTH, bytes32(0)),
+            args: ""
+        });
     }
 
     /// The manager link's enforcer caveat on the quests' level; a suite on a chain whose manager
     /// links name the DAO overrides it (spec ADR 0152).
     function _managerQve(address wallet, address dm) internal view virtual returns (Caveat memory) {
-        return Caveat({enforcer: address(enforcer), terms: abi.encode(wallet, collection, MANAGER_CAP, dm), args: ""});
+        return Caveat({
+            enforcer: address(enforcer),
+            terms: abi.encode(wallet, collection, MANAGER_CAP, dm, bytes32(0), DEPTH, bytes32(0)),
+            args: ""
+        });
     }
 
     /// The manager link's caveats (spec ADR 0130): the enforcer, then three of the framework's that
@@ -261,7 +272,7 @@ abstract contract DelegationFork is Test {
         view
         returns (Delegation memory)
     {
-        bytes memory terms = abi.encode(from.wallet, domain, cap, address(0), _hash(_link(to)));
+        bytes memory terms = abi.encode(from.wallet, domain, cap, address(0), _hash(_link(to)), DEPTH, bytes32(0));
         return _sign(
             from.keyPk,
             _delegation(
@@ -284,7 +295,7 @@ abstract contract DelegationFork is Test {
         uint256 salt
     ) internal view returns (Delegation memory) {
         address wallet = enforcer.getTermsInfo(parent.caveats[0].terms).wallet;
-        bytes memory terms = abi.encode(wallet, domain, cap, address(0), _hash(_link(to)));
+        bytes memory terms = abi.encode(wallet, domain, cap, address(0), _hash(_link(to)), DEPTH, bytes32(0));
         return _sign(
             carrier.keyPk,
             _delegation(
