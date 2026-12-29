@@ -86,7 +86,7 @@ does not hold. The batch files go outside the checkout, so `git status` stays em
    script takes the three atoms the deploy script pins, and the app's admins, whose scheduled
    quests it files with their `is subdomain of` claim. Both mainnet quests are scheduled by
    `0x868fE5943fc9F1f515b72601951eFA20B693Daf0`; `0xf5004d3895b96c4371BB5773732c13ADCB746a19` also
-   holds their dates, which the lead developer takes for Jérémy's, to confirm with him; the Safe is
+   holds their dates, which the lead developer takes for Jeremie's, to confirm with him; the Safe is
    to replace it (the lead developer, 2026-12-23).
 
    ```sh
@@ -189,7 +189,7 @@ does not hold. The batch files go outside the checkout, so `git status` stays em
    this branch's app side, with the Safe in `VITE_QUEST_ADMINS`. That app is either a local one run
    from this checkout (`bun dev`), or the deployed one once the branch, with step
    5's `1155.json` committed on it, reaches `main` through `dev`, a merge the lead developer and
-   Jérémy decide; Coolify deploys `main`. The enforcer takes an own vote at any time, and a
+   Jeremie decide; Coolify deploys `main`. The enforcer takes an own vote at any time, and a
    delegated vote only inside the quest's window: for quest 1, from 2026-12-24 00:00:00 UTC to
    2026-12-26 23:59:59 UTC; for quest 2, from 2026-12-31 00:00:00 UTC to 2027-01-02 23:59:59 UTC.
 

@@ -1,13 +1,13 @@
 # 0133 — The DAO's Safe owns the admin list
 
-**Status:** Accepted (user and Jérémy, 2026-12-22)
+**Status:** Accepted (user and Jeremie, 2026-12-22)
 **Date:** 2026-12-22
 **Supersedes in part:** 0124 (the Safe holds the Timelock's roles and the pause, nothing else)
 **Follows:** 0110 (the admin list stays the owner's, `Ownable2Step`, renounce disabled), 0131 (the
 Safe's signers and threshold)
 **Details:** `QuestVoteEnforcer.setAdmin` and `initialize`;
 `contracts/script/DeployQuestVoteEnforcer.s.sol` (`ENFORCER_OWNER_ADDRESS`); the meeting of
-2026-12-22 with Jérémy
+2026-12-22 with Jeremie
 
 ## Context
 
