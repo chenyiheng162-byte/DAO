@@ -55,6 +55,7 @@ import {
   ENFORCER_GRAPH_ATOMS,
   ENFORCER_GRAPH_PREDICATE_KEYS,
   ENFORCER_GRAPH_PREDICATES,
+  deployScriptEnv,
   enforcerGraphCalls,
   findScheduledQuests,
   pinThing,
@@ -288,17 +289,18 @@ const stopOnProblems = (plan: EnforcerGraphPlan) => {
       `the graph differs from what the deployment needs:\n  ${plan.problems.join("\n  ")}`,
     );
 };
-/** The six ids the deploy script pins for this network (ADR 0136). */
-const printDeployIds = (daoId: Hex, subdomainOfId: Hex) =>
+/** The ids the deploy script pins for this network (ADRs 0136, 0166). */
+const printDeployIds = (daoId: Hex, subdomainOfId: Hex, isDomainOfId: Hex) =>
   console.log(
-    [
-      `DAO_TERM_ID=${daoId}`,
-      `COLLECTION_TERM_ID=${atoms.quests}`,
-      `BEST_OF_TERM_ID=${bestOfId}`,
-      `SUBDOMAIN_OF_TERM_ID=${subdomainOfId}`,
-      `STARTS_ON_TERM_ID=${startsOnId}`,
-      `ENDS_ON_TERM_ID=${endsOnId}`,
-    ].join("\n"),
+    deployScriptEnv({
+      daoId,
+      collectionId: atoms.quests,
+      bestOfId,
+      subdomainOfId,
+      isDomainOfId,
+      startsOnId,
+      endsOnId,
+    }),
   );
 
 const state = await readState(found);
@@ -345,6 +347,7 @@ if (isDone(plan)) {
   printDeployIds(
     state.daoTriple?.id ?? fail("no DAO triple"),
     found.isSubdomainOf ?? fail("no `is subdomain of`"),
+    found.isDomainOf ?? fail("no `is domain of`"),
   );
   process.exit(0);
 }
@@ -457,7 +460,11 @@ if (SAFE) {
       "Not simulated: run it with --simulate against a local fork before signing.",
     );
   console.log("The ids, once the batch ran:");
-  printDeployIds(ids.daoTriple, predicates.isSubdomainOf);
+  printDeployIds(
+    ids.daoTriple,
+    predicates.isSubdomainOf,
+    predicates.isDomainOf,
+  );
   process.exit(0);
 }
 
@@ -603,4 +610,4 @@ console.log(
 );
 for (const call of calls) await send(call);
 await checkDone("After sending");
-printDeployIds(ids.daoTriple, predicates.isSubdomainOf);
+printDeployIds(ids.daoTriple, predicates.isSubdomainOf, predicates.isDomainOf);

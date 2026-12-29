@@ -57,12 +57,18 @@ abstract contract DelegationFork is Test {
 
     uint64 internal constant OPENS = 3 days;
     uint64 internal constant CLOSES = 1 days;
+    /// The depth the suites' links sign: 5, what the enforcer read in terms without one before the
+    /// 224-byte terms became the only ones (spec ADR 0186).
+    uint256 internal constant DEPTH = 5;
     /// The manager link's cap: the owner's total per quest (Q4 a).
     uint256 internal constant MANAGER_CAP = 1 ether;
     /// One delegation's cap per quest.
     uint256 internal constant CAP = 0.5 ether;
     uint256 internal constant VOTE = 0.1 ether;
     uint256 internal constant BUDGET = 5 ether;
+    /// The gas limits of the suites' user operations, far above what any of them uses: 500,000 for
+    /// the verification, in the high half, and 15,000,000 for the call.
+    uint256 internal constant FORK_GAS_LIMITS = (uint256(500_000) << 128) | uint256(15_000_000);
 
     struct User {
         address wallet;
@@ -204,13 +210,21 @@ abstract contract DelegationFork is Test {
     ////////////////////////////// Delegations //////////////////////////////
 
     function _qve(address wallet, bytes32 domainId, uint256 cap) internal view returns (Caveat memory) {
-        return Caveat({enforcer: address(enforcer), terms: abi.encode(wallet, domainId, cap), args: ""});
+        return Caveat({
+            enforcer: address(enforcer),
+            terms: abi.encode(wallet, domainId, cap, address(0), bytes32(0), DEPTH, bytes32(0)),
+            args: ""
+        });
     }
 
     /// The manager link's enforcer caveat on the quests' level; a suite on a chain whose manager
     /// links name the DAO overrides it (spec ADR 0152).
     function _managerQve(address wallet, address dm) internal view virtual returns (Caveat memory) {
-        return Caveat({enforcer: address(enforcer), terms: abi.encode(wallet, collection, MANAGER_CAP, dm), args: ""});
+        return Caveat({
+            enforcer: address(enforcer),
+            terms: abi.encode(wallet, collection, MANAGER_CAP, dm, bytes32(0), DEPTH, bytes32(0)),
+            args: ""
+        });
     }
 
     /// The manager link's caveats (spec ADR 0130): the enforcer, then three of the framework's that
@@ -261,7 +275,7 @@ abstract contract DelegationFork is Test {
         view
         returns (Delegation memory)
     {
-        bytes memory terms = abi.encode(from.wallet, domain, cap, address(0), _hash(_link(to)));
+        bytes memory terms = abi.encode(from.wallet, domain, cap, address(0), _hash(_link(to)), DEPTH, bytes32(0));
         return _sign(
             from.keyPk,
             _delegation(
@@ -284,7 +298,7 @@ abstract contract DelegationFork is Test {
         uint256 salt
     ) internal view returns (Delegation memory) {
         address wallet = enforcer.getTermsInfo(parent.caveats[0].terms).wallet;
-        bytes memory terms = abi.encode(wallet, domain, cap, address(0), _hash(_link(to)));
+        bytes memory terms = abi.encode(wallet, domain, cap, address(0), _hash(_link(to)), DEPTH, bytes32(0));
         return _sign(
             carrier.keyPk,
             _delegation(
@@ -442,11 +456,20 @@ abstract contract DelegationFork is Test {
         internal
         returns (bool success, bytes memory reason)
     {
-        return _opResult(
+        return _redeemOpUnder(u, contexts, executions, FORK_GAS_LIMITS);
+    }
+
+    /// `_redeemOpResult` under `gasLimits`, packed as `_opUnder` takes them.
+    function _redeemOpUnder(User storage u, bytes[] memory contexts, bytes[] memory executions, uint256 gasLimits)
+        internal
+        returns (bool success, bytes memory reason)
+    {
+        return _opUnder(
             u.dm,
             u.keyPk,
             abi.encodeCall(DeleGatorCore.redeemDelegations, (contexts, _modes(contexts.length), executions)),
-            u.key
+            u.key,
+            gasLimits
         );
     }
 
@@ -463,12 +486,21 @@ abstract contract DelegationFork is Test {
         internal
         returns (bool success, bytes memory reason)
     {
+        return _opUnder(account, signerPk, callData, submitter, FORK_GAS_LIMITS);
+    }
+
+    /// `_opResult` under `gasLimits`: the verification gas limit in the high half and the call gas
+    /// limit in the low half, as the EntryPoint packs `accountGasLimits`.
+    function _opUnder(address account, uint256 signerPk, bytes memory callData, address submitter, uint256 gasLimits)
+        internal
+        returns (bool success, bytes memory reason)
+    {
         PackedUserOperation memory op = PackedUserOperation({
             sender: account,
             nonce: DeleGatorCore(payable(account)).getNonce(),
             initCode: "",
             callData: callData,
-            accountGasLimits: bytes32((uint256(500_000) << 128) | uint256(15_000_000)),
+            accountGasLimits: bytes32(gasLimits),
             preVerificationGas: 60_000,
             gasFees: bytes32(0),
             paymasterAndData: "",

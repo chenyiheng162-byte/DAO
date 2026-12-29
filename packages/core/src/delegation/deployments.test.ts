@@ -13,6 +13,13 @@ describe("loadQuestVoteEnforcer", () => {
     });
   });
 
+  it("ships no mainnet manifest until the enforcer v3 is deployed there, so delegation stays off on 1155 (ADR 0163)", () => {
+    expect(ENFORCER_MANIFESTS[1155]).toBeUndefined();
+    expect(
+      loadQuestVoteEnforcer(1155, "0x6E35cF57A41fA15eA0EaE9C33e751b01A784Fe7e"),
+    ).toEqual({ kind: "not-deployed", chainId: 1155 });
+  });
+
   it("loads the testnet deployment from packages/core/deployments/13579.json", () => {
     const d = loadQuestVoteEnforcer(13579, VAULT);
     expect(d.kind).toBe("deployed");

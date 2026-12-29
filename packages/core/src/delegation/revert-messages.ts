@@ -203,7 +203,7 @@ const CUSTOM: Record<string, (args: readonly unknown[]) => string> = {
   ZeroTermId: () =>
     "The enforcer needs the DAO, the collection, best of, starts_on and ends_on terms.",
   TermNotCreated: ([termId]) =>
-    `The enforcer needs the DAO and the collection created on the MultiVault; ${String(termId)} is not.`,
+    `The enforcer needs every term of its settings created on the MultiVault; ${String(termId)} is not.`,
   TooManyAdmins: ([count, max]) =>
     `The enforcer lists at most ${String(max)} admins at deployment, not ${String(count)}.`,
   AdminUnchanged: ([admin, listed]) =>

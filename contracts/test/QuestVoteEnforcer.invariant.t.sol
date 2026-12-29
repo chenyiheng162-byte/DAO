@@ -233,17 +233,19 @@ contract QuestVoteEnforcerHandler is Test {
             );
     }
 
-    /// A delegation's terms. Delegation 2 names the DAO level, the others the collection (spec ADR
-    /// 0112): both cover the two quests.
+    /// A delegation's terms, at depth 5, in the only layout the enforcer reads (spec ADR 0186).
+    /// Delegation 2 names the DAO level, the others the collection (spec ADR 0112): both cover the
+    /// two quests.
     function _delegationTerms(bytes32 hash) internal view returns (bytes memory) {
         bytes32 domain = hash == hashes[1] ? enforcer.DAO_ID() : enforcer.COLLECTION_ID();
-        return abi.encode(wallet, domain, CAP);
+        return abi.encode(wallet, domain, CAP, address(0), bytes32(0), uint256(5), bytes32(0));
     }
 
     /// Runs the hook on the manager link, redeemed by the delegation manager its terms name: the
     /// own vote (spec ADR 0033).
     function _ownVoteHook(uint256 q, bytes memory exec) internal returns (bool) {
-        bytes memory terms = abi.encode(wallet, enforcer.COLLECTION_ID(), CAP, walletManager);
+        bytes memory terms =
+            abi.encode(wallet, enforcer.COLLECTION_ID(), CAP, walletManager, bytes32(0), uint256(5), bytes32(0));
         return _hook(terms, q, exec, MANAGER_LINK, votingAccount, walletManager);
     }
 
@@ -317,6 +319,10 @@ contract QuestVoteEnforcerInvariantTest is StdInvariant, Test {
         vault.setTermCreated(dao, true);
         vault.setTermCreated(collection, true);
         vault.setTermCreated(isDomainOf, true);
+        vault.setTermCreated(bestOf, true);
+        vault.setTermCreated(subdomainOf, true);
+        vault.setTermCreated(startsOn, true);
+        vault.setTermCreated(endsOn, true);
         vm.etch(manager, hex"00");
         QuestVoteEnforcer enforcer = EnforcerProxy.deploy(
             new QuestVoteEnforcer(),

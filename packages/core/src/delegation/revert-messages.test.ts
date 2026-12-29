@@ -148,6 +148,12 @@ describe("revertMessage: every revert a vote or a revocation meets has a cause t
     );
   });
 
+  it("names a term of the settings that nobody created, whichever of the seven it is (ADR 0187)", () => {
+    expect(revertMessage(enforcerError("TermNotCreated", [HASH]))).toBe(
+      `The enforcer needs every term of its settings created on the MultiVault; ${HASH} is not.`,
+    );
+  });
+
   it("tells the enforcer’s NotDelegationManager(address) from the framework’s NotDelegationManager() (ADR 0122)", () => {
     const enforcer = enforcerError("NotDelegationManager", [OTHER]);
     const framework = encodeErrorResult({

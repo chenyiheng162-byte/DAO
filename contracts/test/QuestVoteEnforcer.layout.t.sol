@@ -47,6 +47,10 @@ contract QuestVoteEnforcerLayoutTest is Test {
         vault.setTermCreated(dao, true);
         vault.setTermCreated(collection, true);
         vault.setTermCreated(keccak256("is domain of"), true);
+        vault.setTermCreated(keccak256("best of"), true);
+        vault.setTermCreated(keccak256("is subdomain of"), true);
+        vault.setTermCreated(keccak256("starts_on"), true);
+        vault.setTermCreated(keccak256("ends_on"), true);
         address[] memory admins = new address[](1);
         admins[0] = admin;
         vm.etch(delegationManager, hex"00");

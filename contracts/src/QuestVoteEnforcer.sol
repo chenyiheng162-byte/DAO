@@ -58,12 +58,10 @@ contract QuestVoteEnforcer is
 
     ////////////////////////////// Types //////////////////////////////
 
-    /// @notice Signed caveat terms, in one of four lengths: `abi.encode(wallet, domainId,
-    ///         capPerSession)` for a delegation or a relay, `abi.encode(wallet, domainId,
-    ///         capPerSession, manager)` for a manager link (spec ADR 0033), `abi.encode(wallet,
-    ///         domainId, capPerSession, manager, delegateLink)` for either with the delegate's manager
-    ///         link checked (spec ADR 0039), each read with `DEFAULT_MAX_DEPTH` and no snapshot root
-    ///         (spec ADR 0153), and `abi.encode(Terms)` with every field (spec ADRs 0151, 0153).
+    /// @notice Signed caveat terms, `abi.encode(Terms)`, the only layout read (`TREE_TERMS_LENGTH`
+    ///         bytes, spec ADR 0186): a manager link names the owner's delegation manager (spec ADR
+    ///         0033), a delegation or a relay names none, either may name the delegate's manager link
+    ///         (spec ADR 0039), and every link signs its depth (spec ADRs 0151, 0153).
     /// @param wallet The owner's wallet: the only receiver allowed. A redeemer equal to it is delegated
     ///        like any other (spec ADR 0129).
     /// @param domainId The domain's term id: a node of the DAO's tree, the DAO itself included. The link
@@ -78,7 +76,9 @@ contract QuestVoteEnforcer is
     ///        `MAX_PATH_HOPS` (spec ADR 0153).
     /// @param snapshotRoot Zero for the live tree; otherwise the Merkle root of the links the
     ///        delegation counts, each hop of the path below `domainId` then proven a leaf under it
-    ///        (spec ADRs 0151, 0154).
+    ///        (spec ADRs 0151, 0154). A vote in `domainId` itself has no hop below it, so no hop is
+    ///        proven under the root there, nor on any vote of a link whose `maxDepth` is 0 (spec ADR
+    ///        0187).
     struct Terms {
         address wallet;
         bytes32 domainId;
@@ -197,7 +197,7 @@ contract QuestVoteEnforcer is
     /// @notice A term id `initialize` needs is zero.
     error ZeroTermId();
     /// @notice A term `initialize` was given is not created on the MultiVault:
-    ///         the DAO, the collection or the `is domain of` predicate.
+    ///         the DAO, the collection or one of the five predicates.
     error TermNotCreated(bytes32 termId);
     /// @notice `initialize` got more initial admins than `MAX_INITIAL_ADMINS`.
     error TooManyAdmins(uint256 count, uint256 max);
@@ -207,8 +207,7 @@ contract QuestVoteEnforcer is
     error RenounceDisabled();
     /// @notice The execution is not a single call in default execution mode.
     error InvalidExecutionMode(ModeCode mode);
-    /// @notice The terms are not `TERMS_LENGTH`, `MANAGER_TERMS_LENGTH`, `LINKED_TERMS_LENGTH` or
-    ///         `TREE_TERMS_LENGTH` bytes.
+    /// @notice The terms are not `TREE_TERMS_LENGTH` bytes (spec ADR 0186).
     error InvalidTermsLength(uint256 length);
     /// @notice The terms sign a depth above `MAX_PATH_HOPS` (spec ADR 0153).
     error InvalidMaxDepth(uint256 maxDepth, uint256 max);
@@ -329,18 +328,9 @@ contract QuestVoteEnforcer is
 
     ////////////////////////////// State //////////////////////////////
 
-    /// @notice Byte length of a delegation's or a relay's terms, `abi.encode(wallet, domainId, capPerSession)`.
-    uint256 public constant TERMS_LENGTH = 96;
-    /// @notice Byte length of a manager link's terms, `abi.encode(wallet, domainId, capPerSession, manager)`.
-    uint256 public constant MANAGER_TERMS_LENGTH = 128;
-    /// @notice Byte length of terms naming the delegate's manager link,
-    ///         `abi.encode(wallet, domainId, capPerSession, manager, delegateLink)` (spec ADR 0039).
-    uint256 public constant LINKED_TERMS_LENGTH = 160;
-    /// @notice Byte length of terms with every field, `abi.encode(Terms)`: the depth and the snapshot
-    ///         root too (spec ADRs 0151, 0153).
+    /// @notice Byte length of the terms, `abi.encode(Terms)`: the only length read, so every link signs
+    ///         its depth and its snapshot root (spec ADRs 0151, 0153, 0186).
     uint256 public constant TREE_TERMS_LENGTH = 224;
-    /// @notice The depth of terms with no depth field, signed before the domain tree (spec ADR 0153).
-    uint256 public constant DEFAULT_MAX_DEPTH = 5;
     /// @notice The most hops a path may have, from the session up to the DAO; bounds the path loops and
     ///         every link's depth (spec ADRs 0153, 0154).
     uint256 public constant MAX_PATH_HOPS = 8;
@@ -394,8 +384,8 @@ contract QuestVoteEnforcer is
 
     /// @notice Sets the settings, the owner, the initial admins, the Timelock and the pauser, once,
     ///         inside the proxy's deployment so nobody can initialize it first (spec ADRs 0110, 0115).
-    /// @param _config The settings; the DAO, the collection and `is domain of` must be created terms
-    ///        on the vault, and the DelegationManager must hold code.
+    /// @param _config The settings; the DAO, the collection and the five predicates must be created
+    ///        terms on the vault, and the DelegationManager must hold code.
     /// @param _owner The account that keeps the admin list: the DAO's Safe (spec ADRs 0005, 0133).
     /// @param _timelock The only account that may upgrade: the `TimelockController` the DAO's Safe
     ///        proposes and executes through, whose delay starts at 0 until the Safe raises it to 7
@@ -423,10 +413,17 @@ contract QuestVoteEnforcer is
         uint256 count_ = _initialAdmins.length;
         if (count_ > MAX_INITIAL_ADMINS) revert TooManyAdmins(count_, MAX_INITIAL_ADMINS);
         // The DAO is a triple, the collection an atom: both must exist (spec ADR 0112).
-        if (!_config.multiVault.isTermCreated(_config.daoId)) revert TermNotCreated(_config.daoId);
-        if (!_config.multiVault.isTermCreated(_config.collectionId)) revert TermNotCreated(_config.collectionId);
+        _requireCreated(_config.multiVault, _config.daoId);
+        _requireCreated(_config.multiVault, _config.collectionId);
         // Without it no path reaches the DAO, so no vote would pass (spec ADRs 0154, 0166).
-        if (!_config.multiVault.isTermCreated(_config.isDomainOfId)) revert TermNotCreated(_config.isDomainOfId);
+        _requireCreated(_config.multiVault, _config.isDomainOfId);
+        // Without `best of` the vault holds no entry to vote on, without `is subdomain of` no path
+        // leaves a quest, and without a schedule predicate no delegate finds a window. Only an
+        // upgrade sets a setting again (spec ADR 0187).
+        _requireCreated(_config.multiVault, _config.bestOfId);
+        _requireCreated(_config.multiVault, _config.subdomainOfId);
+        _requireCreated(_config.multiVault, _config.startsOnId);
+        _requireCreated(_config.multiVault, _config.endsOnId);
 
         __Ownable_init(_owner);
         __Ownable2Step_init();
@@ -645,6 +642,12 @@ contract QuestVoteEnforcer is
     ///      findings H-1 and J-1). The DelegationManager runs every `beforeHook` of a chain from the
     ///      leaf to the root before it executes, and every `afterHook` after it, so the link below
     ///      the manager link always runs first.
+    ///      Before an upgrade changes this signature: `_checkedVote` reads `_executionCalldata` and
+    ///      `_redeemer` at fixed positions of this function's calldata, the fourth and the seventh
+    ///      head words. A change of the parameters, their order or their types moves them, and so
+    ///      does a call of `_checkedVote` from any other function: both still compile, and the record
+    ///      then hashes other words. `testFuzz_TheRecordIsTheHashOfTheRedeemerAndTheExecution` pins
+    ///      both positions (spec ADRs 0169, 0187).
     /// @param _terms abi-encoded `Terms`, signed by the delegator.
     /// @param _args abi-encoded `Args` from the redeemer; untrusted.
     /// @param _mode The execution mode; only single call type, default exec type.
@@ -711,29 +714,14 @@ contract QuestVoteEnforcer is
         delete _getStorage().checkedLink[msg.sender][_delegator];
     }
 
-    /// @notice Decodes and length-checks caveat terms. The three shorter lengths, signed before the
-    ///         domain tree, read with `DEFAULT_MAX_DEPTH` and no snapshot root (spec ADR 0153).
-    /// @param _terms abi-encoded `Terms`, or one of its three shorter prefixes.
+    /// @notice Decodes and length-checks caveat terms: only `TREE_TERMS_LENGTH` bytes are read, and a
+    ///         depth above `MAX_PATH_HOPS` is refused (spec ADRs 0153, 0186).
+    /// @param _terms abi-encoded `Terms`.
     /// @return terms_ The decoded terms.
     function getTermsInfo(bytes calldata _terms) public pure returns (Terms memory terms_) {
-        if (_terms.length == TREE_TERMS_LENGTH) {
-            terms_ = abi.decode(_terms, (Terms));
-            if (terms_.maxDepth > MAX_PATH_HOPS) revert InvalidMaxDepth(terms_.maxDepth, MAX_PATH_HOPS);
-            return terms_;
-        }
-        if (_terms.length == TERMS_LENGTH) {
-            (terms_.wallet, terms_.domainId, terms_.capPerSession) = abi.decode(_terms, (address, bytes32, uint256));
-        } else if (_terms.length == MANAGER_TERMS_LENGTH) {
-            (terms_.wallet, terms_.domainId, terms_.capPerSession, terms_.manager) =
-                abi.decode(_terms, (address, bytes32, uint256, address));
-            if (terms_.manager == address(0)) revert ZeroAddress();
-        } else if (_terms.length == LINKED_TERMS_LENGTH) {
-            (terms_.wallet, terms_.domainId, terms_.capPerSession, terms_.manager, terms_.delegateLink) =
-                abi.decode(_terms, (address, bytes32, uint256, address, bytes32));
-        } else {
-            revert InvalidTermsLength(_terms.length);
-        }
-        terms_.maxDepth = DEFAULT_MAX_DEPTH;
+        if (_terms.length != TREE_TERMS_LENGTH) revert InvalidTermsLength(_terms.length);
+        terms_ = abi.decode(_terms, (Terms));
+        if (terms_.maxDepth > MAX_PATH_HOPS) revert InvalidMaxDepth(terms_.maxDepth, MAX_PATH_HOPS);
     }
 
     /// @notice Decodes redeemer args.
@@ -814,6 +802,12 @@ contract QuestVoteEnforcer is
             calldatacopy(add(ptr_, 20), add(execution_, 32), length_)
             vote_ := keccak256(ptr_, add(20, length_))
         }
+    }
+
+    /// @dev A term id `initialize` was given is a created term on the vault it was given: one helper
+    ///      for its seven ids, so `initialize` stays short (spec ADR 0187).
+    function _requireCreated(IMultiVault _vault, bytes32 _termId) private view {
+        if (!_vault.isTermCreated(_termId)) revert TermNotCreated(_termId);
     }
 
     /// @dev Lists or delists one admin; refuses the zero address and no-op changes.
