@@ -77,6 +77,10 @@ contract QuestVoteEnforcerUpgradeTest is Test {
         vault.setTermCreated(dao, true);
         vault.setTermCreated(collection, true);
         vault.setTermCreated(isDomainOf, true);
+        vault.setTermCreated(bestOf, true);
+        vault.setTermCreated(subdomainOf, true);
+        vault.setTermCreated(startsOn, true);
+        vault.setTermCreated(endsOn, true);
         // The quest's path to the DAO, both links held by the admin (spec ADRs 0150, 0154).
         _hold(vault.calculateTripleId(quest, subdomainOf, collection));
         _hold(vault.calculateTripleId(collection, isDomainOf, dao));

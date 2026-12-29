@@ -319,6 +319,10 @@ contract QuestVoteEnforcerInvariantTest is StdInvariant, Test {
         vault.setTermCreated(dao, true);
         vault.setTermCreated(collection, true);
         vault.setTermCreated(isDomainOf, true);
+        vault.setTermCreated(bestOf, true);
+        vault.setTermCreated(subdomainOf, true);
+        vault.setTermCreated(startsOn, true);
+        vault.setTermCreated(endsOn, true);
         vm.etch(manager, hex"00");
         QuestVoteEnforcer enforcer = EnforcerProxy.deploy(
             new QuestVoteEnforcer(),

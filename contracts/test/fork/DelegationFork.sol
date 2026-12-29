@@ -66,6 +66,9 @@ abstract contract DelegationFork is Test {
     uint256 internal constant CAP = 0.5 ether;
     uint256 internal constant VOTE = 0.1 ether;
     uint256 internal constant BUDGET = 5 ether;
+    /// The gas limits of the suites' user operations, far above what any of them uses: 500,000 for
+    /// the verification, in the high half, and 15,000,000 for the call.
+    uint256 internal constant FORK_GAS_LIMITS = (uint256(500_000) << 128) | uint256(15_000_000);
 
     struct User {
         address wallet;
@@ -453,11 +456,20 @@ abstract contract DelegationFork is Test {
         internal
         returns (bool success, bytes memory reason)
     {
-        return _opResult(
+        return _redeemOpUnder(u, contexts, executions, FORK_GAS_LIMITS);
+    }
+
+    /// `_redeemOpResult` under `gasLimits`, packed as `_opUnder` takes them.
+    function _redeemOpUnder(User storage u, bytes[] memory contexts, bytes[] memory executions, uint256 gasLimits)
+        internal
+        returns (bool success, bytes memory reason)
+    {
+        return _opUnder(
             u.dm,
             u.keyPk,
             abi.encodeCall(DeleGatorCore.redeemDelegations, (contexts, _modes(contexts.length), executions)),
-            u.key
+            u.key,
+            gasLimits
         );
     }
 
@@ -474,12 +486,21 @@ abstract contract DelegationFork is Test {
         internal
         returns (bool success, bytes memory reason)
     {
+        return _opUnder(account, signerPk, callData, submitter, FORK_GAS_LIMITS);
+    }
+
+    /// `_opResult` under `gasLimits`: the verification gas limit in the high half and the call gas
+    /// limit in the low half, as the EntryPoint packs `accountGasLimits`.
+    function _opUnder(address account, uint256 signerPk, bytes memory callData, address submitter, uint256 gasLimits)
+        internal
+        returns (bool success, bytes memory reason)
+    {
         PackedUserOperation memory op = PackedUserOperation({
             sender: account,
             nonce: DeleGatorCore(payable(account)).getNonce(),
             initCode: "",
             callData: callData,
-            accountGasLimits: bytes32((uint256(500_000) << 128) | uint256(15_000_000)),
+            accountGasLimits: bytes32(gasLimits),
             preVerificationGas: 60_000,
             gasFees: bytes32(0),
             paymasterAndData: "",

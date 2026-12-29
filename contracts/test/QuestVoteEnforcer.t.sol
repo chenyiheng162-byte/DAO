@@ -99,6 +99,11 @@ contract QuestVoteEnforcerTest is Test {
         vault.setTermCreated(collection, true);
         // `initialize` requires the `is domain of` atom to be created (ADRs 0150, 0166).
         vault.setTermCreated(isDomainOf, true);
+        // And the four other predicates the rules read (ADR 0187).
+        vault.setTermCreated(bestOf, true);
+        vault.setTermCreated(subdomainOf, true);
+        vault.setTermCreated(startsOn, true);
+        vault.setTermCreated(endsOn, true);
         // `initialize` requires code at the DelegationManager (ADR 0122); a lone STOP answers
         // nothing, so every read of it in this suite is mocked.
         vm.etch(manager, hex"00");
@@ -624,6 +629,34 @@ contract QuestVoteEnforcerTest is Test {
         c.daoId = daoId;
         _expectDeployRevert(
             _initData(c, enforcerOwner, _admins1(admin)), abi.encodeWithSelector(QuestVoteEnforcer.TermNotCreated.selector, daoId)
+        );
+    }
+
+    /// The four other predicates must be created terms too: with one that nobody created, no vote,
+    /// or no delegated vote, would ever pass, and only an upgrade could set it again (ADR 0187).
+    function test_RevertWhen_InitializeAPredicateIsNotCreated() public {
+        bytes32[4] memory predicates = [bestOf, subdomainOf, startsOn, endsOn];
+        for (uint256 i; i < predicates.length; ++i) {
+            vault.setTermCreated(predicates[i], false);
+            _expectDeployRevert(
+                _initData(_config(), enforcerOwner, _admins1(admin)),
+                abi.encodeWithSelector(QuestVoteEnforcer.TermNotCreated.selector, predicates[i])
+            );
+            vault.setTermCreated(predicates[i], true);
+        }
+    }
+
+    function testFuzz_RevertWhen_InitializeAPredicateIsAnyUncreatedTerm(uint256 which, bytes32 id) public {
+        vm.assume(id != bytes32(0) && !vault.isTermCreated(id));
+        QuestVoteEnforcer.Config memory c = _config();
+        which = bound(which, 0, 3);
+        if (which == 0) c.bestOfId = id;
+        else if (which == 1) c.subdomainOfId = id;
+        else if (which == 2) c.startsOnId = id;
+        else c.endsOnId = id;
+        _expectDeployRevert(
+            _initData(c, enforcerOwner, _admins1(admin)),
+            abi.encodeWithSelector(QuestVoteEnforcer.TermNotCreated.selector, id)
         );
     }
 
@@ -1971,6 +2004,44 @@ contract QuestVoteEnforcerTest is Test {
         _hook(_treeTerms(dao, 5, bytes32(0)), args, _deposit(wallet, tripleA, STAKE), delegate);
     }
 
+    /// A vote in the link's own domain has no hop below it, so no hop is proven under the root there,
+    /// whatever the root and the depth signed, and the vote takes no proof. A link signed at depth 0
+    /// covers that domain only: nothing is ever proven under its root (ADRs 0151, 0187).
+    function testFuzz_Snapshot_NoHopIsProvenOnTheLinksOwnDomain(bytes32 root, uint256 maxDepth) public {
+        vm.assume(root != bytes32(0));
+        maxDepth = bound(maxDepth, 0, enforcer.MAX_PATH_HOPS());
+        _toWindow();
+        _hook(_treeTerms(quest, maxDepth, root), _args(quest, entryA), _deposit(wallet, tripleA, STAKE), delegate);
+        assertTrue(enforcer.isUsed(manager, HASH, quest));
+    }
+
+    /// There, one proof is one too many.
+    function test_RevertWhen_AVoteInTheLinksOwnDomainCarriesAProof() public {
+        _toWindow();
+        (bytes32 root,,,) = _snapshot();
+        bytes memory args = _argsRaw(
+            quest,
+            _one(entryA),
+            _witness(START, admin),
+            _witness(END, admin),
+            _questPath(),
+            _hopAdmins(2),
+            new bytes32[][](1)
+        );
+        vm.expectRevert(abi.encodeWithSelector(QuestVoteEnforcer.ProofsMismatch.selector, 1, 0));
+        _hook(_treeTerms(quest, 0, root), args, _deposit(wallet, tripleA, STAKE), delegate);
+    }
+
+    /// The root stands in for no hop above the link's domain: each still counts on the live tree.
+    function test_RevertWhen_ALinkAboveADomainSignedAtDepthZeroIsNoLongerHeld() public {
+        _toWindow();
+        (bytes32 root,,,) = _snapshot();
+        bytes32 above = vault.calculateTripleId(quest, subdomainOf, collection);
+        vault.setShares(admin, above, CURVE_ID, 0);
+        vm.expectRevert(abi.encodeWithSelector(QuestVoteEnforcer.LinkNotHeld.selector, above, admin));
+        _hook(_treeTerms(quest, 0, root), _args(quest, entryA), _deposit(wallet, tripleA, STAKE), delegate);
+    }
+
     /// The owner's own vote meets its manager link's root too.
     function test_RevertWhen_OwnVoteLeavesTheManagerLinksSnapshot() public {
         (bytes32 root,,,) = _snapshot();
@@ -3079,6 +3150,30 @@ contract QuestVoteEnforcerTest is Test {
         bytes memory exec = _exec(STAKE, abi.encodeCall(IMultiVault.deposit, (wallet, tripleA, CURVE_ID, minShares)));
         _expectUnenforced();
         _hookLink(_managerTerms(collection, CAP), _args(quest, entryA), exec, va, delegate);
+    }
+
+    /// The record is `keccak256(abi.encodePacked(redeemer, execution))`. `_checkedVote` reads both
+    /// from `beforeHook`'s calldata at fixed positions, the execution's offset in the fourth head
+    /// word and the redeemer in the seventh: a change of `beforeHook`'s parameters that moves either
+    /// fails here (ADR 0169).
+    function testFuzz_TheRecordIsTheHashOfTheRedeemerAndTheExecution(address redeemer, uint256 stake, uint256 minShares)
+        public
+    {
+        stake = bound(stake, 1, CAP);
+        _toWindow();
+        bytes memory terms = _terms();
+        bytes memory args = _args(quest, entryA);
+        bytes memory exec = _exec(stake, abi.encodeCall(IMultiVault.deposit, (wallet, tripleA, CURVE_ID, minShares)));
+        vm.record();
+        vm.prank(manager);
+        enforcer.beforeHook(terms, args, singleMode, exec, HASH, dm, redeemer);
+        (, bytes32[] memory written) = vm.accesses(address(enforcer));
+        bytes32 expected = keccak256(abi.encodePacked(redeemer, exec));
+        bool recorded;
+        for (uint256 i; i < written.length; ++i) {
+            if (vm.load(address(enforcer), written[i]) == expected) recorded = true;
+        }
+        assertTrue(recorded, "no slot holds the hash of the redeemer and the execution");
     }
 
     /// `afterHook` writes under its caller only: any other account clears nothing the

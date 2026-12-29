@@ -76,7 +76,9 @@ contract QuestVoteEnforcer is
     ///        `MAX_PATH_HOPS` (spec ADR 0153).
     /// @param snapshotRoot Zero for the live tree; otherwise the Merkle root of the links the
     ///        delegation counts, each hop of the path below `domainId` then proven a leaf under it
-    ///        (spec ADRs 0151, 0154).
+    ///        (spec ADRs 0151, 0154). A vote in `domainId` itself has no hop below it, so no hop is
+    ///        proven under the root there, nor on any vote of a link whose `maxDepth` is 0 (spec ADR
+    ///        0187).
     struct Terms {
         address wallet;
         bytes32 domainId;
@@ -195,7 +197,7 @@ contract QuestVoteEnforcer is
     /// @notice A term id `initialize` needs is zero.
     error ZeroTermId();
     /// @notice A term `initialize` was given is not created on the MultiVault:
-    ///         the DAO, the collection or the `is domain of` predicate.
+    ///         the DAO, the collection or one of the five predicates.
     error TermNotCreated(bytes32 termId);
     /// @notice `initialize` got more initial admins than `MAX_INITIAL_ADMINS`.
     error TooManyAdmins(uint256 count, uint256 max);
@@ -382,8 +384,8 @@ contract QuestVoteEnforcer is
 
     /// @notice Sets the settings, the owner, the initial admins, the Timelock and the pauser, once,
     ///         inside the proxy's deployment so nobody can initialize it first (spec ADRs 0110, 0115).
-    /// @param _config The settings; the DAO, the collection and `is domain of` must be created terms
-    ///        on the vault, and the DelegationManager must hold code.
+    /// @param _config The settings; the DAO, the collection and the five predicates must be created
+    ///        terms on the vault, and the DelegationManager must hold code.
     /// @param _owner The account that keeps the admin list: the DAO's Safe (spec ADRs 0005, 0133).
     /// @param _timelock The only account that may upgrade: the `TimelockController` the DAO's Safe
     ///        proposes and executes through, whose delay starts at 0 until the Safe raises it to 7
@@ -411,10 +413,17 @@ contract QuestVoteEnforcer is
         uint256 count_ = _initialAdmins.length;
         if (count_ > MAX_INITIAL_ADMINS) revert TooManyAdmins(count_, MAX_INITIAL_ADMINS);
         // The DAO is a triple, the collection an atom: both must exist (spec ADR 0112).
-        if (!_config.multiVault.isTermCreated(_config.daoId)) revert TermNotCreated(_config.daoId);
-        if (!_config.multiVault.isTermCreated(_config.collectionId)) revert TermNotCreated(_config.collectionId);
+        _requireCreated(_config.multiVault, _config.daoId);
+        _requireCreated(_config.multiVault, _config.collectionId);
         // Without it no path reaches the DAO, so no vote would pass (spec ADRs 0154, 0166).
-        if (!_config.multiVault.isTermCreated(_config.isDomainOfId)) revert TermNotCreated(_config.isDomainOfId);
+        _requireCreated(_config.multiVault, _config.isDomainOfId);
+        // Without `best of` the vault holds no entry to vote on, without `is subdomain of` no path
+        // leaves a quest, and without a schedule predicate no delegate finds a window. Only an
+        // upgrade sets a setting again (spec ADR 0187).
+        _requireCreated(_config.multiVault, _config.bestOfId);
+        _requireCreated(_config.multiVault, _config.subdomainOfId);
+        _requireCreated(_config.multiVault, _config.startsOnId);
+        _requireCreated(_config.multiVault, _config.endsOnId);
 
         __Ownable_init(_owner);
         __Ownable2Step_init();
@@ -633,6 +642,12 @@ contract QuestVoteEnforcer is
     ///      findings H-1 and J-1). The DelegationManager runs every `beforeHook` of a chain from the
     ///      leaf to the root before it executes, and every `afterHook` after it, so the link below
     ///      the manager link always runs first.
+    ///      Before an upgrade changes this signature: `_checkedVote` reads `_executionCalldata` and
+    ///      `_redeemer` at fixed positions of this function's calldata, the fourth and the seventh
+    ///      head words. A change of the parameters, their order or their types moves them, and so
+    ///      does a call of `_checkedVote` from any other function: both still compile, and the record
+    ///      then hashes other words. `testFuzz_TheRecordIsTheHashOfTheRedeemerAndTheExecution` pins
+    ///      both positions (spec ADRs 0169, 0187).
     /// @param _terms abi-encoded `Terms`, signed by the delegator.
     /// @param _args abi-encoded `Args` from the redeemer; untrusted.
     /// @param _mode The execution mode; only single call type, default exec type.
@@ -787,6 +802,12 @@ contract QuestVoteEnforcer is
             calldatacopy(add(ptr_, 20), add(execution_, 32), length_)
             vote_ := keccak256(ptr_, add(20, length_))
         }
+    }
+
+    /// @dev A term id `initialize` was given is a created term on the vault it was given: one helper
+    ///      for its seven ids, so `initialize` stays short (spec ADR 0187).
+    function _requireCreated(IMultiVault _vault, bytes32 _termId) private view {
+        if (!_vault.isTermCreated(_termId)) revert TermNotCreated(_termId);
     }
 
     /// @dev Lists or delists one admin; refuses the zero address and no-op changes.

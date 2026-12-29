@@ -1,7 +1,7 @@
 # Plan: every domain of the DAO, read from the graph (step 2 of ADR 0120)
 
-**Status:** plan, decided, being built (user, 2026-12-23; ADRs 0150 to 0163, 0165 to 0169 and
-0186, of which 0158, 0165 and 0169 are proposed). It lands on a new proxy on 1155, before the
+**Status:** plan, decided, being built (user, 2026-12-23; ADRs 0150 to 0163, 0165 to 0169, 0186
+and 0187, of which 0158, 0165 and 0169 are proposed). It lands on a new proxy on 1155, before the
 quests open (ADRs 0158, proposed, and 0163), with no deployment on 13579 (ADR 0161).
 
 ## Goal
@@ -88,7 +88,9 @@ each link finds its own domain on it (ADR 0154).
    - the hop's admin is listed and holds shares on it, on the default curve;
    - under a snapshot root, a hop below `domainId`: its triple id, hashed twice, verifies under the
      root with its proof. The hops above count on the live tree: they place the domain in the
-     tree and do not widen what the delegation covers.
+     tree and do not widen what the delegation covers. A vote in `domainId` itself has no hop
+     below it and takes no proof, so no hop is proven under the root of a link signed at depth 0;
+     such a root is allowed (ADR 0187).
 6. An own vote (a manager link its delegation account redeems) stops here: it needs no link
    below it.
 7. **The window:** both schedule witnesses name one listed admin holding `sessionId`'s
@@ -114,13 +116,17 @@ reverts `NotAnAdmin`, as a schedule's does.
   ADRs 0167, 0169, a `bytes32` per delegation account). Nothing moves (ADR 0114); the layout file
   and its test pin them.
 - `initialize` sets `isDomainOfId` with the other settings and refuses a zero or uncreated id
-  (ADR 0166): every path to the DAO ends with an `is domain of` hop (ADR 0154).
+  (ADR 0166): every path to the DAO ends with an `is domain of` hop (ADR 0154). It refuses the
+  same for each of its seven term ids, `best of`, `is subdomain of`, `starts_on` and `ends_on`
+  included (ADR 0187).
 - `COLLECTION_ID()` stays readable; the rules no longer read it.
 
 ### Limits
 
 - A path has at most 8 hops; each hop costs four view calls on the MultiVault, and every link of
-  a chain checks the whole path.
+  a chain checks the whole path. On a fork of 1155, a relayed vote, three links and one entry,
+  needs 938,476 gas for its call on a quest, two hops deep, and 1,180,663 on a path of 8 hops, of
+  the 1,500,000 the app gives a vote of one chain (ADR 0187, `contracts/SECURITY_REVIEW.md`).
 - A cycle in the graph cannot loop: the path is given, bounded and checked end to end.
 - The admins hold every link on the vault's default curve: if the default curve changes, no vote
   on a session under the DAO passes, own votes included, until they hold the links on the new one

@@ -785,6 +785,10 @@ contract QuestVoteEnforcerFaultsTest is StdInvariant, Test {
         vault.setTermCreated(dao, true);
         vault.setTermCreated(collection, true);
         vault.setTermCreated(isDomainOf, true);
+        vault.setTermCreated(bestOf, true);
+        vault.setTermCreated(subdomainOf, true);
+        vault.setTermCreated(startsOn, true);
+        vault.setTermCreated(endsOn, true);
         admins = [makeAddr("admin0"), makeAddr("admin1")];
         address[] memory listed = new address[](2);
         listed[0] = admins[0];
