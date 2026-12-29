@@ -6,18 +6,20 @@ import {
   type ReactNode,
 } from "react";
 
+import { failedCall } from "@intuition-box/core/delegation/vote";
 import { INTUITION } from "@intuition-box/core/intuition/network";
 import { DangerZone, ModalSection } from "@intuition-box/ui/modal-layout";
 import { Button } from "@waveso/ui/button";
 import { Checkbox } from "@waveso/ui/checkbox";
-import { Input } from "@waveso/ui/input";
 import { maxUint256, type Address, type Hex } from "viem";
 
 import { shortAddress } from "@/components/account";
 import { DEFAULT_FLOAT, fmtTrust, parseAmount } from "@/components/amount";
+import { AmountInput } from "@/components/amount-input";
 import { Field, SubmitButton, TxError } from "@/components/forms";
 import { StepMark } from "@/components/step-mark";
 import { useTxAction } from "@/components/use-tx-action";
+import { LOCALE } from "@/lib/locale";
 
 import { needsRecovery } from "./use-manager-security";
 import type {
@@ -30,7 +32,7 @@ import type {
 type SecurityHook = ReturnType<typeof useManagerSecurity>;
 
 const day = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, {
+  new Date(iso).toLocaleDateString(LOCALE, {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -252,9 +254,7 @@ function Recovery({
         setTicked(new Set(list.filter((c) => !c.recent).map((c) => c.hash)));
       })
       .catch(
-        (error: unknown) =>
-          live &&
-          setReadError(error instanceof Error ? error.message : String(error)),
+        (error: unknown) => live && setReadError(failedCall(error).message),
       );
     return () => {
       live = false;
@@ -355,12 +355,11 @@ function Recovery({
             id="recovery-float"
             label={`Gas for its key (${INTUITION.currencySymbol})`}
           >
-            <Input
+            <AmountInput
               id="recovery-float"
-              inputMode="decimal"
               className="font-mono"
               value={float}
-              onChange={(e) => setFloat(e.target.value)}
+              onValueChange={setFloat}
               aria-invalid={!!floatParsed.problem}
               aria-describedby={
                 floatParsed.problem ? "recovery-float-hint" : undefined
@@ -487,7 +486,7 @@ function DeclareLost({
         setCandidates(list);
         setTicked(new Set(list.filter((c) => !c.recent).map((c) => c.hash)));
       } catch (error) {
-        setReadError(error instanceof Error ? error.message : String(error));
+        setReadError(failedCall(error).message);
       }
     });
 
@@ -706,7 +705,8 @@ export function BrowserKeys({
       <>
         <p role="alert" className="text-sm text-danger">
           Your delegation account couldn’t be read:{" "}
-          {error.message.replace(/\.+$/, "")}. Refresh the page to retry.
+          {failedCall(error).message.replace(/\.+$/, "")}. Refresh the page to
+          retry.
         </p>
         {children}
       </>

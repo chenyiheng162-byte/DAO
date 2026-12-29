@@ -1,4 +1,4 @@
-# The DAO's app: from Quest to intuition.box DAO
+# The DAO's app: from Quest to Intuition Box DAO
 
 Status: plan, being built locally on `feat/dao` (user, 2026-12-12). Nothing is pushed or deployed.
 Follows [brainstorm/dao-and-content-types.md](../brainstorm/dao-and-content-types.md), which made
@@ -7,7 +7,7 @@ the DAO the product and quests its first content type.
 ## What was asked
 
 - The app is no longer called Quest, but DAO: quests are its first initiative.
-- intuition.box members vote and decide everything: the values (see the `intuition-box/values`
+- Intuition Box members vote and decide everything: the values (see the `intuition-box/values`
   repository), the members, the budget (the split of the $10,000 a month).
 - The treasury is shown. It is two Safe accounts on Ethereum: operations
   `0x39d84e41EAc6F94709d3715fe5E367F4e6B83f80` and treasury
@@ -32,11 +32,11 @@ the DAO the product and quests its first content type.
 Each one is mine (Claude), taken without the user in the room, and is open to change. The ones
 marked **to confirm** change what members see or what goes on-chain.
 
-### D1. The product's name is "intuition.box DAO" (to confirm)
+### D1. The product's name is "Intuition Box DAO" (to confirm)
 
-The badge beside the wordmark reads "DAO", so the sidebar shows "intuition.box DAO". The browser
-title, link previews, WalletConnect's app name and the login page say "intuition.box DAO". The
-docs are "DAO docs". The brainstorm's open point 2 recommended "intuition.box" alone; the user
+The badge beside the wordmark reads "DAO", so the sidebar shows "Intuition Box DAO". The browser
+title, link previews, WalletConnect's app name and the login page say "Intuition Box DAO". The
+docs are "DAO docs". The brainstorm's open point 2 recommended "Intuition Box" alone; the user
 asked for "DAO", and the two together name both the organization and the app.
 
 ### D2. On-chain and published names keep the word Quest
@@ -62,10 +62,14 @@ Until DNS moves, previews shared from `quest.dao.intuition.box` point at the new
 
 ### D4b. A new link preview image
 
-`apps/web/public/og.png` is redrawn in the old one's style: the logomark, "intuition.box DAO",
+`apps/web/public/og.png` is redrawn in the old one's style: the logomark, "Intuition Box DAO",
 "Members decide its values, its members and its budget.", the five areas as pills, and
-`dao.intuition.box`. It was rendered from an HTML page with headless Chrome, at 1200 by 630;
-the page is not kept in the repository, as the old image's source was not.
+`dao.intuition.box`, at 1200 by 630. It is set in Wave Sans, the brand's next font (Saulo,
+2026-12-27), which the app takes in [pull request 79](https://github.com/intuition-box/DAO/pull/79).
+
+People see it at about a third of its size, so its words are heavier and brighter than a page's, and
+the name and the line under it share the same edges. They are the font's own outlines, since the
+picture before had fallen back to Helvetica. What drew it is not kept in the repository, as before.
 
 ### D5. The home page is the DAO's, the quests move to `/quests` (to confirm)
 
@@ -106,7 +110,7 @@ delegate cannot stake on a value for someone. That needs a contract change and i
 ### D9. The budget's split today is written in the code, from the documentation
 
 `packages/core/src/dao/budget.ts`: $10,000 a month, $6,000 to core contributors, $4,000 to
-grants, bounties and missions. Source: intuition.box's docs (`content/docs/index.mdx`,
+grants, bounties and missions. Source: Intuition Box's docs (`content/docs/index.mdx`,
 "Monthly funding: $10,000 USD", and `missions.mdx`). It is not on-chain. No source splits the
 $4,000 further, so the page does not either.
 
@@ -207,13 +211,18 @@ The values page shows a percentage on each value as soon as it loads, and the sa
 are in `apps/web/src/voting/`, and the quest vote uses them too):
 
 - **Global**: each value's net stake as a part of all the stake on the values.
-- **Intuition.box members**: one member, one vote, however much each staked: the average part
+- **Intuition Box members**: one member, one vote, however much each staked: the average part
   of a member's vote the value got. This softens D7 (weight by TRUST) without changing it:
   both readings are one click apart, and neither binds anything yet.
 - **My current vote**: with a wallet connected.
 
 The members' vote counts stakes made by the members themselves: D8 still holds, a delegate
 cannot vote on a value for someone. Budget lines keep their plain list for now.
+
+Since 2026-12-23 the values and the budget lines are rows of the view the quests are on
+([ADR 0144](../adr/0144-values-and-budget-lines-are-rows-of-the-view-each-with-a-page.md)). A
+value's row shows both readings at once, and the switcher is in "Stake on several"
+(`apps/web/src/voting/stake-from-perspective.tsx`, which replaces `claim-vote.tsx`).
 
 ### D20. "Get started" tells the DAO's story, then the quest's
 
@@ -226,8 +235,8 @@ activated at launch. The story goes from ten screens to nine, in four chapters:
    composer on a quest proposal: there is no content type for an idea or a rule yet.
 2. **Voting today**: two screens where there was one, direct voting and delegated voting, each
    with what it gives and what it costs.
-3. **Liquid voting**: the animated scene, then what intuition.box does that most DAOs do not
-   (the comparison's column is named "Intuition.box", no longer "Quest").
+3. **Liquid voting**: the animated scene, then what Intuition Box does that most DAOs do not
+   (the comparison's column is named "Intuition Box", no longer "Quest").
    A last screen says where this may go: the DAO starts as a liquid democracy (one member, one
    vote) and may become a liquid meritocracy (a voice weighs by reputation computed from the Intuition
    graph: contributions, relationships and whatever else members choose to count) if members
@@ -320,9 +329,11 @@ Run on 2026-12-12, on the uncommitted working tree of `feat/dao`.
 
 ## D22. Navigation and home
 
-- **The sidebar groups pages by purpose**: Overview (Home, Activity), Vote (Quests, Proposals,
-  Values), People (Members, Delegations), Money (Treasury, then Budget), and Admin (Schedule a
-  quest) for admins only. No "The DAO" group: the whole app is the DAO.
+- **The sidebar groups pages by purpose**: Overview (Home, Activity), Vote (Quests, Values),
+  People (Members, Delegations) and Money (Treasury, then Budget). No "The DAO" group: the whole app
+  is the DAO. Proposals left the Vote group on 2026-12-22, as they are the first stage of the quests
+  now (brainstorm, phase 4). The Admin group left on 2026-12-23, as a quest is scheduled on its own
+  page (ADR 0171).
 - **Get started and Docs are calls to action** at the foot: Get started tinted, Docs outlined
   with an arrow, as it leaves the app's shell.
 - **Your profile is a card pinned at the bottom**: your face, Intuition name and short address

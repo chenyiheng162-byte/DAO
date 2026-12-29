@@ -24,8 +24,10 @@ import { formatEther, type Address } from "viem";
 
 import { shortAddress } from "@/components/account";
 import { fmtTrust, parseAmount } from "@/components/amount";
+import { AmountInput } from "@/components/amount-input";
 import { Field, SubmitButton, TxError } from "@/components/forms";
 import { useTxAction } from "@/components/use-tx-action";
+import { LOCALE } from "@/lib/locale";
 
 import { linkPrompt, SCOPE_LABEL, setupPrompt } from "./agent-prompt";
 import {
@@ -41,7 +43,7 @@ const DAY = 86_400n;
 const DEFAULT_DAYS = 30n;
 
 const fmtDay = (second: bigint): string =>
-  new Intl.DateTimeFormat("en-US", {
+  new Intl.DateTimeFormat(LOCALE, {
     dateStyle: "medium",
     timeZone: "UTC",
   }).format(new Date(Number(second) * 1000));
@@ -299,13 +301,12 @@ function Limits({ agent, read }: { agent: AgentAccountHook; read: AgentRead }) {
                     id={`agent-cap-${scope}`}
                     label={`Cap (${INTUITION.currencySymbol})`}
                   >
-                    <Input
+                    <AmountInput
                       id={`agent-cap-${scope}`}
-                      inputMode="decimal"
                       className="font-mono"
                       placeholder="Ceiling’s"
                       value={draft.cap}
-                      onChange={(e) => edit(scope, { cap: e.target.value })}
+                      onValueChange={(cap) => edit(scope, { cap })}
                       aria-invalid={!!problem}
                       aria-describedby={`agent-hint-${scope}`}
                     />

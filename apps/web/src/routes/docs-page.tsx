@@ -1,4 +1,4 @@
-import { Suspense, use } from "react";
+import { Suspense, use, useRef } from "react";
 
 import { useFumadocsLoader } from "fumadocs-core/source/client";
 import { DocsLayout } from "fumadocs-ui/layouts/docs";
@@ -12,6 +12,7 @@ import { RootProvider } from "fumadocs-ui/provider/react-router";
 
 import { mdxComponents } from "@/docs/mdx-components";
 import { docs, source } from "@/docs/source";
+import { useArrival } from "@/lib/use-arrival";
 
 import type { Route } from "./+types/docs-page";
 
@@ -42,12 +43,12 @@ export async function loader({ params }: Route.LoaderArgs) {
 export const meta: Route.MetaFunction = ({ loaderData }) =>
   loaderData
     ? [
-        { title: `${loaderData.title} · intuition.box DAO docs` },
+        { title: `${loaderData.title} · Intuition Box DAO docs` },
         ...(loaderData.description
           ? [{ name: "description", content: loaderData.description }]
           : []),
       ]
-    : [{ title: "intuition.box DAO docs" }];
+    : [{ title: "Intuition Box DAO docs" }];
 
 /** One page: its compiled MDX is loaded by path, on the server and in the browser alike. */
 function Content({
@@ -63,11 +64,14 @@ function Content({
   if (!page) throw new Error(`Unknown docs page: ${path}`);
   const { toc } = use(page.load());
   const Mdx = page.body;
+  // the page comes after its frame, too late for the browser to find the section in a link
+  const body = useRef<HTMLDivElement>(null);
+  useArrival(body);
   return (
     <DocsPage toc={toc} tableOfContent={{ style: "clerk" }}>
       <DocsTitle>{title}</DocsTitle>
       {description && <DocsDescription>{description}</DocsDescription>}
-      <DocsBody>
+      <DocsBody ref={body}>
         <Mdx components={mdxComponents} />
       </DocsBody>
     </DocsPage>
