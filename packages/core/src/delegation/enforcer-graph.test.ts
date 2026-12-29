@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { decodeFunctionData, stringToHex, type Address, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
 
@@ -9,11 +10,13 @@ import {
   PIN_THING,
   SCHEDULED_QUESTS,
   SCHEDULED_QUESTS_LIMIT,
+  deployScriptEnv,
   enforcerGraphCalls,
   findScheduledQuests,
   pinThing,
   planEnforcerGraph,
   safeBatchFile,
+  type DeployScriptIds,
   type EnforcerGraphCall,
   type EnforcerGraphIds,
   type EnforcerGraphState,
@@ -572,5 +575,48 @@ describe("findScheduledQuests", () => {
         { startsOnId: STARTS_ON, admins: [ADMIN] },
       ),
     ).rejects.toThrow(/subject_id/);
+  });
+});
+
+describe("deployScriptEnv: the ids the graph script prints for the deploy script (ADRs 0136, 0166)", () => {
+  const IDS: DeployScriptIds = {
+    daoId: DAO_TRIPLE,
+    collectionId: `0x${"c0".repeat(32)}`,
+    bestOfId: `0x${"b0".repeat(32)}`,
+    subdomainOfId: IS_SUBDOMAIN_OF,
+    isDomainOfId: IS_DOMAIN_OF,
+    startsOnId: `0x${"51".repeat(32)}`,
+    endsOnId: `0x${"e0".repeat(32)}`,
+  };
+
+  it("names every term id DeployQuestVoteEnforcer.s.sol reads from the environment", () => {
+    const script = readFileSync(
+      new URL(
+        "../../../../contracts/script/DeployQuestVoteEnforcer.s.sol",
+        import.meta.url,
+      ),
+      "utf8",
+    );
+    const read = [...script.matchAll(/vm\.envBytes32\("(\w+)"\)/g)].map(
+      ([, name]) => name,
+    );
+    const printed = deployScriptEnv(IDS)
+      .split("\n")
+      .map((line) => line.split("=")[0]);
+    expect(printed.sort()).toEqual([...new Set(read)].sort());
+  });
+
+  it("writes each id beside the name the deploy script reads it by", () => {
+    expect(deployScriptEnv(IDS)).toBe(
+      [
+        `DAO_TERM_ID=${DAO_TRIPLE}`,
+        `COLLECTION_TERM_ID=0x${"c0".repeat(32)}`,
+        `BEST_OF_TERM_ID=0x${"b0".repeat(32)}`,
+        `SUBDOMAIN_OF_TERM_ID=${IS_SUBDOMAIN_OF}`,
+        `IS_DOMAIN_OF_TERM_ID=${IS_DOMAIN_OF}`,
+        `STARTS_ON_TERM_ID=0x${"51".repeat(32)}`,
+        `ENDS_ON_TERM_ID=0x${"e0".repeat(32)}`,
+      ].join("\n"),
+    );
   });
 });

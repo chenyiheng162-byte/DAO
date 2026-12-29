@@ -77,6 +77,10 @@ contract QuestVoteEnforcerUpgradeTest is Test {
         vault.setTermCreated(dao, true);
         vault.setTermCreated(collection, true);
         vault.setTermCreated(isDomainOf, true);
+        vault.setTermCreated(bestOf, true);
+        vault.setTermCreated(subdomainOf, true);
+        vault.setTermCreated(startsOn, true);
+        vault.setTermCreated(endsOn, true);
         // The quest's path to the DAO, both links held by the admin (spec ADRs 0150, 0154).
         _hold(vault.calculateTripleId(quest, subdomainOf, collection));
         _hold(vault.calculateTripleId(collection, isDomainOf, dao));
@@ -159,18 +163,18 @@ contract QuestVoteEnforcerUpgradeTest is Test {
         return abi.encodePacked(target, STAKE, abi.encodeCall(IMultiVault.deposit, (wallet, entryTriple, CURVE_ID, 0)));
     }
 
+    /// A delegation's terms on the collection, in the only layout the enforcer reads, at depth 5
+    /// (spec ADR 0186).
+    function _terms() internal view returns (bytes memory) {
+        return abi.encode(wallet, collection, CAP, address(0), bytes32(0), uint256(5), bytes32(0));
+    }
+
     /// A delegate's vote on `quest` under the collection delegation `hash`, run on `target` as the
     /// DelegationManager runs it.
     function _voteOn(QuestVoteEnforcer target, bytes32 hash) internal {
         vm.prank(manager);
         target.beforeHook(
-            abi.encode(wallet, collection, CAP),
-            _args(),
-            ModeLib.encodeSimpleSingle(),
-            _deposit(address(vault)),
-            hash,
-            address(0),
-            delegate
+            _terms(), _args(), ModeLib.encodeSimpleSingle(), _deposit(address(vault)), hash, address(0), delegate
         );
     }
 
@@ -486,7 +490,7 @@ contract QuestVoteEnforcerUpgradeTest is Test {
         vm.expectRevert(abi.encodeWithSelector(QuestVoteEnforcer.NotDelegationManager.selector, caller));
         vm.prank(caller);
         implementation.beforeHook(
-            abi.encode(wallet, collection, CAP), _args(), ModeLib.encodeSimpleSingle(), _deposit(target), HASH, address(0), delegate
+            _terms(), _args(), ModeLib.encodeSimpleSingle(), _deposit(target), HASH, address(0), delegate
         );
     }
 
@@ -498,6 +502,6 @@ contract QuestVoteEnforcerUpgradeTest is Test {
         bytes memory args = _args();
         vm.expectRevert(abi.encodeWithSelector(QuestVoteEnforcer.NotDelegationManager.selector, manager));
         vm.prank(manager);
-        implementation.beforeHook(abi.encode(wallet, collection, CAP), args, mode, exec, HASH, address(0), delegate);
+        implementation.beforeHook(_terms(), args, mode, exec, HASH, address(0), delegate);
     }
 }
