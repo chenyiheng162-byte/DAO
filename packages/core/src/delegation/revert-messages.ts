@@ -274,3 +274,11 @@ export function revertMessage(data: Hex): string | null {
  */
 export const BUDGET_SHORT_MESSAGE =
   "The owner’s budget no longer covers this vote.";
+
+/**
+ * The cause of a redemption that passes with no gas limit and runs out under
+ * the call gas its user operation gives it: sent, it would land and cast
+ * nothing (ADR 0190, `simulateRedemption`).
+ */
+export const CALL_GAS_SHORT_MESSAGE =
+  "This vote is too large to send at once: vote on fewer entries or carry fewer voices.";

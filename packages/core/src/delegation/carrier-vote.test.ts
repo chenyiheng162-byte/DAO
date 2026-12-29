@@ -410,8 +410,8 @@ describe("planCarrierVote: the carrier’s own voice and the voices it carries i
     if (!result.call) throw new Error("no call");
     expect(result.own.kind).toBe("in-call");
     expect(result.call.redeemer).toBe(carrierDm.address);
-    // ADR 0046: 500,000 plus 1,000,000 per chain, the own chain counted
-    expect(result.call.callGasLimit).toBe(3_500_000n);
+    // ADR 0046: 500,000 plus 1,000,000 per chain, the own chain counted; ADR 0190: 110,000 more for each voice's second line
+    expect(result.call.callGasLimit).toBe(3_830_000n);
 
     const [own, x, y] = executionsOf(result.call.data);
     expect(own.chain.map(managerLinkHash)).toEqual([
@@ -501,7 +501,8 @@ describe("planCarrierVote: the carrier’s own voice and the voices it carries i
       ],
     });
     if (!result.call) throw new Error("no call");
-    expect(result.call.callGasLimit).toBe(2_500_000n);
+    // two chains of two lines each (ADR 0190)
+    expect(result.call.callGasLimit).toBe(2_720_000n);
     const [x, y] = executionsOf(result.call.data);
     expect([x.receiver, y.receiver]).toEqual([X_KEY.address, Y_KEY.address]);
     expect(x.lines[0].minShares).toBe(floorAfter(0n, parseEther("0.3"), 0));
@@ -534,7 +535,8 @@ describe("planCarrierVote: the carrier’s own voice and the voices it carries i
       "window-not-open",
     ]);
     if (!result.call) throw new Error("no call");
-    expect(result.call.callGasLimit).toBe(1_500_000n);
+    // one chain of two lines (ADR 0190)
+    expect(result.call.callGasLimit).toBe(1_610_000n);
     const [own, ...rest] = executionsOf(result.call.data);
     expect(rest).toEqual([]);
     expect(own.chain.map(managerLinkHash)).toEqual([
@@ -587,7 +589,7 @@ describe("planCarrierVote: the DA cannot run the vote", () => {
       have: 1n,
       own: { kind: "lines" },
     });
-    // handleOps gas at 10 wei: verification 300k, the call's 3.5M through both holdbacks, pre-verification 60k, overhead 150k, and the data's intrinsic gas
+    // handleOps gas at 10 wei: verification 300k, the call's 3.83M (three chains of two lines) through both holdbacks, pre-verification 60k, overhead 150k, and the data's intrinsic gas
     const need =
       result.kind === "wallet" && result.reason === "float-low"
         ? result.need
@@ -595,7 +597,7 @@ describe("planCarrierVote: the DA cannot run the vote", () => {
     expect(need % 10n).toBe(0n);
     const intrinsic =
       need / 10n -
-      (300_000n + callReserve(3_500_000n) + 60_000n + HANDLE_OPS_OVERHEAD);
+      (300_000n + callReserve(3_830_000n) + 60_000n + HANDLE_OPS_OVERHEAD);
     expect(intrinsic).toBeGreaterThan(21_000n);
     expect(intrinsic).toBeLessThan(200_000n);
   });

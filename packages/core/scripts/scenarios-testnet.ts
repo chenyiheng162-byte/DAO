@@ -253,6 +253,9 @@ const LINK_CAP = parseEther("0.005");
 /** The fixed call gas of a redemption: 500,000 plus 1,000,000 per chain (ADR 0046, `vote.ts`). */
 const REDEEM_BASE_GAS = 500_000n;
 const GAS_PER_CHAIN = 1_000_000n;
+/** On top of it: each link of a chain past the third, and each entry of a voice past the first (ADR 0190). */
+const GAS_PER_LINK = 200_000n;
+const GAS_PER_ENTRY = 110_000n;
 
 /**
  * Quests and entries, `(entry, best of, quest)` term ids from 13579's indexer
@@ -1690,7 +1693,7 @@ async function main(): Promise<void> {
 
   await step(
     "B1",
-    "depth: Max → D1 → … → D5; each depth votes (fresh first link each), gas per depth within the per-chain limit",
+    "depth: Max → D1 → … → D5; each depth votes (fresh first link each), gas per depth within its call gas",
     async () => {
       const owner = M(6);
       const ds = DEPTH.map(M);
@@ -1704,8 +1707,11 @@ async function main(): Promise<void> {
         const line = state.gas.find((g) => g.hash === hash);
         if (!line) throw new Error("No gas line");
         assert(
-          `${label}: call limit 500,000 + 1,000,000`,
-          BigInt(line.callLimit) === REDEEM_BASE_GAS + GAS_PER_CHAIN,
+          `${label}: call limit 500,000 + 1,000,000, and 200,000 per link past the third`,
+          BigInt(line.callLimit) ===
+            REDEEM_BASE_GAS +
+              GAS_PER_CHAIN +
+              GAS_PER_LINK * BigInt(Math.max(0, k - 1)),
           line.callLimit,
         );
         used.push(BigInt(line.callUsed));
@@ -1734,9 +1740,10 @@ async function main(): Promise<void> {
       assert("two casts", both.planned.casts.length === 2);
       const line = state.gas.find((g) => g.hash === both.hash);
       assert(
-        "call limit 500,000 + 2 × 1,000,000",
+        "call limit 500,000 + 2 × (1,000,000 + 3 × 200,000)",
         !!line &&
-          BigInt(line.callLimit) === REDEEM_BASE_GAS + 2n * GAS_PER_CHAIN,
+          BigInt(line.callLimit) ===
+            REDEEM_BASE_GAS + 2n * (GAS_PER_CHAIN + 3n * GAS_PER_LINK),
         line?.callLimit,
       );
     },
@@ -1830,8 +1837,9 @@ async function main(): Promise<void> {
         json(planned.carried.notCast),
       );
       assert(
-        "call gas 500,000 + 4 × 1,000,000",
-        planned.call.callGasLimit === REDEEM_BASE_GAS + 4n * GAS_PER_CHAIN,
+        "call gas 500,000 + 4 × (1,000,000 + 110,000): four chains on two entries each",
+        planned.call.callGasLimit ===
+          REDEEM_BASE_GAS + 4n * (GAS_PER_CHAIN + GAS_PER_ENTRY),
       );
       const before = await Promise.all(
         owners.map((o) =>

@@ -126,8 +126,9 @@ export type CarrierVoteInput = {
 /**
  * Plans the carrier's vote: the own lines (`readOwnLines`), the DA and its
  * key, the own budget, then the carried voices read after the own deposits
- * when those are in the call, and the float for the call's gas (ADR 0046:
- * 500,000 plus 1,000,000 per chain, the own chain counted).
+ * when those are in the call, and the float for the call's gas (ADRs 0046 and
+ * 0190: 500,000, then for each voice 1,000,000 and more for its links past
+ * the third and its entries past the first, the own voice counted).
  */
 export async function planCarrierVote(
   ctx: OwnVoteContext,

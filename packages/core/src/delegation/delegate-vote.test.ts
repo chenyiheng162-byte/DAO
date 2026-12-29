@@ -1222,9 +1222,12 @@ describe("planDelegateVote: an owner whose approval is withdrawn is left out, th
     ]);
     if (!plan.call) throw new Error("expected a call");
     expect(executionsOf(plan.call.data).map((e) => e.root)).toEqual([va(A)]);
-    expect(
-      client.call.mock.calls.every(([c]) => c.account === plan.call?.redeemer),
-    ).toBe(true);
+    // each call is simulated as the DA makes it; one the chain accepts runs again from the EntryPoint, under its call gas (ADR 0190)
+    const callers = client.call.mock.calls.map(([c]) => c.account);
+    expect(new Set(callers)).toEqual(
+      new Set([plan.call.redeemer, FRAMEWORK.entryPoint]),
+    );
+    expect(callers.at(-1)).toBe(FRAMEWORK.entryPoint);
   });
 
   it("has no call when every owner is refused", async () => {
