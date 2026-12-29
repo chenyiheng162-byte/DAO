@@ -24,7 +24,10 @@ import {
   delegationClient,
   managerKeySubmitter,
 } from "@intuition-box/core/delegation/rpc-client";
-import type { Submitter } from "@intuition-box/core/delegation/user-operation";
+import {
+  sentReceipt,
+  type Submitter,
+} from "@intuition-box/core/delegation/user-operation";
 import { preflightCall } from "@intuition-box/core/delegation/vote";
 import type { WalletCall } from "@intuition-box/core/delegation/voting-account";
 import { walletFailure } from "@intuition-box/core/delegation/wallet-errors";
@@ -178,7 +181,7 @@ export function useDelegationEnv() {
         })
         .catch(named);
       on?.submitted?.(hash);
-      const receipt = await c.waitForTransactionReceipt({ hash });
+      const receipt = await sentReceipt(c, hash);
       if (receipt.status !== "success")
         throw new Error(`Transaction reverted: ${hash}`);
       return { hash, receipt };
@@ -236,8 +239,8 @@ export function useDelegationEnv() {
 
   /** This browser's key as `handleOps` sender: no popup, its float pays the gas. */
   const keySubmitter = useCallback(
-    (key: Pick<ManagerKey, "privateKey">): Submitter =>
-      managerKeySubmitter(key),
+    (key: Pick<ManagerKey, "privateKey">, on?: TxProgress): Submitter =>
+      managerKeySubmitter(key, on?.submitted),
     [],
   );
 

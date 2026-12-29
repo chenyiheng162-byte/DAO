@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# The intuition.box DAO's app: installed with bun, built and served with Node
+# The Intuition Box DAO's app: installed with bun, built and served with Node
 # (react-router-serve), the runtime React Router supports and the one `bun run`
 # uses locally and in CI.
 #
@@ -12,7 +12,7 @@
 # the image installs with --frozen-lockfile.
 
 ARG BUN_VERSION=1.3.13
-ARG NODE_VERSION=26.7.0
+ARG NODE_VERSION=26.15.1
 
 FROM oven/bun:${BUN_VERSION} AS bun
 
