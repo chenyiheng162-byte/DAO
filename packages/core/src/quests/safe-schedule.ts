@@ -4,6 +4,14 @@ import type { EnforcerGraphCall } from "../delegation/enforcer-graph";
 import { multivaultV2Abi } from "../intuition/abi";
 import type { DateSchedulePlan } from "./schedule";
 
+/**
+ * A link of the quest's path for the Safe: `missing` before anyone creates
+ * it; `created` while the Safe holds no shares on it on the default curve;
+ * `held` once it does, as the enforcer on the domain tree requires of every
+ * link (`LinkNotHeld`).
+ */
+export type LinkStatus = "missing" | "created" | "held";
+
 /** What the Safe's schedule batch is built from: a plan of `planDateSchedule` and the vault's reads. */
 export interface SafeScheduleInput {
   multivault: Address;
@@ -25,22 +33,35 @@ export interface SafeScheduleInput {
     id: Hex;
     subdomainOfId: Hex;
     collectionId: Hex;
-    /** `missing` before anyone creates it; `created` while the Safe holds no shares on it on the default curve; `held` once it does, as the enforcer on the domain tree requires of every link (`LinkNotHeld`) */
-    status: "missing" | "created" | "held";
+    status: LinkStatus;
+  };
+  /** the link `(Intuition.box Quest, is domain of, DAO)`, the hop from the quests up to the DAO (ADR 0154); absent on an enforcer that predates the domain tree and reads none */
+  daoLink?: {
+    id: Hex;
+    isDomainOfId: Hex;
+    daoId: Hex;
+    status: LinkStatus;
   };
 }
 
 const sameId = (a: Hex, b: Hex) => a.toLowerCase() === b.toLowerCase();
 
+/** "a", "a and b", "a, b and c". */
+const listed = (items: readonly string[]) =>
+  items.length < 2
+    ? items.join("")
+    : `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+
 /**
  * The calls the DAO's Safe batches to schedule a quest, the enforcer's only
  * admin (ADRs 0002, 0011, 0134, 0139): the timestamp atoms and schedule
- * triples the plan finds missing, with the quest's claim when it is missing
- * too, then the vault's minimum FOR deposit on each schedule triple the Safe
- * does not hold and on the claim when the Safe holds none of it (ADR 0154),
- * then the redemption of its earlier schedule of the quest, so one stays. The
- * deposits and the redemption take no slippage bound: each moves the vault's
- * minimum deposit, or what it bought.
+ * triples the plan finds missing, with each link of the quest's path nobody
+ * created, then the vault's minimum FOR deposit on each schedule triple and
+ * each link of the path the Safe does not hold (ADRs 0154, 0189), then the
+ * redemption of its earlier schedule of the quest, so one stays. The path is
+ * the quest's claim, then the link from the quests to the DAO on an enforcer
+ * that reads it. The deposits and the redemption take no slippage bound: each
+ * moves the vault's minimum deposit, or what it bought.
  */
 export function safeScheduleCalls(
   input: SafeScheduleInput,
@@ -82,22 +103,44 @@ export function safeScheduleCalls(
       label: `(quest, ${isStart ? "starts_on" : "ends_on"}, ${textOf(t.objectId)})`,
     };
   });
-  const { claim } = input;
-  const isClaimMissing = claim.status === "missing";
-  const links = [
-    ...schedules.map((s) => s.link),
-    ...(isClaimMissing
-      ? [[questId, claim.subdomainOfId, claim.collectionId] as const]
+  const { claim, daoLink } = input;
+  // from the quest up, the order the enforcer climbs
+  const path = [
+    {
+      id: claim.id,
+      link: [questId, claim.subdomainOfId, claim.collectionId] as const,
+      label: "the claim (quest, is subdomain of, Intuition.box Quest)",
+      status: claim.status,
+    },
+    ...(daoLink
+      ? [
+          {
+            id: daoLink.id,
+            link: [
+              claim.collectionId,
+              daoLink.isDomainOfId,
+              daoLink.daoId,
+            ] as const,
+            label: "the link (Intuition.box Quest, is domain of, DAO)",
+            status: daoLink.status,
+          },
+        ]
       : []),
   ];
+  const missing = path.filter((hop) => hop.status === "missing");
+  const links = [
+    ...schedules.map((s) => s.link),
+    ...missing.map((hop) => hop.link),
+  ];
   if (links.length) {
-    const claimLabel =
-      "the claim (quest, is subdomain of, Intuition.box Quest)";
-    const what = schedules.length
-      ? `create the schedule triples ${schedules.map((s) => s.label).join(", ")}${isClaimMissing ? ` and ${claimLabel}` : ""}`
-      : `create ${claimLabel}`;
+    const created = [
+      ...(schedules.length
+        ? [`the schedule triples ${schedules.map((s) => s.label).join(", ")}`]
+        : []),
+      ...missing.map((hop) => hop.label),
+    ];
     calls.push({
-      what,
+      what: `create ${listed(created)}`,
       to,
       value: input.tripleCost * BigInt(links.length),
       data: encodeFunctionData({
@@ -110,24 +153,23 @@ export function safeScheduleCalls(
           links.map(() => input.tripleCost),
         ],
       }),
-      creates: [
-        ...schedules.map((s) => s.id),
-        ...(isClaimMissing ? [claim.id] : []),
-      ],
+      creates: [...schedules.map((s) => s.id), ...missing.map((hop) => hop.id)],
     });
   }
 
-  const isClaimHeld = claim.status === "held";
-  const stakes = [...plan.stakes, ...(isClaimHeld ? [] : [claim.id])];
+  const unheld = path.filter((hop) => hop.status !== "held");
+  const stakes = [...plan.stakes, ...unheld.map((hop) => hop.id)];
   if (stakes.length) {
-    const dates = plan.stakes.length
-      ? `${plan.stakes.length} schedule triple${plan.stakes.length === 1 ? "" : "s"}`
-      : "";
-    const backed = isClaimHeld
-      ? dates
-      : `${dates ? `${dates} and ` : ""}the claim (quest, is subdomain of, Intuition.box Quest)`;
+    const backed = [
+      ...(plan.stakes.length
+        ? [
+            `${plan.stakes.length} schedule triple${plan.stakes.length === 1 ? "" : "s"}`,
+          ]
+        : []),
+      ...unheld.map((hop) => hop.label),
+    ];
     calls.push({
-      what: `deposit the vault's minimum FOR on ${backed}, for the Safe`,
+      what: `deposit the vault's minimum FOR on ${listed(backed)}, for the Safe`,
       to,
       value: plan.stake * BigInt(stakes.length),
       data: encodeFunctionData({

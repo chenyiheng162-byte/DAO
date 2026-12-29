@@ -17,6 +17,9 @@ const END_ATOM: Hex = `0x${"0b".repeat(32)}`;
 const START_TRIPLE: Hex = `0x${"1a".repeat(32)}`;
 const END_TRIPLE: Hex = `0x${"1b".repeat(32)}`;
 const CLAIM: Hex = `0x${"cc".repeat(32)}`;
+const IS_DOMAIN_OF: Hex = `0x${"d0".repeat(32)}`;
+const DAO: Hex = `0x${"da".repeat(32)}`;
+const DAO_LINK: Hex = `0x${"dd".repeat(32)}`;
 const OLD_START: Hex = `0x${"2a".repeat(32)}`;
 const OLD_END: Hex = `0x${"2b".repeat(32)}`;
 const STAKE = 10n ** 16n;
@@ -42,6 +45,16 @@ const fresh: DateSchedulePlan = {
   redeem: [],
   blockedBy: [],
 };
+
+/** The link `(Intuition.box Quest, is domain of, DAO)`, as an enforcer on the domain tree reads it. */
+const daoLink = (
+  status: NonNullable<SafeScheduleInput["daoLink"]>["status"],
+): SafeScheduleInput["daoLink"] => ({
+  id: DAO_LINK,
+  isDomainOfId: IS_DOMAIN_OF,
+  daoId: DAO,
+  status,
+});
 
 const input = (change: Partial<SafeScheduleInput> = {}): SafeScheduleInput => ({
   multivault: MULTIVAULT,
@@ -232,6 +245,123 @@ describe("safeScheduleCalls", () => {
     });
   });
 
+  it("creates the link from the quests to the DAO with the schedule triples and the claim when nobody created it, then backs it after them: the Safe takes every position on the quest's path (ADR 0189)", () => {
+    const calls = safeScheduleCalls(
+      input({
+        claim: { ...HELD_CLAIM, status: "missing" },
+        daoLink: daoLink("missing"),
+      }),
+    );
+    expect(
+      calls.map(({ what, to, value, creates }) => ({
+        what,
+        to,
+        value,
+        creates,
+      })),
+    ).toEqual([
+      {
+        what: 'create the timestamp atoms "1766448000", "1767052799"',
+        to: MULTIVAULT,
+        value: 6n,
+        creates: [START_ATOM, END_ATOM],
+      },
+      {
+        what: "create the schedule triples (quest, starts_on, 1766448000), (quest, ends_on, 1767052799), the claim (quest, is subdomain of, Intuition.box Quest) and the link (Intuition.box Quest, is domain of, DAO)",
+        to: MULTIVAULT,
+        value: 20n,
+        creates: [START_TRIPLE, END_TRIPLE, CLAIM, DAO_LINK],
+      },
+      {
+        what: "deposit the vault's minimum FOR on 2 schedule triples, the claim (quest, is subdomain of, Intuition.box Quest) and the link (Intuition.box Quest, is domain of, DAO), for the Safe",
+        to: MULTIVAULT,
+        value: 4n * STAKE,
+        creates: [],
+      },
+    ]);
+    expect(decoded(calls[1].data).args).toEqual([
+      [QUEST, QUEST, QUEST, COLLECTION],
+      [STARTS_ON, ENDS_ON, SUBDOMAIN_OF, IS_DOMAIN_OF],
+      [START_ATOM, END_ATOM, COLLECTION, DAO],
+      [5n, 5n, 5n, 5n],
+    ]);
+    expect(decoded(calls[2].data)).toEqual({
+      functionName: "depositBatch",
+      args: [
+        SAFE,
+        [START_TRIPLE, END_TRIPLE, CLAIM, DAO_LINK],
+        [1n, 1n, 1n, 1n],
+        [STAKE, STAKE, STAKE, STAKE],
+        [0n, 0n, 0n, 0n],
+      ],
+    });
+  });
+
+  it("backs the link to the DAO alone when it exists and the Safe holds none of it, whatever the quest's own claim and dates", () => {
+    const calls = safeScheduleCalls(
+      input({
+        plan: { ...fresh, atoms: [], create: [], stakes: [] },
+        atomIds: {},
+        curveId: 4n,
+        daoLink: daoLink("created"),
+      }),
+    );
+    expect(
+      calls.map(({ what, to, value, creates }) => ({
+        what,
+        to,
+        value,
+        creates,
+      })),
+    ).toEqual([
+      {
+        what: "deposit the vault's minimum FOR on the link (Intuition.box Quest, is domain of, DAO), for the Safe",
+        to: MULTIVAULT,
+        value: STAKE,
+        creates: [],
+      },
+    ]);
+    expect(decoded(calls[0].data)).toEqual({
+      functionName: "depositBatch",
+      args: [SAFE, [DAO_LINK], [4n], [STAKE], [0n]],
+    });
+  });
+
+  it("creates the link to the DAO alone when the dates and the claim are the Safe's, then backs it", () => {
+    const calls = safeScheduleCalls(
+      input({
+        plan: { ...fresh, atoms: [], create: [], stakes: [] },
+        atomIds: {},
+        daoLink: daoLink("missing"),
+      }),
+    );
+    expect(
+      calls.map(({ what, value, creates }) => ({ what, value, creates })),
+    ).toEqual([
+      {
+        what: "create the link (Intuition.box Quest, is domain of, DAO)",
+        value: 5n,
+        creates: [DAO_LINK],
+      },
+      {
+        what: "deposit the vault's minimum FOR on the link (Intuition.box Quest, is domain of, DAO), for the Safe",
+        value: STAKE,
+        creates: [],
+      },
+    ]);
+    expect(decoded(calls[0].data)).toEqual({
+      functionName: "createTriples",
+      args: [[COLLECTION], [IS_DOMAIN_OF], [DAO], [5n]],
+    });
+  });
+
+  it("adds nothing for a link to the DAO the Safe holds, nor on an enforcer that reads none", () => {
+    const held = safeScheduleCalls(input({ daoLink: daoLink("held") }));
+    const unread = safeScheduleCalls(input());
+    expect(held).toEqual(unread);
+    expect(held).toHaveLength(3);
+  });
+
   it("only stakes when another admin already created the dates, on the vault's default curve", () => {
     const calls = safeScheduleCalls(
       input({
@@ -274,12 +404,13 @@ describe("safeScheduleCalls", () => {
     });
   });
 
-  it("sends nothing when the Safe already holds both dates and the quest’s claim", () => {
+  it("sends nothing when the Safe already holds both dates and every link of the quest’s path", () => {
     expect(
       safeScheduleCalls(
         input({
           plan: { ...fresh, atoms: [], create: [], stakes: [] },
           atomIds: {},
+          daoLink: daoLink("held"),
         }),
       ),
     ).toEqual([]);

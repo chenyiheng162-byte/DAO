@@ -1,8 +1,8 @@
 # Plan: every domain of the DAO, read from the graph (step 2 of ADR 0120)
 
-**Status:** plan, decided, being built (user, 2026-12-23; ADRs 0150 to 0169, of which 0158, 0165
-and 0169 are proposed). It lands on a new proxy on 1155, before the quests open (ADRs 0158,
-proposed, and 0163), with no deployment on 13579 (ADR 0161).
+**Status:** plan, decided, being built (user, 2026-12-23; ADRs 0150 to 0169 and 0189, of which
+0158, 0165 and 0169 are proposed). It lands on a new proxy on 1155, before the quests open (ADRs
+0158, proposed, and 0163), with no deployment on 13579 (ADR 0161).
 
 ## Goal
 
@@ -129,7 +129,8 @@ reverts `NotAnAdmin`, as a schedule's does.
 ## App and scripts
 
 For the opening on v3 (ADR 0158): #111 sends the args with the path, #112 signs the new terms,
-and #113 has the Safe's scheduling batch back a quest's link. The rest comes after the opening.
+and #113 has the Safe's scheduling batch create and back every link of a quest's path. The rest
+comes after the opening.
 
 - **`packages/core`**
   - `domain-tree.ts` (new): reads, from the enforcer and the MultiVault on chain, the path of a
@@ -141,8 +142,11 @@ and #113 has the Safe's scheduling batch back a quest's link. The rest comes aft
   - `manager-link.ts` and `chain-verification.ts`: the manager link names the DAO, at the most
     depth, `MAX_PATH_HOPS` (ADR 0153); the chain checks read the 224-byte terms, on the live tree
     only (ADRs 0162, 0168). The follow signs the 224-byte terms.
-  - `safe-schedule.ts` and `schedule-quest-as-safe.ts`: the batch backs a quest's link when the
-    Safe holds no shares on it (ADR 0164); any scheduled domain after the opening.
+  - `safe-schedule.ts`, `dao-link.ts` and `schedule-quest-as-safe.ts`: the batch covers every link
+    of a quest's path, the quest's claim then the link from the quests to the DAO. It creates a
+    link nobody created and backs a link the Safe holds no shares on, and its simulation fails
+    unless the Safe holds each one afterwards (ADRs 0164, 0189); any scheduled domain after the
+    opening.
   - After the opening: `delegation-domain.ts`, what a link covers, from the tree rather than three
     levels; the resolution script on any scheduled domain.
 - **`apps/web`**: the vote and the delegation flows send the new args and sign the new terms, at
@@ -206,7 +210,8 @@ On 1155, before the quests open, each write signed by the lead developer. Nothin
    `ScheduleAtomMissing` while nobody created the date atoms, `ScheduleTripleMissing` once they
    exist, `ScheduleNotHeld` if another account created the schedule triples.
 7. **The Safe schedules the quests:** quests 1 and 2, whose links the batch backs; from quest 3, the
-   scheduling batch backs the quest's link (#113).
+   scheduling batch creates the quest's link and backs it. Each scheduling batch also backs the
+   link from the quests to the DAO if the Safe no longer holds it (#113, ADRs 0164, 0189).
 8. **The first window:** a delegated vote and a carrier's vote, live.
 
 Until the Safe's batch lands, the Safe holds none of the tree's links, so no vote passes (ADR

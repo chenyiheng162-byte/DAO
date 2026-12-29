@@ -9,16 +9,19 @@ import {
 
 import { questVoteEnforcerAbi } from "../delegation/quest-vote-enforcer";
 import { multivaultV2Abi } from "../intuition/abi";
+import type { LinkStatus } from "./safe-schedule";
 
 /**
  * The link `(Intuition.box Quest, is domain of, DAO)`, the last hop of every
  * quest's path: `not-read` by an enforcer that predates the domain tree, else
- * `held` or `not-held` by the Safe, as the enforcer's `LinkNotHeld` tells them
- * apart.
+ * its state for the Safe, with the predicate the enforcer reads it by. The
+ * enforcer refuses a link nobody created (`LinkMissing`) and one no listed
+ * admin holds (`LinkNotHeld`); the vault refuses a deposit on the first, so
+ * the Safe's batch tells them apart (ADR 0189).
  */
 export type DaoLink =
   | { kind: "not-read" }
-  | { kind: "held" | "not-held"; id: Hex };
+  | { kind: LinkStatus; id: Hex; isDomainOfId: Hex };
 
 /** Whether the contract itself refused the read, and not the node or the network. */
 const isRefusedByContract = (error: unknown) =>
@@ -30,10 +33,12 @@ const isRefusedByContract = (error: unknown) =>
   ) !== null;
 
 /**
- * Reads whether the Safe holds shares on the link from the quests to the DAO,
- * on the vault's default curve. The enforcer refuses every vote while no
- * listed admin does (ADRs 0150, 0154), and the Safe is the only one (ADR
- * 0139). A failed read throws, so it never passes for an old enforcer.
+ * Reads the link from the quests to the DAO: whether it exists, and whether
+ * the Safe holds shares on it on the vault's default curve. The enforcer
+ * refuses every vote while no listed admin does (ADRs 0150, 0154), and the
+ * Safe is the only one (ADR 0139). `getShares` answers 0 for a link nobody
+ * created as for one the Safe does not hold, so `isTermCreated` is read too.
+ * A failed read throws, so it never passes for an old enforcer.
  */
 export async function readDaoLink(
   client: Pick<PublicClient, "readContract">,
@@ -64,10 +69,18 @@ export async function readDaoLink(
     functionName: "calculateTripleId",
     args: [input.collectionId, isDomainOfId, input.daoId],
   });
-  const shares = await client.readContract({
-    ...vault,
-    functionName: "getShares",
-    args: [input.safe, id, input.curveId],
-  });
-  return { kind: shares > 0n ? "held" : "not-held", id };
+  const [isCreated, shares] = await Promise.all([
+    client.readContract({
+      ...vault,
+      functionName: "isTermCreated",
+      args: [id],
+    }),
+    client.readContract({
+      ...vault,
+      functionName: "getShares",
+      args: [input.safe, id, input.curveId],
+    }),
+  ]);
+  const kind = !isCreated ? "missing" : shares > 0n ? "held" : "created";
+  return { kind, id, isDomainOfId };
 }

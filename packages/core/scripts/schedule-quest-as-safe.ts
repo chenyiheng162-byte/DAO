@@ -1,12 +1,14 @@
 /**
  * Prepares the batch with which the DAO's Safe, the enforcer's only admin
  * (ADR 0139), schedules a quest (ADRs 0002, 0011, 0134): the timestamp atoms
- * and schedule triples its dates need, the quest's claim
- * `(quest, is subdomain of, Intuition.box Quest)` when it is missing, the
- * vault's minimum FOR deposit for the Safe on both schedule triples and on
- * the claim when the Safe holds none of it, since the enforcer on the domain
- * tree refuses a link no listed admin holds (ADR 0154), and the redemption of
- * the Safe's earlier schedule of the quest, so that one stays.
+ * and schedule triples its dates need, each link of the quest's path nobody
+ * created, the vault's minimum FOR deposit for the Safe on both schedule
+ * triples and on each link of the path the Safe holds none of, since the
+ * enforcer on the domain tree refuses a link no listed admin holds (ADRs
+ * 0154, 0189), and the redemption of the Safe's earlier schedule of the
+ * quest, so that one stays. The path is the quest's claim
+ * `(quest, is subdomain of, Intuition.box Quest)`, then
+ * `(Intuition.box Quest, is domain of, DAO)` on an enforcer that reads it.
  *
  *   cd packages/core && bun scripts/schedule-quest-as-safe.ts --chain 1155|13579
  *     --enforcer address --safe address --quest id --start YYYY-MM-DD
@@ -19,16 +21,13 @@
  * Safe's earlier schedule comes from the indexer and is checked on chain;
  * other admins' schedules are not looked for, since the Safe is the only one.
  * The quest's reward is not part of the batch: the enforcer does not read it.
- * The link above the claim, `(Intuition.box Quest, is domain of, DAO)`, is not
- * part of it either, the launch batch backs it (ADR 0163): the script warns
- * when the enforcer reads that link and the Safe holds none of it.
  *
  * Dry: it prints the calls, and with `--out` writes them in the Safe
  * Transaction Builder's format; it sends nothing. With `--simulate` and the
  * `--rpc` of a local anvil fork, it first runs the calls from the Safe's
  * address, then reads the schedule as the enforcer reads it: both dates held
- * by the Safe on the default curve, the claim created and held by the Safe,
- * the earlier schedule redeemed.
+ * by the Safe on the default curve, every link of the path created and held
+ * by the Safe, the earlier schedule redeemed. It fails if one is not.
  */
 import { writeFileSync } from "node:fs";
 import {
@@ -271,7 +270,23 @@ const calls = safeScheduleCalls({
     collectionId,
     status: !isClaimCreated ? "missing" : claimShares > 0n ? "held" : "created",
   },
+  daoLink:
+    daoLink.kind === "not-read"
+      ? undefined
+      : {
+          id: daoLink.id,
+          isDomainOfId: daoLink.isDomainOfId,
+          daoId,
+          status: daoLink.kind,
+        },
 });
+/** The links the Safe must hold once the batch has run, as the batch's lines name them. */
+const path = [
+  { id: claimId, label: "(quest, is subdomain of, Intuition.box Quest)" },
+  ...(daoLink.kind === "not-read"
+    ? []
+    : [{ id: daoLink.id, label: "(Intuition.box Quest, is domain of, DAO)" }]),
+];
 const total = calls.reduce((sum, { value }) => sum + value, 0n);
 
 // ------------------------------------------------------------------ the report
@@ -294,10 +309,6 @@ else if (closesAt < now)
 if (isPaused)
   console.log(
     "  warning: the enforcer is paused: no delegated vote counts until the Safe unpauses it",
-  );
-if (daoLink.kind === "not-held")
-  console.log(
-    `  warning: the Safe holds no shares on (Intuition.box Quest, is domain of, DAO) ${daoLink.id}: the enforcer refuses every vote (LinkNotHeld) until the Safe backs it, and this batch does not`,
   );
 console.log(
   `  the Safe's earlier schedule triples of the quest: ${previous.length} per the indexer, ${plan.redeem.length} still held on chain`,
@@ -370,15 +381,17 @@ async function simulate() {
       fail(
         `after the batch on the fork, the Safe still holds shares on the earlier schedule triple ${id}`,
       );
-  if (!(await isCreated(claimId)))
-    fail(
-      "after the batch on the fork, the quest has no (quest, is subdomain of, Intuition.box Quest) claim",
-    );
-  if ((await sharesOf(claimId)) === 0n)
-    fail(
-      "after the batch on the fork, the Safe holds no shares on the claim (quest, is subdomain of, Intuition.box Quest): the enforcer on the domain tree would refuse it",
-    );
+  for (const { id, label } of path) {
+    if (!(await isCreated(id)))
+      fail(
+        `after the batch on the fork, nobody created the link ${label} ${id}: the enforcer on the domain tree would refuse every vote (LinkMissing)`,
+      );
+    if ((await sharesOf(id)) === 0n)
+      fail(
+        `after the batch on the fork, the Safe holds no shares on the link ${label} ${id}: the enforcer on the domain tree would refuse every vote (LinkNotHeld)`,
+      );
+  }
   console.log(
-    "Simulated as the Safe on the fork: the enforcer reads the Safe's schedule, the Safe holds the claim and no earlier schedule.",
+    `Simulated as the Safe on the fork: the enforcer reads the Safe's schedule, the Safe holds ${path.length === 1 ? "the quest's claim" : "every link of the quest's path"} and no earlier schedule.`,
   );
 }

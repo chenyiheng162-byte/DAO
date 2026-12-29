@@ -31,7 +31,7 @@ const refusedWith = (
   });
 
 /** The chain at the network boundary: shares count only for the Safe, on the link, on the default curve. */
-const chain = (shares: bigint, getterError?: Error) =>
+const chain = (shares: bigint, getterError?: Error, isCreated = true) =>
   ({
     readContract: async ({
       address,
@@ -50,6 +50,8 @@ const chain = (shares: bigint, getterError?: Error) =>
         return args.join() === [COLLECTION, IS_DOMAIN_OF, DAO].join()
           ? LINK
           : OTHER;
+      if (address === MULTIVAULT && functionName === "isTermCreated")
+        return args[0] === LINK && isCreated;
       if (address === MULTIVAULT && functionName === "getShares")
         return args.join() === [SAFE, LINK, CURVE].join() ? shares : 0n;
       throw new Error(`unexpected read ${functionName} on ${address}`);
@@ -68,11 +70,27 @@ const read = (client: Pick<PublicClient, "readContract">) =>
 
 describe("readDaoLink", () => {
   it("is held once the Safe has any shares on the link, on the default curve", async () => {
-    expect(await read(chain(1n))).toEqual({ kind: "held", id: LINK });
+    expect(await read(chain(1n))).toEqual({
+      kind: "held",
+      id: LINK,
+      isDomainOfId: IS_DOMAIN_OF,
+    });
   });
 
-  it("is not held while the Safe has none, and names the link", async () => {
-    expect(await read(chain(0n))).toEqual({ kind: "not-held", id: LINK });
+  it("is created while the Safe has none of a link that exists, and names the link and its predicate", async () => {
+    expect(await read(chain(0n))).toEqual({
+      kind: "created",
+      id: LINK,
+      isDomainOfId: IS_DOMAIN_OF,
+    });
+  });
+
+  it("is missing while nobody created the link: no shares alone does not tell it from a link the Safe does not hold, and a deposit on it would revert (ADR 0189)", async () => {
+    expect(await read(chain(0n, undefined, false))).toEqual({
+      kind: "missing",
+      id: LINK,
+      isDomainOfId: IS_DOMAIN_OF,
+    });
   });
 
   it.each([
