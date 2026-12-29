@@ -80,6 +80,8 @@ export interface DeployedEnforcer {
   bestOfId: Hex;
   /** The `is subdomain of` predicate a quest is filed with (ADR 0134). */
   subdomainOfId: Hex;
+  /** The `is domain of` predicate the DAO's domains hang from it by, which only an enforcer v3 has (ADRs 0134, 0163). */
+  isDomainOfId: Hex;
   startsOnId: Hex;
   endsOnId: Hex;
   delegateOpens: bigint;
@@ -110,6 +112,7 @@ export interface EnforcerManifest {
   collectionId: Hex;
   bestOfId: Hex;
   subdomainOfId: Hex;
+  isDomainOfId: Hex;
   startsOnId: Hex;
   endsOnId: Hex;
   delegateOpens: number;
@@ -244,6 +247,7 @@ export async function readDeployedEnforcer(
     collectionId,
     bestOfId,
     subdomainOfId,
+    isDomainOfId,
     startsOnId,
     endsOnId,
     delegateOpens,
@@ -267,6 +271,14 @@ export async function readDeployedEnforcer(
     client.readContract({ ...proxy, functionName: "COLLECTION_ID" }),
     client.readContract({ ...proxy, functionName: "BEST_OF_ID" }),
     client.readContract({ ...proxy, functionName: "SUBDOMAIN_OF_ID" }),
+    client
+      .readContract({ ...proxy, functionName: "IS_DOMAIN_OF_ID" })
+      .catch((cause: unknown) => {
+        throw new Error(
+          `Could not read IS_DOMAIN_OF_ID() at ${broadcast.proxy}: only an enforcer v3 has it (ADR 0163)`,
+          { cause },
+        );
+      }),
     client.readContract({ ...proxy, functionName: "STARTS_ON_ID" }),
     client.readContract({ ...proxy, functionName: "ENDS_ON_ID" }),
     client.readContract({ ...proxy, functionName: "DELEGATE_OPENS" }),
@@ -308,6 +320,7 @@ export async function readDeployedEnforcer(
     collectionId,
     bestOfId,
     subdomainOfId,
+    isDomainOfId,
     startsOnId,
     endsOnId,
     delegateOpens,
@@ -504,6 +517,7 @@ export function enforcerManifest({
     collectionId: deployed.collectionId,
     bestOfId: deployed.bestOfId,
     subdomainOfId: deployed.subdomainOfId,
+    isDomainOfId: deployed.isDomainOfId,
     startsOnId: deployed.startsOnId,
     endsOnId: deployed.endsOnId,
     delegateOpens: Number(deployed.delegateOpens),
