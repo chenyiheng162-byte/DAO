@@ -11,6 +11,7 @@ import {
   encodeEventTopics,
   encodeErrorResult,
   hexToBigInt,
+  hexToBytes,
   parseAbi,
   parseEther,
   sliceHex,
@@ -437,6 +438,31 @@ describe("planOwnVote: the wallet votes, and the plan says why", () => {
       (300_000n + callReserve(1_500_000n) + 60_000n + HANDLE_OPS_OVERHEAD);
     expect(intrinsic).toBeGreaterThan(21_000n);
     expect(intrinsic).toBeLessThan(200_000n);
+  });
+
+  it("float-low counts the gas of the transaction the key sends, its signature included", async () => {
+    // the vote as the key sends it, signed
+    const funded = await world();
+    const { submitter: s, send } = submitter();
+    await castOwnVote(funded.client, {
+      chainId: CHAIN,
+      plan: managerPlan(await plan(funded.ctx)),
+      submitter: s,
+    });
+    const [{ data, gas: sent }] = send.mock.calls[0];
+    const { args } = decodeFunctionData({ abi: entryPoint07Abi, data });
+    const [op] = args[0] as readonly PackedUserOp[]; // handleOps(ops, beneficiary)
+    const zeroBytes = hexToBytes(op.signature).filter((b) => b === 0).length;
+
+    // the same vote from a key that holds 1 wei: what the float check asks for, at 10 wei
+    const { ctx } = await world({ float: 1n });
+    const result = await plan(ctx);
+    const counted =
+      result.kind === "wallet" && result.reason === "float-low"
+        ? result.need / 10n
+        : 0n;
+    // never less than the transaction carries: a zero byte of its signature costs 12 gas less
+    expect(counted - sent).toBe(12n * BigInt(zeroBytes));
   });
 });
 

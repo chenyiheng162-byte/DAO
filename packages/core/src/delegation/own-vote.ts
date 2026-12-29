@@ -357,8 +357,13 @@ async function hasDisabledLink(
   return checked.some(Boolean);
 }
 
-/** A 65-byte stand-in: the `handleOps` gas depends on the operation's limits, not on its signature. */
-const UNSIGNED: Hex = `0x${"00".repeat(65)}`;
+/**
+ * A 65-byte stand-in for the signature the key adds, with no zero byte: the
+ * `handleOps` gas counts the data's intrinsic gas, where a zero byte costs 4
+ * and any other 16, so zeros would count up to 780 gas less than the signed
+ * transaction carries, and the float check would pass a key that is short.
+ */
+const UNSIGNED: Hex = `0x${"ff".repeat(65)}`;
 
 /** The gas of the `handleOps` transaction the key will send for `call`, as `runUserOp` sends it. */
 export async function handleOpsGas(
