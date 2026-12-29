@@ -5674,3 +5674,85 @@ taken after the real deployment and before the Safe's batch, with `--no-storage-
 a private fork was created again at the same block, the `safeTxHash` it prints at the Safe's
 nonce matches Den's and the signing device's, and the user confirms each write in the session, as
 every mainnet write needs.
+
+## After the reviewer's pass of `36d0f751`: the order of `initialize`'s checks, two stale lines and three corrections (2026-12-29, spec ADR 0187)
+
+**Commit:** on `feat/graph-domains` after `ae8f67b2` (pull request #110)
+**Author:** Claude
+**Scope:** one test in `test/QuestVoteEnforcer.t.sol`, one sentence of `.env.example`, and in
+`packages/core` the sentence of `ZeroTermId` with its test. No source, script or deploy path
+changes: the bytecode is the one the pass above reviewed.
+
+### What is done with the seven findings
+
+| ID | What is done |
+| --- | --- |
+| N-1 | Nothing on this branch. `a1b84111` on pull request #111 answers it, and that branch merges into this one before the app casts delegated voices on v3 |
+| N-2 | On pull request #111, `a5191172` casts `depositBatch` over more links and entries, casts each vote at the app's limits and changes the mirrored constants with the app's. A case that sends `handleOps` with the gas the app sends is still to add there |
+| N-3 | Corrected below |
+| N-4 | Fixed here, by a test |
+| N-5 | Open, for the next change of the source, as the pass asks |
+| N-6 | Open, on pull request #112 |
+| N-7 | `.env.example` and `ZeroTermId`'s sentence are fixed here. ADR 0187 is accepted and is not edited: its context says the deploy script "reads all seven as atoms", and the script reads six as atoms and the DAO as a triple |
+
+### The order of `initialize`'s checks (N-4)
+
+`test_RevertWhen_InitializeTwoTermsAreNotCreated_NamesTheFirstItReads` leaves two terms
+uncreated, for each of the six pairs of neighbours in the order `initialize` reads them: the DAO,
+the collection, `is domain of`, `best of`, `is subdomain of`, `starts_on`, `ends_on`. It expects
+`TermNotCreated` with the first of the pair. Nothing depends on the order but the id a failed
+deployment names, and that id is now pinned.
+
+Six mutants on a copy, each swapping two neighbouring checks: each fails this test. Three of them
+are the pass's O1, O2 and O3, which passed all 358 tests.
+
+### Two stale lines (N-7)
+
+- **`.env.example`** said the Safe's batch "sets `is domain of` through the Timelock". Since ADR
+  0166 `is domain of` is one of the settings the deploy script pins and `initialize` writes, and
+  the batch backs the tree's three links. The sentence now says so.
+- **`ZeroTermId`'s sentence** in `packages/core/src/delegation/revert-messages.ts` listed five of
+  the seven terms `initialize` refuses at zero. It now reads "The enforcer needs every term of its
+  settings; one is zero.", and a test pins it.
+
+### Three corrections to the section "v3 reads only the 224-byte terms, and `initialize` checks its seven term ids" (N-3)
+
+- **"Each further link costs more than the last" is wrong.** By that section's own figures, the
+  second link of a chain costs 255,859 on a quest (746,093 less 490,234) and 320,313 on the deepest
+  path (924,804 less 604,491), and the third 192,383 and 255,859. The estimate that followed it
+  stands: the pass measured six links on a quest at 1,513,914 and five on the deepest path at
+  1,693,359, where the section gave about 1,516,000 and 1,692,000.
+- **M8's "Killed by" cell named "an invariant of each campaign".** Two runs of the unit suites
+  under M8 on a copy, today, fail five tests each: the three the cell names,
+  `test_HandlerAcceptsACleanVoteOnEveryPath` and `invariant_EveryVoteTheStateAllowsIsAccepted`,
+  both of the fault suite. No test of the invariant suite fails, in these two runs as in the
+  pass's four.
+- **M7's cell named one invariant, and the count is not a fixed figure.** Two runs under M7 on a
+  copy, today, fail seven tests each, as the cell says: the record test, four older tests of the
+  main suite, `test_HandlerAcceptsACleanVoteOnEveryPath` and
+  `invariant_EveryVoteTheStateAllowsIsAccepted`. The pass's runs failed two or three invariants of
+  the fault suite. The campaigns draw new sequences at each run, since `foundry.toml` sets no
+  seed, so a cell can only say "at least one invariant of the fault suite". This commit sets no
+  seed: a fixed one would make every run draw the same sequences, in CI too.
+
+### Runs
+
+| Check | Result |
+| --- | --- |
+| `forge build --force --deny warnings` | No warning |
+| `forge test`, no RPC | 13 suites: 359 pass, 0 fail, 6 skipped (the fork suites) |
+| `forge coverage --no-match-path 'test/fork/*' --report summary` | `src/QuestVoteEnforcer.sol` 100%: lines 246/246, statements 321/321, branches 54/54, functions 46/46 |
+| Six mutants of the order, on a copy, against the new test | Each killed |
+| M7 and M8, on a copy, the unit suites in full, twice each | 7 tests fail under M7 and 5 under M8, both times |
+| `forge fmt`, on a copy of `test/QuestVoteEnforcer.t.sol` | The formatter would change no line this commit adds |
+| `bun run typecheck`, `lint`, `format:check`, `test`, `build` | Each exits 0: `packages/core` 1,211 pass and 67 skipped, `apps/web` 1,297 pass |
+
+The fork suites did not run again: no source, script or fork test changes.
+
+### Open
+
+- [ ] A `contract-reviewer` pass of the test this commit adds.
+- [ ] N-5, at the next change of the source.
+- [ ] N-6, on pull request #112.
+- [ ] On pull request #111: a case that sends `handleOps` with the gas the app sends (N-2).
+- [ ] Before the Safe signs, the conditions of the passes above stand.
