@@ -154,6 +154,12 @@ describe("revertMessage: every revert a vote or a revocation meets has a cause t
     );
   });
 
+  it("names a zero term of the settings without listing them: initialize refuses all seven (ADR 0187)", () => {
+    expect(revertMessage(enforcerError("ZeroTermId"))).toBe(
+      "The enforcer needs every term of its settings; one is zero.",
+    );
+  });
+
   it("tells the enforcer’s NotDelegationManager(address) from the framework’s NotDelegationManager() (ADR 0122)", () => {
     const enforcer = enforcerError("NotDelegationManager", [OTHER]);
     const framework = encodeErrorResult({

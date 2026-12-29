@@ -201,7 +201,7 @@ const CUSTOM: Record<string, (args: readonly unknown[]) => string> = {
   NoCodeAt: ([account]) =>
     `The enforcer’s DelegationManager is a contract; ${String(account)} holds no code.`,
   ZeroTermId: () =>
-    "The enforcer needs the DAO, the collection, best of, starts_on and ends_on terms.",
+    "The enforcer needs every term of its settings; one is zero.",
   TermNotCreated: ([termId]) =>
     `The enforcer needs every term of its settings created on the MultiVault; ${String(termId)} is not.`,
   TooManyAdmins: ([count, max]) =>
