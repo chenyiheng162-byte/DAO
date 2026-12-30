@@ -96,7 +96,7 @@ const nodeInterfaceAbi = parseAbi([
  * The gas the node takes out of a transaction's limit before it runs, to pay
  * for posting its data on the parent chain, as the node estimates it now, and
  * a tenth more, rounded up (ADR 0202). The interface does not pad its
- * estimate, and its documentation asks for a tenth before a transaction is
+ * estimate, and its documentation recommends a tenth before a transaction is
  * sent: the parent chain's price can move before the transaction is mined.
  * A limit the app sets must count it: nothing else does, where a wallet's own
  * estimate would. A node with no such interface answers nothing: its chain

@@ -47,7 +47,7 @@ parts. Only a limit the app sets leaves the second part out.
   `0x00000000000000000000000000000000000000C8`, by an `eth_call` from the sender. Its first value
   is the gas.
 - **A tenth more, rounded up, is added to the estimate.** The interface does not pad it, and its
-  documentation asks for a tenth before a transaction is sent (`NodeInterface.sol` in
+  documentation recommends a tenth before a transaction is sent (`NodeInterface.sol` in
   `OffchainLabs/nitro-contracts`): the parent chain's price can move before the transaction is
   mined.
 - **The browser key adds it to every transaction it sends** (`keySubmitter`). **The wallet's
@@ -106,8 +106,8 @@ checked.
 
 - One more `eth_call` for each transaction a sender submits with a gas the app set, and one for
   each vote the app plans.
-- The gas limit of those transactions grows on 1155 by what the node estimates, and the browser
-  key's float has to cover it at the node's price. The operation still pays no fee.
+- The gas limit of those transactions grows on 1155 by what the node estimates and a tenth, and
+  the browser key's float has to cover it at the node's price. The operation still pays no fee.
 - The estimate is the node's at the time of the read. The parent chain's price can move before the
   transaction is mined: the tenth stands for that, and for a `handleOps` transaction the sum's
   unused gas too. A plain transfer the browser key sends, the gas it gives back to the wallet

@@ -1598,15 +1598,15 @@ contract MainnetLaunchForkTest is DelegationFork {
         assertGt(TIMESTAMP_ENFORCER.code.length, 0, "the TimestampEnforcer is not deployed");
         GasCase memory on = _gasCaseOn("2 hops, links that expire", QUEST_1, _args(QUEST_1), 1);
         linksExpireAt = end + 365 days;
-        _assertVoicesFitTheAppsGas(on, 1, 3, 1);
-        _assertVoicesFitTheAppsGas(on, 1, APP_LONGEST_CHAIN, 1);
         _assertEveryLinkBelowTheManagerLinkExpires(on, 3);
         _assertEveryLinkBelowTheManagerLinkExpires(on, APP_LONGEST_CHAIN);
+        _assertVoicesFitTheAppsGas(on, 1, 3, 1);
+        _assertVoicesFitTheAppsGas(on, 1, APP_LONGEST_CHAIN, 1);
     }
 
     /// The expiry the gas tests sign stops a voice: on two links, three and the longest chain, the
-    /// voice is cast a second before it and refused at it. The two tests with expiries check that
-    /// every link below the manager link carries it, so that they measure links that expire.
+    /// voice is cast a second before it and refused at it. Before they measure, the two tests with
+    /// expiries check that every link below the manager link of the voices they build carries it.
     /// forge-config: default.isolate = true
     function test_Launch_EveryLinkBelowTheManagerLinkStopsAtItsExpiry() public {
         _launchForLargerVotes();
@@ -1644,14 +1644,14 @@ contract MainnetLaunchForkTest is DelegationFork {
         GasCase memory on =
             _against(_theFirstDepositOfAnEpochOnQuest1("2 hops, the first deposit 60 days later, links that expire"));
         linksExpireAt = end + 365 days;
+        _assertEveryLinkBelowTheManagerLinkExpires(on, 3);
+        _assertEveryLinkBelowTheManagerLinkExpires(on, APP_LONGEST_CHAIN);
         uint256 most = on.terms.length;
         uint256 onOneEntry = _assertVoicesFitTheAppsGas(on, 1, APP_LONGEST_CHAIN, 1);
         uint256 throughThreeLinks = _assertVoicesFitTheAppsGas(on, 1, 3, most);
         uint256 largest = _assertVoicesFitTheAppsGas(on, 1, APP_LONGEST_CHAIN, most);
         assertGe(largest, onOneEntry, "the longest chain keeps less gas to spare on more entries");
         assertGe(largest, throughThreeLinks, "the most entries keep less gas to spare through a longer chain");
-        _assertEveryLinkBelowTheManagerLinkExpires(on, 3);
-        _assertEveryLinkBelowTheManagerLinkExpires(on, APP_LONGEST_CHAIN);
     }
 
     /// Several owners' voices in one user operation, on a quest of the launch, are cast as the app
@@ -1926,9 +1926,10 @@ contract MainnetLaunchForkTest is DelegationFork {
         }
     }
 
-    /// Fails unless a voice of `links` links on `on` carries the expiry `linksExpireAt` on every link
-    /// below the manager link, as its second caveat, and none on the manager link: a gas test with
-    /// expiries would otherwise measure links that do not expire. Returns the voice.
+    /// Fails unless a voice of `links` links on `on`, built as the gas tests build theirs, carries the
+    /// expiry `linksExpireAt` on every link below the manager link, as its second caveat, and none on
+    /// the manager link. A gas test with expiries calls it before it measures: an expiry set later
+    /// would leave its voices with none. Returns the voice.
     function _assertEveryLinkBelowTheManagerLinkExpires(GasCase memory on, uint256 links)
         internal
         view

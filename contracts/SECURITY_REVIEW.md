@@ -8107,3 +8107,46 @@ of the pass of `36d0f751`. T-1 is optional.
 - [ ] Nothing holds the formula from above (S-4), and the 150,000, the 60,000 and the 10,000 of
       the transaction's sum are still pinned by no case.
 - [ ] The other open items of the two sections above stand.
+
+## After the reviewer's pass of the fixes: the tests with expiries check their links before they measure (2026-12-30, spec ADRs 0200 and 0202)
+
+**Commit:** on `feat/vote-args-path` after `f829071d` (pull request #111)
+**Author:** Claude
+**Scope:** `test/fork/MainnetLaunch.fork.t.sol`: the order of two tests, and two comments. No
+source, script or deploy path changes. In the spec, the index's rows of ADRs 0200 and 0202 and two
+sentences of ADR 0202; in the app, one word of the comment of `postingGas`.
+
+### What is done with T-1
+
+Fixed, the second way the pass gives. The two tests with expiries call
+`_assertEveryLinkBelowTheManagerLinkExpires` right after they set `linksExpireAt` and before they
+measure, so the voices they then measure are built from the state the helper checks. With the
+pass's mutant, `linksExpireAt` set after the measures of
+`test_Launch_LinksThatExpireFitTheGasTheAppGivesThem`, that test now fails on
+"a link's caveats: 1 != 2". The helper's comment and the new test's say what is checked: the
+voices the tests build, before they measure.
+
+The task-verifier's last read of the range asked for three sentences, now written: the index's row
+of ADR 0200 says the largest voice keeps no less gas to spare than the longest chain on one entry
+and than three links on as many entries, and ADR 0202 says that the limit grows by the estimate
+and a tenth, and that the interface's documentation recommends the tenth.
+
+### Runs
+
+| Check | Result |
+| --- | --- |
+| The thirteen gas tests and the expiry test, on the local fork of 1155 at block 13,158,143 | 14 pass. Their 68 logged lines of gas are those of the pass, to the unit |
+| The pass's mutant, `linksExpireAt` set after the measures, applied to the file, then taken out | `test_Launch_LinksThatExpireFitTheGasTheAppGivesThem` fails on "a link's caveats: 1 != 2". The file's hash after is its hash before |
+| The launch's fork suite, on the same fork | 54 pass, 0 fail, 2 skipped |
+| `forge test`, with no node given | 13 suites: 362 pass, 0 fail, 6 skipped |
+| `forge fmt`, on a copy of the file | No line this change adds would change. The two older lines (`:1103`, `:1105`) still would |
+| `oxfmt --check` on `user-operation.ts` | Passes |
+
+Not run: coverage, slither, the storage layout check and the four fork suites of 13579, since no
+source changes. No transaction was sent to any chain.
+
+### Open
+
+- [ ] Nothing holds the formula from above (S-4), and the 150,000, the 60,000 and the 10,000 of
+      the transaction's sum are still pinned by no case.
+- [ ] The other open items of the sections above stand.
