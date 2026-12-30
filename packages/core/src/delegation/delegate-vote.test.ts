@@ -37,6 +37,7 @@ import {
   ARGS_ABI,
   encodeLinkedTerms,
   encodeManagerLinkTerms,
+  encodeTreeTerms,
   type DomainPath,
   type QuestVoteEnforcerConfig,
 } from "./quest-vote-enforcer";
@@ -1070,20 +1071,60 @@ describe('planDelegateVote: chains through delegation accounts (spec/plan/delega
       ]);
     });
 
-    it("leaves a delegation on the DAO’s id out of domain on a deployment with no DAO level", async () => {
+    it("casts a delegation on the DAO’s id where the manifest names no DAO level: the path, read on the enforcer, decides", async () => {
       const plan = await planDelegateVote(
         chainReads(),
         input({ carried: [{ chain: [aOnDao, mlA], owner: A }] }),
       );
-      expect(plan.notCast).toEqual([
-        {
-          owner: A,
-          delegationHash: getDelegationHashOffchain(aOnDao),
-          reason: "out-of-domain",
-        },
-      ]);
-      expect(plan.call).toBeNull();
+      expect(plan.casts.map((c) => c.owner)).toEqual([A]);
+      expect(plan.notCast).toEqual([]);
     });
+
+    // one refused link reverts the whole call, the honest voices and the carrier's own vote with it
+    it.each([
+      ["every quest at depth 0", CONFIG.collectionId, 0n],
+      ["the DAO at depth 1", DAO, 1n],
+    ])(
+      "leaves out a delegation on %s, which stops above the quest, and casts the others (SessionTooDeep, ADR 0153)",
+      async (_label, domainId, maxDepth) => {
+        const [questVote] = aOnDao.caveats;
+        const shallow: Delegation = {
+          ...aOnDao,
+          caveats: [
+            {
+              ...questVote,
+              terms: encodeTreeTerms({
+                wallet: A,
+                domainId,
+                capPerQuest: parseEther("1"),
+                manager: zeroAddress,
+                delegateLink: cLink,
+                maxDepth,
+                snapshotRoot: zeroHash,
+              }),
+            },
+          ],
+        };
+        const plan = await planDelegateVote(
+          chainReads(),
+          input({
+            config: WITH_DAO,
+            carried: [
+              { chain: [shallow, mlA], owner: A },
+              { chain: [relayed(DAO, "2f"), dOnDao, mlD], owner: D },
+            ],
+          }),
+        );
+        expect(plan.casts.map((c) => c.owner)).toEqual([D]);
+        expect(plan.notCast).toEqual([
+          {
+            owner: A,
+            delegationHash: getDelegationHashOffchain(shallow),
+            reason: "out-of-domain",
+          },
+        ]);
+      },
+    );
 
     it("refuses any other domain, whatever triple links it to the quest or the DAO (ADR 0031)", async () => {
       const topic = linked(A, mlA, A, C, "2e", {

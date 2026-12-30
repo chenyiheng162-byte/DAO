@@ -2,6 +2,8 @@ import type { Hex } from "viem";
 
 import {
   MAX_PATH_HOPS,
+  type DomainPath,
+  type EnforcerTerms,
   type QuestVoteEnforcerConfig,
 } from "./quest-vote-enforcer";
 
@@ -39,16 +41,19 @@ function depthOf({ daoId, collectionId }: DomainLevels, domainId: Hex): number {
 }
 
 /**
- * Whether a link on `domainId` covers `questId`: the domain is the DAO, the
- * collection or the quest itself, as the enforcer's `_validateDomain` decides
- * once the quest is in the collection.
+ * Whether a link on `domainId`, signed at `maxDepth`, reaches `questId`: its
+ * domain is the quest or lies on the vote's path, at most `maxDepth` levels
+ * above it, as the enforcer's `_depthOf` counts (ADR 0153). A link past it
+ * reverts `SessionTooDeep`, and with it every other voice of the same call,
+ * so the vote's plan leaves its voice out (ADR 0194).
  */
-export function coversQuest(
-  levels: DomainLevels,
-  domainId: Hex,
+export function reachesQuest(
+  { domainId, maxDepth }: Pick<EnforcerTerms, "domainId" | "maxDepth">,
   questId: Hex,
+  { path }: DomainPath,
 ): boolean {
-  return depthOf(levels, domainId) < QUEST_DEPTH || same(domainId, questId);
+  const levels = [questId, ...path].findIndex((id) => same(id, domainId));
+  return levels >= 0 && BigInt(levels) <= maxDepth;
 }
 
 /**

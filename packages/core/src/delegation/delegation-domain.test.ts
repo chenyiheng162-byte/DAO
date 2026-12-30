@@ -2,9 +2,9 @@ import type { Hex } from "viem";
 import { describe, expect, it } from "vitest";
 
 import {
-  coversQuest,
   keepsOrNarrows,
   maxDepthFor,
+  reachesQuest,
   relayDomain,
 } from "./delegation-domain";
 import { MAX_PATH_HOPS } from "./quest-vote-enforcer";
@@ -20,42 +20,28 @@ const TOPIC: Hex = `0x${"70".repeat(32)}`;
 const WITH_DAO = { daoId: DAO, collectionId: COLLECTION };
 const NO_DAO = { daoId: null, collectionId: COLLECTION };
 
-describe("coversQuest: what a link’s domain covers, as QuestVoteEnforcer checks it (ADRs 0031, 0112)", () => {
-  it.each<[string, Hex, Hex, boolean]>([
-    ["the DAO covers a quest", DAO, QUEST, true],
-    ["the DAO covers any other quest", DAO, OTHER_QUEST, true],
-    ["the quests collection covers a quest", COLLECTION, QUEST, true],
-    [
-      "the quests collection covers any other quest",
-      COLLECTION,
-      OTHER_QUEST,
-      true,
-    ],
-    ["one quest covers itself", QUEST, QUEST, true],
-    ["one quest does not cover another", QUEST, OTHER_QUEST, false],
-    [
-      "a term a user-created triple links to the quest covers nothing",
-      TOPIC,
-      QUEST,
-      false,
-    ],
-  ])("with the DAO level: %s", (_label, domainId, questId, covers) => {
-    expect(coversQuest(WITH_DAO, domainId, questId)).toBe(covers);
-  });
+describe("reachesQuest: what a link reaches on the vote’s path, as QuestVoteEnforcer counts it (ADR 0153)", () => {
+  const PATH = { path: [COLLECTION, DAO], hopAdmins: [] };
 
-  it.each<[string, Hex, Hex, boolean]>([
-    ["the DAO’s id is any other term: it covers nothing", DAO, QUEST, false],
-    ["the quests collection covers a quest", COLLECTION, QUEST, true],
-    ["one quest covers itself", QUEST, QUEST, true],
-    ["one quest does not cover another", QUEST, OTHER_QUEST, false],
-  ])("with no DAO level: %s", (_label, domainId, questId, covers) => {
-    expect(coversQuest(NO_DAO, domainId, questId)).toBe(covers);
+  it.each<[string, Hex, bigint, boolean]>([
+    ["one quest, that quest only", QUEST, 0n, true],
+    ["every quest, one level down", COLLECTION, 1n, true],
+    ["every quest, that domain only", COLLECTION, 0n, false],
+    ["the DAO, two levels down", DAO, 2n, true],
+    ["the DAO, one level down: it stops at the quests", DAO, 1n, false],
+    ["another quest, however deep", OTHER_QUEST, 8n, false],
+    ["a term a user-created triple links to the quest", TOPIC, 8n, false],
+  ])("%s", (_label, domainId, maxDepth, reaches) => {
+    expect(reachesQuest({ domainId, maxDepth }, QUEST, PATH)).toBe(reaches);
   });
 
   it("compares term ids whatever their case: the manifest lowercases them, a link’s args may not", () => {
-    expect(coversQuest(WITH_DAO, `0x${"DA".repeat(32)}`, QUEST)).toBe(true);
-    expect(coversQuest(WITH_DAO, `0x${"C0".repeat(32)}`, QUEST)).toBe(true);
-    expect(coversQuest(WITH_DAO, `0x${"0A".repeat(32)}`, QUEST)).toBe(true);
+    for (const [domainId, maxDepth] of [
+      [`0x${"DA".repeat(32)}`, 2n],
+      [`0x${"C0".repeat(32)}`, 1n],
+      [`0x${"0A".repeat(32)}`, 0n],
+    ] as const)
+      expect(reachesQuest({ domainId, maxDepth }, QUEST, PATH)).toBe(true);
   });
 });
 
