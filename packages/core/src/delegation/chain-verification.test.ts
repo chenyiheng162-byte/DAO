@@ -972,21 +972,24 @@ describe("chains of the 224-byte terms, the only ones the app's checks accept (A
         fault: { kind: "caveats", index: 0 },
       });
     }
-    const namesAManager: Delegation = {
-      ...treeAToB,
-      caveats: [
-        treeCaveat({
-          ...owner,
-          domainId: CONFIG.collectionId,
-          manager: DM_A,
-          delegateLink: zeroHash,
-        }),
-      ],
-    };
-    expect(shape([namesAManager, treeLinkA], DM_B)).toEqual({
-      ok: false,
-      fault: { kind: "caveats", index: 0 },
-    });
+    // with a delegate link the terms read as linked, not as a manager link: only the manager gives them away
+    for (const delegateLink of [zeroHash, linkB.hash]) {
+      const namesAManager: Delegation = {
+        ...treeAToB,
+        caveats: [
+          treeCaveat({
+            ...owner,
+            domainId: CONFIG.collectionId,
+            manager: DM_A,
+            delegateLink,
+          }),
+        ],
+      };
+      expect(shape([namesAManager, treeLinkA], DM_B)).toEqual({
+        ok: false,
+        fault: { kind: "caveats", index: 0 },
+      });
+    }
   });
 
   it("refuses 224-byte terms whose address words are not canonical", () => {

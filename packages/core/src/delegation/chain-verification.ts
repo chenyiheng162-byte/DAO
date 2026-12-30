@@ -155,10 +155,11 @@ function hasCanonicalAddresses(terms: Hex): boolean {
  * a manager link's first caveat (ADR 0033), the framework's three after it
  * left to `checkManagerChainShape`, which reads them with the owner (ADR
  * 0130); below it, terms with no manager (ADR 0039), optionally followed by
- * `TimestampEnforcer` (ADR 0012). v3 still reads the shorter layouts (ADR
- * 0163); a chain of them is refused here.
+ * `TimestampEnforcer` (ADR 0012). The enforcer reads no other length (ADR
+ * 0186). The check of a publication asks this rule too, so no page counts a
+ * voice the vote refuses.
  */
-function linkTerms(
+export function acceptedTerms(
   link: Delegation,
   index: number,
   isRoot: boolean,
@@ -230,11 +231,11 @@ export function checkManagerChainShape(
 
   const terms: (ManagerLinkTermsOf | LinkedTermsOf)[] = [];
   for (const [index, link] of chain.entries()) {
-    const read = linkTerms(link, index, index === rootIndex, config);
+    const read = acceptedTerms(link, index, index === rootIndex, config);
     if (!read.ok) return read;
     terms.push(read.terms);
   }
-  const rootTerms = terms[rootIndex] as ManagerLinkTermsOf; // linkTerms reads only a manager link at the root
+  const rootTerms = terms[rootIndex] as ManagerLinkTermsOf; // acceptedTerms reads only a manager link at the root
   const owner = getAddress(rootTerms.wallet);
   const mixed = terms.findIndex((t) => !isAddressEqual(t.wallet, owner));
   if (mixed >= 0) return fail({ kind: "mixed-owners", index: mixed });

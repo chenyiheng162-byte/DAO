@@ -1,10 +1,12 @@
 // @vitest-environment node
+import type { Caveat } from "@metamask/smart-accounts-kit";
 import {
   concat,
   decodeFunctionData,
   getAddress,
   keccak256,
   size,
+  sliceHex,
   stringToHex,
   type Address,
   type Hex,
@@ -267,6 +269,48 @@ describe("payload version 2: chains through the delegation account (ADRs 0041, 0
         await check(world.publication("manager-link", a, a, a.link)),
       ).toEqual({ ok: true });
     });
+
+    // the pages and the picker count what this accepts, and the vote refuses all three (ADRs 0162, 0168)
+    it.each<[string, (questVote: Caveat) => Caveat[]]>([
+      [
+        "in the 160-byte layout",
+        (questVote) => [
+          { ...questVote, terms: sliceHex(questVote.terms, 0, 160) },
+        ],
+      ],
+      [
+        "under a snapshot root",
+        (questVote) => [
+          {
+            ...questVote,
+            terms: concat([
+              sliceHex(questVote.terms, 0, 192),
+              `0x${"5a".repeat(32)}`,
+            ]),
+          },
+        ],
+      ],
+      [
+        "with a second caveat the app does not sign",
+        (questVote) => [
+          questVote,
+          { enforcer: world.PUBLISHER, terms: "0x", args: "0x" },
+        ],
+      ],
+    ])(
+      "refuses a delegation %s, as the chain checks do",
+      async (_label, change) => {
+        const honest = await world.delegate(a, b);
+        const signed = await signDelegationWithKey(
+          a.key,
+          { ...honest, caveats: change(honest.caveats[0]) },
+          world.CHAIN,
+        );
+        expect(
+          await check(world.publication("delegation", a, b, signed)),
+        ).toEqual({ ok: false, fault: { kind: "terms" } });
+      },
+    );
 
     it("accepts a delegate named by a DA of a later version (v1..MANAGER_VERSIONS)", async () => {
       const v3 = await deriveDelegationAccount(CHAIN, b.wallet, 3);
