@@ -36,6 +36,9 @@ const BEST_OF: Hex =
 /** The `is subdomain of` atom, by its 1155 id: 13579 has none until the graph script creates it. */
 const SUBDOMAIN_OF: Hex =
   "0x8231a9d7296bb8d87902636a5e32730edabcb8c0855bed88577b1a8f18702eea";
+/** The `is domain of` atom, by its 1155 id, as `DeployQuestVoteEnforcer.t.sol` pins it. */
+const IS_DOMAIN_OF: Hex =
+  "0x53ad70aad2c86e2912836eaaabfbb4e8bbf5c292ded67f46ff1113a66d311f83";
 const STARTS_ON: Hex =
   "0x2cb1ffb607e726d6e4b375acc63c114b6b9f84d8eae1a2da64cfa6d5de308d5c";
 const ENDS_ON: Hex =
@@ -101,6 +104,7 @@ const DEPLOYED: DeployedEnforcer = {
   collectionId: COLLECTION,
   bestOfId: BEST_OF,
   subdomainOfId: SUBDOMAIN_OF,
+  isDomainOfId: IS_DOMAIN_OF,
   startsOnId: STARTS_ON,
   endsOnId: ENDS_ON,
   delegateOpens: 3n * DAYS,
@@ -319,7 +323,7 @@ describe("enforcerManifest: the manifest the app reads, from the deployment (ADR
     hasDelegationManagerId: HAS_DELEGATION_MANAGER,
   };
 
-  it("is read back by the app as the proxy's deployment, with the DAO level, the Timelock and the pauser", () => {
+  it("is read back by the app as the proxy's deployment, with the DAO level, the Timelock, the pauser and the admins", () => {
     const manifest = enforcerManifest({
       chainId: CHAIN_ID,
       broadcast,
@@ -352,6 +356,8 @@ describe("enforcerManifest: the manifest the app reads, from the deployment (ADR
       predicates,
       timelock: TIMELOCK,
       pauser: SAFE,
+      // the admins a vote's path is tried with (ADR 0192)
+      admins: [ADMIN, OTHER],
     });
   });
 
@@ -386,6 +392,18 @@ describe("enforcerManifest: the manifest the app reads, from the deployment (ADR
         predicates,
       }),
     ).toMatchObject({ subdomainOfId: SUBDOMAIN_OF, timelockBlock: 0x9c6327 });
+  });
+
+  it("records the `is domain of` id the DAO's domains hang from it by (ADRs 0134, 0163)", () => {
+    expect(
+      enforcerManifest({
+        chainId: CHAIN_ID,
+        broadcast,
+        deployed: DEPLOYED,
+        previous: undefined,
+        predicates,
+      }),
+    ).toMatchObject({ isDomainOfId: IS_DOMAIN_OF });
   });
 
   it("keeps what the deployment does not set from the previous manifest, and replaces the rest", () => {
@@ -452,6 +470,7 @@ describe("readDeployedEnforcer: the proxy, its settings and its Timelock, read o
     COLLECTION_ID: COLLECTION,
     BEST_OF_ID: BEST_OF,
     SUBDOMAIN_OF_ID: SUBDOMAIN_OF,
+    IS_DOMAIN_OF_ID: IS_DOMAIN_OF,
     STARTS_ON_ID: STARTS_ON,
     ENDS_ON_ID: ENDS_ON,
     DELEGATE_OPENS: 3n * DAYS,
@@ -468,63 +487,91 @@ describe("readDeployedEnforcer: the proxy, its settings and its Timelock, read o
     logIndex,
     args,
   });
-  const client = {
-    readContract: async ({
-      address,
-      functionName,
-    }: {
-      address: Address;
-      functionName: string;
-    }) => {
-      const onTimelock = functionName === "getMinDelay";
-      // a read on the wrong contract answers nothing, so the result differs
-      return address === (onTimelock ? TIMELOCK : PROXY)
-        ? getters[functionName]
-        : undefined;
-    },
-    getStorageAt: async ({
-      address,
-      slot,
-    }: {
-      address: Address;
-      slot: Hex;
-    }) => {
-      return address === PROXY && slot === IMPLEMENTATION_SLOT
-        ? `0x000000000000000000000000${IMPLEMENTATION.slice(2).toLowerCase()}`
-        : undefined;
-    },
-    getContractEvents: async ({
-      address,
-      eventName,
-      fromBlock,
-    }: {
-      address: Address;
-      eventName: string;
-      fromBlock: bigint;
-    }) => {
-      calls.push(`${eventName} ${address} from ${fromBlock}`);
-      if (eventName === "AdminSet")
+  /** The chain, its getters answering as `answers` says; a getter the contract lacks reverts. */
+  const chainWith = (answers: Record<string, unknown>) =>
+    ({
+      readContract: async ({
+        address,
+        functionName,
+      }: {
+        address: Address;
+        functionName: string;
+      }) => {
+        const onTimelock = functionName === "getMinDelay";
+        // a read on the wrong contract answers nothing, so the result differs
+        if (address !== (onTimelock ? TIMELOCK : PROXY)) return undefined;
+        if (!(functionName in answers))
+          throw new Error(`execution reverted: ${functionName}`);
+        return answers[functionName];
+      },
+      getStorageAt: async ({
+        address,
+        slot,
+      }: {
+        address: Address;
+        slot: Hex;
+      }) => {
+        return address === PROXY && slot === IMPLEMENTATION_SLOT
+          ? `0x000000000000000000000000${IMPLEMENTATION.slice(2).toLowerCase()}`
+          : undefined;
+      },
+      getContractEvents: async ({
+        address,
+        eventName,
+        fromBlock,
+      }: {
+        address: Address;
+        eventName: string;
+        fromBlock: bigint;
+      }) => {
+        calls.push(`${eventName} ${address} from ${fromBlock}`);
+        if (eventName === "AdminSet")
+          return [
+            log(0x9c6328n, 4, { admin: OTHER, listed: true }),
+            log(0x9c6328n, 2, { admin: ADMIN, listed: true }),
+          ];
+        if (eventName === "RoleGranted")
+          return [
+            log(0x9c6327n, 0, {
+              role: TIMELOCK_ROLES.admins,
+              account: TIMELOCK,
+            }),
+            log(0x9c6327n, 1, {
+              role: TIMELOCK_ROLES.proposers,
+              account: SAFE,
+            }),
+            log(0x9c6327n, 2, {
+              role: TIMELOCK_ROLES.cancellers,
+              account: SAFE,
+            }),
+            log(0x9c6327n, 3, {
+              role: TIMELOCK_ROLES.executors,
+              account: SAFE,
+            }),
+            log(0x9c6330n, 0, {
+              role: TIMELOCK_ROLES.proposers,
+              account: OTHER,
+            }),
+          ];
         return [
-          log(0x9c6328n, 4, { admin: OTHER, listed: true }),
-          log(0x9c6328n, 2, { admin: ADMIN, listed: true }),
+          log(0x9c6331n, 0, { role: TIMELOCK_ROLES.proposers, account: OTHER }),
         ];
-      if (eventName === "RoleGranted")
-        return [
-          log(0x9c6327n, 0, { role: TIMELOCK_ROLES.admins, account: TIMELOCK }),
-          log(0x9c6327n, 1, { role: TIMELOCK_ROLES.proposers, account: SAFE }),
-          log(0x9c6327n, 2, { role: TIMELOCK_ROLES.cancellers, account: SAFE }),
-          log(0x9c6327n, 3, { role: TIMELOCK_ROLES.executors, account: SAFE }),
-          log(0x9c6330n, 0, { role: TIMELOCK_ROLES.proposers, account: OTHER }),
-        ];
-      return [
-        log(0x9c6331n, 0, { role: TIMELOCK_ROLES.proposers, account: OTHER }),
-      ];
-    },
-    // the three methods the reader calls, typed by their use above
-  } as unknown as EnforcerChainReads;
+      },
+      // the three methods the reader calls, typed by their use above
+    }) as unknown as EnforcerChainReads;
+  const client = chainWith(getters);
 
   it("reads what the deployment holds, the events in their chain order", async () => {
     expect(await readDeployedEnforcer(client, broadcast)).toEqual(DEPLOYED);
+  });
+
+  it("stops on an enforcer without IS_DOMAIN_OF_ID(), one deployed before v3 (ADR 0163)", async () => {
+    const { IS_DOMAIN_OF_ID: _, ...beforeV3 } = getters;
+    await expect(
+      readDeployedEnforcer(chainWith(beforeV3), broadcast),
+    ).rejects.toThrow(
+      `Could not read IS_DOMAIN_OF_ID() at ${PROXY}: only an enforcer v3 has it (ADR 0163)`,
+    );
   });
 
   it("reads the enforcer's events from the proxy's block and the Timelock's from its own", async () => {

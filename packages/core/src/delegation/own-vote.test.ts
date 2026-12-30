@@ -3,6 +3,8 @@ import { ExecutionMode } from "@metamask/smart-accounts-kit";
 import { decodePermissionContexts } from "@metamask/smart-accounts-kit/utils";
 import {
   BaseError,
+  ContractFunctionExecutionError,
+  ContractFunctionRevertedError,
   createWalletClient,
   custom,
   decodeAbiParameters,
@@ -11,6 +13,7 @@ import {
   encodeEventTopics,
   encodeErrorResult,
   hexToBigInt,
+  hexToBytes,
   parseAbi,
   parseEther,
   sliceHex,
@@ -42,6 +45,7 @@ import {
   planOwnVote,
   type OwnVoteContext,
   type OwnVoteEntry,
+  type OwnVoteInput,
   type OwnVotePlan,
 } from "./own-vote";
 import {
@@ -271,7 +275,11 @@ const VOTE_PATH: DomainPath = {
   ],
 };
 
-const plan = (ctx: OwnVoteContext, entries: OwnVoteEntry[] = ENTRIES) =>
+const plan = (
+  ctx: OwnVoteContext,
+  entries: OwnVoteEntry[] = ENTRIES,
+  over: Partial<OwnVoteInput> = {},
+) =>
   planOwnVote(ctx, {
     wallet: OWNER,
     questId: QUEST,
@@ -279,6 +287,7 @@ const plan = (ctx: OwnVoteContext, entries: OwnVoteEntry[] = ENTRIES) =>
     slippageBps: 100n,
     entries,
     votePath: VOTE_PATH,
+    ...over,
   });
 
 const LINES = [
@@ -438,6 +447,31 @@ describe("planOwnVote: the wallet votes, and the plan says why", () => {
     expect(intrinsic).toBeGreaterThan(21_000n);
     expect(intrinsic).toBeLessThan(200_000n);
   });
+
+  it("float-low counts the gas of the transaction the key sends, its signature included", async () => {
+    // the vote as the key sends it, signed
+    const funded = await world();
+    const { submitter: s, send } = submitter();
+    await castOwnVote(funded.client, {
+      chainId: CHAIN,
+      plan: managerPlan(await plan(funded.ctx)),
+      submitter: s,
+    });
+    const [{ data, gas: sent }] = send.mock.calls[0];
+    const { args } = decodeFunctionData({ abi: entryPoint07Abi, data });
+    const [op] = args[0] as readonly PackedUserOp[]; // handleOps(ops, beneficiary)
+    const zeroBytes = hexToBytes(op.signature).filter((b) => b === 0).length;
+
+    // the same vote from a key that holds 1 wei: what the float check asks for, at 10 wei
+    const { ctx } = await world({ float: 1n });
+    const result = await plan(ctx);
+    const counted =
+      result.kind === "wallet" && result.reason === "float-low"
+        ? result.need / 10n
+        : 0n;
+    // never less than the transaction carries: a zero byte of its signature costs 12 gas less
+    expect(counted - sent).toBe(12n * BigInt(zeroBytes));
+  });
 });
 
 describe("planOwnVote: lines no path can cast", () => {
@@ -484,6 +518,132 @@ describe("planOwnVote: lines no path can cast", () => {
         { termId: TRIPLE[ENTRY_A], side: "against", amount: parseEther("0.1") },
       ]),
     ).rejects.toThrow(/for side/);
+  });
+});
+
+/** The read of an enforcer that has no tree: the getter is not there, so the call reverts. */
+const noTree = () =>
+  new ContractFunctionExecutionError(
+    new ContractFunctionRevertedError({
+      abi: [],
+      functionName: "IS_DOMAIN_OF_ID",
+      message: "execution reverted",
+    }),
+    { abi: [], functionName: "IS_DOMAIN_OF_ID" },
+  );
+
+describe("planOwnVote: the path up to the DAO is read only when the key casts (ADR 0191)", () => {
+  /** A path the planner reads itself, with the reads it made. */
+  const unread = () => vi.fn<() => Promise<DomainPath>>(async () => VOTE_PATH);
+
+  it("reads it once for a vote the key casts, and gives it to the link", async () => {
+    const { ctx } = await world();
+    const votePath = unread();
+    const result = managerPlan(await plan(ctx, ENTRIES, { votePath }));
+    expect(votePath).toHaveBeenCalledTimes(1);
+    const { args } = decodeFunctionData({
+      abi: redeemAbi,
+      data: result.call.data,
+    });
+    const [chain] = decodePermissionContexts([...args[0]]);
+    const [voteArgs] = decodeAbiParameters(ARGS_ABI, chain[0].caveats[0].args);
+    expect([voteArgs.path, voteArgs.hopAdmins]).toEqual([
+      VOTE_PATH.path,
+      VOTE_PATH.hopAdmins,
+    ]);
+  });
+
+  it.each<[string, World, string]>([
+    [
+      "the wallet never signed a manager link",
+      { links: [] },
+      "no-manager-link",
+    ],
+    ["this browser keeps no key", { keyKept: false }, "no-key"],
+    ["the kept key no longer signs", { signers: [OWNER] }, "key-not-signer"],
+    [
+      "the voting account holds less than the vote",
+      { budget: parseEther("0.4") },
+      "budget-low",
+    ],
+  ])("does not read it when %s", async (_, w, reason) => {
+    const { ctx } = await world(w);
+    const votePath = unread();
+    expect(await plan(ctx, ENTRIES, { votePath })).toMatchObject({
+      kind: "wallet",
+      reason,
+    });
+    expect(votePath).not.toHaveBeenCalled();
+  });
+
+  it("does not read it for a line the vault would refuse", async () => {
+    const { ctx } = await world({ held: [COUNTER[TRIPLE[ENTRY_A]]] });
+    const votePath = unread();
+    expect((await plan(ctx, ENTRIES, { votePath })).kind).toBe("blocked");
+    expect(votePath).not.toHaveBeenCalled();
+  });
+
+  it("no-vote-path: the enforcer cannot give it, so the wallet votes the same lines", async () => {
+    const { ctx } = await world();
+    const votePath = async () => {
+      throw noTree();
+    };
+    expect(await plan(ctx, ENTRIES, { votePath })).toEqual({
+      kind: "wallet",
+      reason: "no-vote-path",
+      curveId: CURVE,
+      deposits: LINES,
+      total: parseEther("0.5"),
+    });
+  });
+
+  it("keeps a node's own failure, which says nothing of the enforcer", async () => {
+    const { ctx } = await world();
+    const votePath = async () => {
+      throw new Error("HTTP request failed. Status: 429");
+    };
+    await expect(plan(ctx, ENTRIES, { votePath })).rejects.toThrow(
+      "HTTP request failed. Status: 429",
+    );
+  });
+});
+
+describe("planOwnVote: a side the wallet withdraws whole before the vote (ADR 0191)", () => {
+  const AGAINST_A = COUNTER[TRIPLE[ENTRY_A]];
+  const FOR_B = TRIPLE[ENTRY_B];
+
+  it("does not block the line that takes its place", async () => {
+    const { ctx } = await world({ held: [AGAINST_A] });
+    expect(
+      await plan(ctx, ENTRIES, { withdrawnFirst: [AGAINST_A] }),
+    ).toMatchObject({ kind: "manager", deposits: LINES });
+  });
+
+  it("is told by its term id, whatever its case", async () => {
+    const { ctx } = await world({ held: [AGAINST_A] });
+    const upper: Hex = `0x${AGAINST_A.slice(2).toUpperCase()}`;
+    expect((await plan(ctx, ENTRIES, { withdrawnFirst: [upper] })).kind).toBe(
+      "manager",
+    );
+  });
+
+  it("leaves blocked a line whose other side stays held", async () => {
+    const { ctx } = await world({ held: [AGAINST_A, FOR_B] });
+    expect(await plan(ctx, ENTRIES, { withdrawnFirst: [AGAINST_A] })).toEqual({
+      kind: "blocked",
+      blocked: [
+        {
+          termId: COUNTER[FOR_B],
+          reason: "holds-other-side",
+          stake: {
+            owner: OWNER,
+            termId: COUNTER[FOR_B],
+            entryId: ENTRY_B,
+            holds: "for",
+          },
+        },
+      ],
+    });
   });
 });
 

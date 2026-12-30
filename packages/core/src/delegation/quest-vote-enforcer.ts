@@ -85,6 +85,12 @@ export type EnforcerDeployment =
       timelock: Address | null;
       /** The account that may pause and unpause the enforcer, the DAO's Safe (ADR 0110); null where the manifest names none. */
       pauser: Address | null;
+      /**
+       * The admins the enforcer listed when the manifest was written, the ones
+       * a vote's path is tried with (ADR 0192); none where the manifest names
+       * none. The enforcer keeps the list: `isAdmin` confirms each.
+       */
+      admins: Address[];
     }
   | { kind: "not-deployed"; chainId: number }
   | { kind: "invalid"; chainId: number; reason: string };
@@ -105,7 +111,7 @@ const termId = z
 
 /**
  * The fields the app reads from `packages/core/deployments/<chainId>.json`
- * (ADRs 0014, 0111); the deployment may record more (owner, admins).
+ * (ADRs 0014, 0111, 0192); the deployment may record more (owner, deployTx).
  */
 const enforcerManifestSchema = z.object({
   chainId: z.number().int().positive(),
@@ -126,6 +132,8 @@ const enforcerManifestSchema = z.object({
   /** The enforcer's `timelock()` and `pauser()` (ADR 0110). */
   timelock: nonZeroAddress.optional(),
   pauser: nonZeroAddress.optional(),
+  /** The admins its `AdminSet` events left listed when the manifest was written (ADR 0192). */
+  admins: z.array(nonZeroAddress).optional(),
 });
 
 /**
@@ -180,6 +188,7 @@ export function questVoteEnforcerDeployment(
     },
     timelock: m.timelock ?? null,
     pauser: m.pauser ?? null,
+    admins: m.admins ?? [],
   };
 }
 
@@ -536,9 +545,6 @@ export const questVoteEnforcerAbi = parseAbi([
   "function paused() view returns (bool)",
   "function isAdmin(address account) view returns (bool)",
   "function isUsed(address delegationManager, bytes32 delegationHash, bytes32 questId) view returns (bool)",
-  "function TERMS_LENGTH() view returns (uint256)",
-  "function MANAGER_TERMS_LENGTH() view returns (uint256)",
-  "function LINKED_TERMS_LENGTH() view returns (uint256)",
   "function votingAccountOf(address wallet) pure returns (address)",
   "function votingAccountInitCode(address wallet) pure returns (bytes)",
   "event DelegationUsed(address indexed delegationManager, bytes32 indexed delegationHash, bytes32 indexed questId, address wallet, address redeemer)",

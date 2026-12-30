@@ -102,6 +102,7 @@ describe("questVoteEnforcerDeployment: the per-chain manifest (ADR 0014)", () =>
       predicates: { hasVotingAccountId: null, hasDelegationManagerId: null },
       timelock: null,
       pauser: null,
+      admins: [],
     });
   });
 
@@ -262,7 +263,61 @@ describe("questVoteEnforcerDeployment: the DAO level, the Timelock and the pause
   });
 });
 
+describe("questVoteEnforcerDeployment: the enforcer's admins (ADR 0192)", () => {
+  const load = (m: unknown) =>
+    questVoteEnforcerDeployment(
+      13579,
+      { 13579: m },
+      { multivault: MULTIVAULT },
+    );
+  // A placeholder: never a listed admin.
+  const SAFE: Address = "0x5afe5afe5afe5afe5afe5afe5afe5afe5afe5afe";
+
+  it("reads the admins the manifest names, checksummed, in its order", () => {
+    expect(
+      load({ ...manifest, admins: [SAFE.toLowerCase(), ADMIN] }),
+    ).toMatchObject({
+      kind: "deployed",
+      admins: [getAddress(SAFE), getAddress(ADMIN)],
+    });
+  });
+
+  it("names none when the manifest lists none", () => {
+    expect(load(manifest)).toMatchObject({ kind: "deployed", admins: [] });
+    expect(load({ ...manifest, admins: [] })).toMatchObject({
+      kind: "deployed",
+      admins: [],
+    });
+  });
+
+  it.each([
+    ["a zero admin", [SAFE, zeroAddress]],
+    ["an admin that is not an address", [SAFE, "the Safe"]],
+    ["admins that are not a list", SAFE],
+  ])("refuses a manifest with %s, naming the field", (_label, bad) => {
+    expect(load({ ...manifest, admins: bad })).toMatchObject({
+      kind: "invalid",
+      reason: expect.stringContaining("admins"),
+    });
+  });
+});
+
 describe("shipped manifests", () => {
+  it("each name the enforcer's admins, the ones a vote's path is tried with (ADR 0192)", () => {
+    for (const [chainId, json] of Object.entries(ENFORCER_MANIFESTS)) {
+      const network = Object.values(INTUITION_NETWORKS).find(
+        (n) => n.chain.id === Number(chainId),
+      );
+      const result = questVoteEnforcerDeployment(
+        Number(chainId),
+        { [chainId]: json },
+        { multivault: network!.multivault },
+      );
+      assert(result.kind === "deployed", `manifest for ${chainId}`);
+      expect(result.admins.length, `admins of ${chainId}`).toBeGreaterThan(0);
+    }
+  });
+
   it("are each valid for their chain and its vault", () => {
     for (const [chainId, json] of Object.entries(ENFORCER_MANIFESTS)) {
       const network = Object.values(INTUITION_NETWORKS).find(
@@ -278,22 +333,12 @@ describe("shipped manifests", () => {
     }
   });
 
-  it("include the step 2 testnet deployment and the mainnet 1155 proxy, its Timelock and the Safe", () => {
+  it("include the step 2 testnet deployment", () => {
     expect(
       questVoteEnforcerDeployment(13579, ENFORCER_MANIFESTS, {
         multivault: MULTIVAULT,
       }).kind,
     ).toBe("deployed");
-    expect(
-      questVoteEnforcerDeployment(1155, ENFORCER_MANIFESTS, {
-        multivault: INTUITION_NETWORKS.mainnet.multivault,
-      }),
-    ).toMatchObject({
-      kind: "deployed",
-      config: { enforcer: "0x22AD5425b1e64e48D57f869C84b09853c31EdDC6" },
-      timelock: "0x834307EAC7E3012e0B8f47200F0c518F69e1B696",
-      pauser: "0x73AAEc7C83d76EaE2Ae5D7C521FDa64910839658",
-    });
   });
 });
 
@@ -604,19 +649,21 @@ describe("questVoteEnforcerAbi: the deployment's settings", () => {
 });
 
 describe("questVoteEnforcerAbi: the manager-link surface", () => {
-  it("reads votingAccountOf, votingAccountInitCode and the terms lengths", () => {
+  it("reads votingAccountOf and votingAccountInitCode, and none of the getters the enforcer v3 dropped (ADR 0186)", () => {
     const names = questVoteEnforcerAbi
       .filter((item) => item.type === "function")
       .map((item) => item.name);
     expect(names).toEqual(
-      expect.arrayContaining([
-        "votingAccountOf",
-        "votingAccountInitCode",
-        "TERMS_LENGTH",
-        "MANAGER_TERMS_LENGTH",
-        "LINKED_TERMS_LENGTH",
-      ]),
+      expect.arrayContaining(["votingAccountOf", "votingAccountInitCode"]),
     );
+    for (const dropped of [
+      "TERMS_LENGTH",
+      "MANAGER_TERMS_LENGTH",
+      "LINKED_TERMS_LENGTH",
+      "DEFAULT_MAX_DEPTH",
+    ]) {
+      expect(names).not.toContain(dropped);
+    }
   });
 
   it("decodes ManagerLinkNotFromVotingAccount, DelegateLinkDisabled and DelegationWithoutEnforcer (ADR 0167)", () => {

@@ -1,7 +1,12 @@
 import type { Hex } from "viem";
 import { describe, expect, it } from "vitest";
 
-import { coversQuest, keepsOrNarrows, maxDepthFor } from "./delegation-domain";
+import {
+  coversQuest,
+  keepsOrNarrows,
+  maxDepthFor,
+  relayDomain,
+} from "./delegation-domain";
 import { MAX_PATH_HOPS } from "./quest-vote-enforcer";
 
 // Placeholders: never the deployed ids.
@@ -133,5 +138,24 @@ describe("maxDepthFor: the depth the app signs until members choose one (ADR 015
   it("compares term ids whatever their case", () => {
     expect(maxDepthFor(WITH_DAO, `0x${"C0".repeat(32)}`)).toBe(8n);
     expect(maxDepthFor(WITH_DAO, `0x${"DA".repeat(32)}`)).toBe(8n);
+  });
+});
+
+describe("relayDomain: the domain a carried voice is passed on for (ADRs 0155, 0193)", () => {
+  it.each<[string, Hex, Hex]>([
+    ["a voice on the DAO is passed on for the quests", DAO, COLLECTION],
+    ["a voice on the quests keeps them", COLLECTION, COLLECTION],
+    ["a voice on one quest keeps it", QUEST, QUEST],
+  ])("with the DAO level: %s", (_label, domainId, relayed) => {
+    expect(relayDomain(WITH_DAO, domainId)).toBe(relayed);
+  });
+
+  it("keeps the DAO’s id, one more term, where the deployment has no DAO level", () => {
+    expect(relayDomain(NO_DAO, DAO)).toBe(DAO);
+    expect(relayDomain(NO_DAO, COLLECTION)).toBe(COLLECTION);
+  });
+
+  it("tells the DAO whatever the case of its id", () => {
+    expect(relayDomain(WITH_DAO, `0x${"DA".repeat(32)}`)).toBe(COLLECTION);
   });
 });

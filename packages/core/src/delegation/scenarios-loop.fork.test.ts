@@ -14,7 +14,7 @@ import { getDelegationHashOffchain } from "@metamask/smart-accounts-kit/utils";
  *
  * The fork's clock is set inside the quests' delegation windows first, so the
  * suite does not depend on the day it runs. FORK_GAS_REPORT=<path> writes the
- * call gas of each redemption against its limit as JSON (ADR 0046).
+ * call gas of each redemption against its limit as JSON (ADRs 0046, 0190).
  * Skipped without FORK_RPC_URL.
  * Writes only to the fork.
  */
@@ -108,6 +108,9 @@ const SETUP: SetupOptions = { floatFirst: true, deployByInitCode: true };
 /** The fixed call gas of one redeemed chain, beside the 500,000 base (ADR 0046, `vote.ts`). */
 const GAS_PER_CHAIN = 1_000_000n;
 const REDEEM_BASE_GAS = 500_000n;
+/** On top of it: each link of a chain past the third, and each entry of a voice past the first (ADR 0190). */
+const GAS_PER_LINK = 200_000n;
+const GAS_PER_ENTRY = 110_000n;
 
 type Quest = {
   id: Hex;
@@ -936,7 +939,7 @@ describe.skipIf(!RPC)(
 
     // ------------------------------------------------------------------ B. chain shapes
 
-    it("B1. depth: Max → D1 → … → D5; each depth votes, D5 last, gas per depth within the per-chain limit", async () => {
+    it("B1. depth: Max → D1 → … → D5; each depth votes, D5 last, gas per depth within its call gas", async () => {
       const owner = await setUp("B1 Max");
       const ds: Party[] = [];
       for (let i = 1; i <= 5; i++) ds.push(await setUp(`D${i}`));
@@ -971,8 +974,12 @@ describe.skipIf(!RPC)(
         expect(await shares(ds[k].address, quest.entryA)).toBe(0n);
         const line = gasLines[gasLines.length - 1];
         expect(line.label).toBe(`B1 depth ${k + 1} (${k + 2} links)`);
-        // one chain's operation has 500,000 + 1,000,000 call gas (ADR 0046); recordGas checks it holds
-        expect(line.callLimit).toBe(REDEEM_BASE_GAS + GAS_PER_CHAIN);
+        // one chain's operation has 500,000 + 1,000,000 call gas (ADR 0046), and 200,000 more for each of its k + 2 links past the third (ADR 0190); recordGas checks it holds
+        expect(line.callLimit).toBe(
+          REDEEM_BASE_GAS +
+            GAS_PER_CHAIN +
+            GAS_PER_LINK * BigInt(Math.max(0, k - 1)),
+        );
         depthGas.push(line);
         if (last) kept = { casts: await castsOn(quest, [owner]), hash };
         if (snapshot) await anvil.revert({ id: snapshot });
@@ -985,7 +992,7 @@ describe.skipIf(!RPC)(
       for (let k = 1; k < 5; k++)
         expect(depthGas[k].callUsed).toBeGreaterThan(depthGas[k - 1].callUsed);
 
-      // two depth-5 chains in one call: the per-chain formula must still cover them
+      // two depth-5 chains in one call: each gets the gas of its own links
       const second = await setUp("B1 Max 2");
       const pair: SignedDelegation[] = [
         await delegate(second, ds[0]),
@@ -1003,8 +1010,9 @@ describe.skipIf(!RPC)(
         "B1 two depth-5 chains (6 links each)",
       );
       expect(both.planned.casts).toHaveLength(2);
+      // each chain has six links, three past the third
       expect(gasLines[gasLines.length - 1].callLimit).toBe(
-        REDEEM_BASE_GAS + 2n * GAS_PER_CHAIN,
+        REDEEM_BASE_GAS + 2n * (GAS_PER_CHAIN + 3n * GAS_PER_LINK),
       );
     });
 
@@ -1107,8 +1115,9 @@ describe.skipIf(!RPC)(
       expect(planned.own.kind).toBe("in-call");
       expect(planned.carried.notCast).toEqual([]);
       expect(planned.carried.casts).toHaveLength(3);
+      // four chains, each on the quest's two entries
       expect(planned.call.callGasLimit).toBe(
-        REDEEM_BASE_GAS + 4n * GAS_PER_CHAIN,
+        REDEEM_BASE_GAS + 4n * (GAS_PER_CHAIN + GAS_PER_ENTRY),
       );
 
       const before = await Promise.all(

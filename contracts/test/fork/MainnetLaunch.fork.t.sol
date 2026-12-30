@@ -12,6 +12,8 @@ import {Initializable} from "@openzeppelin/contracts-upgradeable/proxy/utils/Ini
 import {UUPSUpgradeable} from "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
 import {PausableUpgradeable} from "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
 import {Ownable2StepUpgradeable} from "@openzeppelin/contracts-upgradeable/access/Ownable2StepUpgradeable.sol";
+import {IEntryPoint} from "@account-abstraction/interfaces/IEntryPoint.sol";
+import {PackedUserOperation} from "@account-abstraction/interfaces/PackedUserOperation.sol";
 import {Delegation, Caveat, ModeCode} from "@delegation-framework/utils/Types.sol";
 import {DeleGatorCore} from "@delegation-framework/DeleGatorCore.sol";
 
@@ -85,6 +87,20 @@ interface IMultiVaultConfig {
         external
         view
         returns (address, address, uint256, address, uint256 minDeposit, uint256, uint256, uint256);
+    /// @notice The epoch the vault keeps its books by.
+    function currentEpoch() external view returns (uint256);
+}
+
+/// @notice Keeps the gas a call arrived with, to check how much of the gas a test gives a call
+///         reaches the code it calls.
+contract GasGauge {
+    /// @notice The gas left when the last `read` started.
+    uint256 public seen;
+
+    /// @notice Keeps the gas left. The data is only there to be paid for.
+    function read(bytes calldata) external {
+        seen = gasleft();
+    }
 }
 
 /// @notice The launch on v3 on a fork of 1155, in its order (spec ADRs 0138-0140, 0163, 0166).
@@ -140,8 +156,58 @@ contract MainnetLaunchForkTest is DelegationFork {
     /// link and for every quest, 0 for one quest.
     uint256 internal constant DEPTH_EVERY_QUEST = 8;
     uint256 internal constant DEPTH_ONE_QUEST = 0;
+    /// The gas the app gives a vote: 300,000 to verify the user operation, and to its call 500,000
+    /// plus, for each voice, 1,000,000, then 200,000 for each link past the third and 110,000 for
+    /// each entry past the first (`VERIFICATION_GAS` in
+    /// `packages/core/src/delegation/user-operation.ts`; `REDEEM_BASE_GAS`, `REDEEM_GAS_PER_CHAIN`,
+    /// `REDEEM_GAS_PER_LINK`, `LINKS_IN_CHAIN_GAS` and `REDEEM_GAS_PER_ENTRY` in `vote.ts`; spec
+    /// ADRs 0046 and 0190).
+    uint256 internal constant APP_VERIFICATION_GAS = 300_000;
+    uint256 internal constant APP_CALL_GAS_BASE = 500_000;
+    uint256 internal constant APP_CALL_GAS_PER_CHAIN = 1_000_000;
+    uint256 internal constant APP_CALL_GAS_PER_LINK = 200_000;
+    uint256 internal constant APP_LINKS_IN_CHAIN_GAS = 3;
+    uint256 internal constant APP_CALL_GAS_PER_ENTRY = 110_000;
+    /// The longest chain the app builds, its manager link included (`MAX_CHAIN_LENGTH` in
+    /// `packages/core/src/delegation/published-delegations.ts`).
+    uint256 internal constant APP_LONGEST_CHAIN = 8;
+    /// The gas the app gives the `handleOps` transaction of a vote (`buildHandleOpsCall` in
+    /// `user-operation.ts`): a transaction's 21,000 and its data's gas (`intrinsicGas`), the
+    /// verification limit, the call's limit and the EntryPoint's 10,000 through the two 64ths held
+    /// back on the way (`callReserve`, `INNER_GAS_OVERHEAD`), the pre-verification gas, and 150,000
+    /// for the EntryPoint's own work (`HANDLE_OPS_OVERHEAD`).
+    uint256 internal constant TRANSACTION_GAS = 21_000;
+    uint256 internal constant APP_INNER_GAS_OVERHEAD = 10_000;
+    uint256 internal constant APP_HANDLE_OPS_OVERHEAD = 150_000;
+    /// How many owners' voices the tests of several voices put in one user operation.
+    uint256 internal constant VOICES_IN_ONE_OPERATION = 8;
+    /// Where the search for a vote's least call gas starts, and how close it ends. Two of the largest
+    /// voices in one operation need more than 8,000,000.
+    uint256 internal constant CALL_GAS_CEILING = 16_000_000;
+    uint256 internal constant CALL_GAS_STEP = 1_000;
     /// OpenZeppelin's `Initializable` slot, ERC-7201 `openzeppelin.storage.Initializable`.
     bytes32 internal constant INITIALIZABLE = 0xf0c57e16840df040f15088dc2f81fe391c3923bec73e23a9662efc9c229c6a00;
+
+    /// What a gas case votes on: a session, the args of a vote on it, and its entries, the atoms the
+    /// args name beside the terms a voice stakes `stake` on, in the same order.
+    struct GasCase {
+        string shape;
+        bytes32 session;
+        bytes args;
+        bytes32[] atoms;
+        bytes32[] terms;
+        uint256 stake;
+    }
+
+    /// The voices of one user operation: the contexts and the executions `redeemDelegations` takes,
+    /// each voice's owner and leaf, and the terms every voice stakes on.
+    struct Voices {
+        bytes[] ctx;
+        bytes[] exec;
+        address[] wallets;
+        bytes32[] leaves;
+        bytes32[] staked;
+    }
 
     DeployQuestVoteEnforcer internal script;
     address internal deployer = makeAddr("deployer");
@@ -166,9 +232,32 @@ contract MainnetLaunchForkTest is DelegationFork {
     User internal owner;
     User internal delegate;
     User internal third;
+    /// A second owner, onboarded by the gas tests only: the delegate passes its voice on too.
+    User internal other;
+    /// The wallets a longer chain passes through, onboarded by the gas tests only: an owner
+    /// delegates to the first, and each relays to the next.
+    User[APP_LONGEST_CHAIN - 1] internal carriers;
+    /// The owners of the voices one user operation carries, onboarded by the tests of several voices
+    /// only: each delegates to the delegate, who casts the voices or passes them on to the third
+    /// wallet.
+    User[VOICES_IN_ONE_OPERATION] internal voiceOwners;
     /// `(entry1, best of, quest)` for each of the two quests: the terms a vote deposits on.
     bytes32 internal entryOnQuest1;
     bytes32 internal entryOnQuest2;
+
+    /// Gives back the memory the function used. A search for a vote's least gas runs the vote dozens
+    /// of times and each run encodes its whole data again, so without this a test's memory, and what
+    /// it pays for it, grow with every run. Only for a function that returns no reference to memory.
+    modifier givesItsMemoryBack() {
+        uint256 free;
+        assembly {
+            free := mload(0x40)
+        }
+        _;
+        assembly {
+            mstore(0x40, free)
+        }
+    }
 
     function setUp() public {
         string memory rpc = vm.envOr("INTUITION_MAINNET_RPC", string(""));
@@ -1389,5 +1478,791 @@ contract MainnetLaunchForkTest is DelegationFork {
         (ctx, exec) = _vote(_chain2(voice, _link(owner)), _args(QUEST_2), entryOnQuest2);
         vm.expectRevert(abi.encodeWithSelector(QuestVoteEnforcer.DelegateLinkDisabled.selector, disabled));
         _redeemAs(delegate.dm, ctx, exec);
+    }
+
+    ////////////////////////////// A vote's gas on a quest and on the deepest path //////////////////////////////
+
+    /// A vote on a quest of the launch, two hops below the DAO, fits the gas the app gives it: the
+    /// owner's own, the delegate's cast of the voice, the third wallet's cast of the relay, and two
+    /// relayed voices in one user operation. Each is one `depositBatch`, as the app sends it, and is
+    /// then cast as the app sends it: under the operation's limits, in a `handleOps` transaction
+    /// with the gas the app gives it. Each call of the test runs as its own transaction, so the
+    /// first read of an account or a slot costs what it costs on chain and a transaction pays for
+    /// its data.
+    /// forge-config: default.isolate = true
+    function test_Launch_AVoteOnAQuestFitsTheGasTheAppGivesIt() public {
+        if (_isACoverageBuild()) return;
+        _assertACallGetsItsGasLessItsDatas();
+        _launch();
+        _scheduleBy(SAFE, QUEST_1, start, end);
+        _assertTheVotesFitTheAppsGas("2 hops", QUEST_1, _args(QUEST_1), entryOnQuest1);
+    }
+
+    /// So does a vote on the deepest path the enforcer takes, eight hops below the DAO: each link of
+    /// a chain walks the eight hops, four reads of the vault each, and a delegated link reads the
+    /// window too.
+    /// forge-config: default.isolate = true
+    function test_Launch_AVoteOnTheDeepestPathFitsTheGasTheAppGivesIt() public {
+        if (_isACoverageBuild()) return;
+        _assertACallGetsItsGasLessItsDatas();
+        _launch();
+        (bytes32 session, bytes32 entryOnSession, bytes32[] memory path) = _deepestSession();
+        assertEq(path.length, enforcer.MAX_PATH_HOPS(), "the path is not the deepest");
+        _assertTheVotesFitTheAppsGas("8 hops", session, _argsOnPath(session, path), entryOnSession);
+    }
+
+    /// So does a longer chain, on a quest of the launch: the app adds 200,000 for each link past the
+    /// third (spec ADR 0190), and the longest chain it builds has `APP_LONGEST_CHAIN` links. Each
+    /// voice of these tests is one `depositBatch`, as the app sends it, and the first stake on its
+    /// entries, the costlier one. A stake AGAINST costs every link one more read of the vault.
+    /// forge-config: default.isolate = true
+    function test_Launch_ALongerChainFitsTheGasTheAppGivesIt() public {
+        if (_isACoverageBuild()) return;
+        _launchForLargerVotes();
+        GasCase memory on = _gasCaseOnQuest1(1);
+        _assertVoicesFitTheAppsGas(on, 1, 3, 1);
+        _assertVoicesFitTheAppsGas(on, 1, 4, 1);
+        _assertVoicesFitTheAppsGas(on, 1, 6, 1);
+        _assertVoicesFitTheAppsGas(on, 1, APP_LONGEST_CHAIN, 1);
+        _assertVoicesFitTheAppsGas(_against(on), 1, APP_LONGEST_CHAIN, 1);
+    }
+
+    /// So does a voice on more entries: the app adds 110,000 for each entry past the first (spec ADR
+    /// 0190), and one execution names at most `MAX_TERMS_PER_CALL` entries. Every link of a chain
+    /// checks every entry, so the longest chain on the most entries is the largest voice.
+    /// forge-config: default.isolate = true
+    function test_Launch_AVoiceOnMoreEntriesFitsTheGasTheAppGivesIt() public {
+        if (_isACoverageBuild()) return;
+        _launchForLargerVotes();
+        uint256 most = enforcer.MAX_TERMS_PER_CALL();
+        GasCase memory on = _gasCaseOnQuest1(most);
+        _assertVoicesFitTheAppsGas(on, 1, 3, 7);
+        _assertVoicesFitTheAppsGas(on, 1, 3, 10);
+        _assertVoicesFitTheAppsGas(on, 1, 3, most);
+        _assertVoicesFitTheAppsGas(_against(on), 1, 3, most);
+        _assertVoicesFitTheAppsGas(on, 1, APP_LONGEST_CHAIN, most);
+    }
+
+    /// So do two such voices in one user operation, the largest two included: each gets the gas of
+    /// its own links and entries.
+    /// forge-config: default.isolate = true
+    function test_Launch_TwoLargerVoicesInOneOperationFitTheGasTheAppGivesThem() public {
+        if (_isACoverageBuild()) return;
+        _launchForLargerVotes();
+        uint256 most = enforcer.MAX_TERMS_PER_CALL();
+        GasCase memory on = _gasCaseOnQuest1(most);
+        _assertVoicesFitTheAppsGas(on, 2, 6, 10);
+        _assertVoicesFitTheAppsGas(on, 2, APP_LONGEST_CHAIN, most);
+    }
+
+    /// So do three of the largest voices. Their call's limit is the largest of these tests, and the
+    /// EntryPoint holds back two 64ths of it on the way to the call. A transaction whose gas did not
+    /// count them (`callReserve`), or did not count its data's gas, would not cast these voices.
+    /// forge-config: default.isolate = true
+    function test_Launch_ThreeOfTheLargestVoicesInOneOperationFitTheGasTheAppGivesThem() public {
+        if (_isACoverageBuild()) return;
+        _launchForLargerVotes();
+        uint256 most = enforcer.MAX_TERMS_PER_CALL();
+        _assertVoicesFitTheAppsGas(_gasCaseOnQuest1(most), 3, APP_LONGEST_CHAIN, most);
+    }
+
+    /// So does the voice the vault's bookkeeping makes costliest. The vault keeps its books by epoch:
+    /// a deposit costs more when it is the vault's first of an epoch, and a little more again from a
+    /// wallet that deposited in an earlier one. The owner votes, an admin schedules the quest again
+    /// for 60 days later, and the days pass. The owner's voice is then both, cast through the
+    /// shortest chain a carrier redeems and as the largest voice that fits.
+    /// forge-config: default.isolate = true
+    function test_Launch_TheVaultsFirstDepositOfAnEpochFitsTheGasTheAppGivesIt() public {
+        if (_isACoverageBuild()) return;
+        _launchForLargerVotes();
+        uint256 epoch = IMultiVaultConfig(address(vault)).currentEpoch();
+        (bytes[] memory ctx, bytes[] memory exec) = _vote(_chain1(_link(owner)), _args(QUEST_1), entryOnQuest1);
+        assertTrue(_redeemOp(owner, ctx, exec), "the owner's first vote failed");
+
+        start += 60 days;
+        end += 60 days;
+        _scheduleBy(SAFE, QUEST_1, start, end);
+        GasCase memory on = _gasCaseOn(
+            "2 hops, the first deposit 60 days later", QUEST_1, _args(QUEST_1), enforcer.MAX_TERMS_PER_CALL()
+        );
+        vm.warp(block.timestamp + 60 days);
+        assertGt(IMultiVaultConfig(address(vault)).currentEpoch(), epoch, "the vault is in the same epoch");
+        _assertVoicesFitTheAppsGas(on, 1, 3, 1);
+        _assertVoicesFitTheAppsGas(on, 1, APP_LONGEST_CHAIN, on.terms.length);
+    }
+
+    /// Several owners' voices in one user operation, on a quest of the launch, are cast as the app
+    /// sends them: `VOICES_IN_ONE_OPERATION` voices delegated to one wallet, which casts them, then
+    /// as many that it passed on to another, which casts them. The gas of their transaction has to
+    /// grow with the voices: with its data, and with the 64ths held back from a larger call's
+    /// limit.
+    /// forge-config: default.isolate = true
+    function test_Launch_SeveralOwnersVoicesInOneOperationAreCastAsTheAppSendsThem() public {
+        if (_isACoverageBuild()) return;
+        _assertACallGetsItsGasLessItsDatas();
+        _launch();
+        _scheduleBy(SAFE, QUEST_1, start, end);
+        _onboardTheVoiceOwners();
+        _assertSeveralOwnersVoicesAreCast("2 hops", QUEST_1, _args(QUEST_1), entryOnQuest1, 2);
+        _assertSeveralOwnersVoicesAreCast("2 hops", QUEST_1, _args(QUEST_1), entryOnQuest1, 3);
+    }
+
+    /// So are they on the deepest path, where the args of each voice name eight hops.
+    /// forge-config: default.isolate = true
+    function test_Launch_SeveralOwnersVoicesOnTheDeepestPathAreCastAsTheAppSendsThem() public {
+        if (_isACoverageBuild()) return;
+        _assertACallGetsItsGasLessItsDatas();
+        _launch();
+        _onboardTheVoiceOwners();
+        (bytes32 session, bytes32 entryOnSession, bytes32[] memory path) = _deepestSession();
+        bytes memory args = _argsOnPath(session, path);
+        _assertSeveralOwnersVoicesAreCast("8 hops", session, args, entryOnSession, 2);
+        _assertSeveralOwnersVoicesAreCast("8 hops", session, args, entryOnSession, 3);
+    }
+
+    /// One voice does not fit: the longest chain on the most entries, all staked AGAINST, needs more
+    /// than the app gives it (spec ADR 0190). Sent as the app sends it, the transaction lands and the
+    /// EntryPoint reports the operation as failed without reverting: no entry gets a stake and the
+    /// delegation stays unused. The app runs the vote under the same limit first, and sends nothing
+    /// when it fails.
+    /// forge-config: default.isolate = true
+    function test_Launch_TheLargestVoiceAgainstIsNotCastUnderTheGasTheAppGivesIt() public {
+        if (_isACoverageBuild()) return;
+        _launchForLargerVotes();
+        uint256 most = enforcer.MAX_TERMS_PER_CALL();
+        GasCase memory on = _against(_gasCaseOnQuest1(most));
+        Voices memory cast = _voicesOn(on, 1, APP_LONGEST_CHAIN, most);
+        User storage redeemer = _redeemerOf(APP_LONGEST_CHAIN);
+        uint256 given = _appCallGas(1, APP_LONGEST_CHAIN, most);
+        uint256 least = _leastCallGas(redeemer, cast.ctx, cast.exec);
+        console2.log(
+            string.concat(
+                "least call gas, ",
+                _nameOf(on.shape, 1, APP_LONGEST_CHAIN, most),
+                ": ",
+                vm.toString(least),
+                " of ",
+                vm.toString(given)
+            )
+        );
+        assertGt(least, given, "the largest voice against fits the app's gas: check it with the others");
+
+        (PackedUserOperation[] memory ops, uint256 sends) = _appsOperation(redeemer, cast.ctx, cast.exec, given);
+        (bool landed, bool success,) = _handleOpsUnder(redeemer, ops, sends);
+        assertTrue(landed, "handleOps reverts under the gas the app sends");
+        assertFalse(success, "the largest voice against was cast as the app sends it");
+        for (uint256 i; i < most; ++i) {
+            assertEq(vault.getShares(owner.wallet, cast.staked[i], curveId), 0, "an entry got a stake");
+        }
+        assertFalse(enforcer.isUsed(address(MANAGER), cast.leaves[0], on.session), "the leaf is used");
+    }
+
+    /// Before it sends a vote, the app runs it under the operation's call gas: a call from the
+    /// EntryPoint on the delegation account (`simulateRedemption` in `redemption.ts`, spec ADR
+    /// 0190). That run needs a little more gas than the operation, whose validation has already read
+    /// the account's code and its implementation slot. So a vote that passes it is cast, and none
+    /// that it refuses had much gas to spare.
+    /// forge-config: default.isolate = true
+    function test_Launch_AVoteThatPassesTheAppsRunUnderItsLimitIsCast() public {
+        if (_isACoverageBuild()) return;
+        _launchForLargerVotes();
+        uint256 most = enforcer.MAX_TERMS_PER_CALL();
+        GasCase memory on = _gasCaseOnQuest1(most);
+        _assertTheAppsRunNeedsALittleMore(on, 1, 1);
+        _assertTheAppsRunNeedsALittleMore(on, APP_LONGEST_CHAIN, most);
+    }
+
+    /// A coverage build is not the code a deployment runs: its gas says nothing of a vote's, so the
+    /// gas tests skip there.
+    function _isACoverageBuild() internal returns (bool isCoverage) {
+        isCoverage = vm.isContext(VmSafe.ForgeContext.Coverage);
+        if (isCoverage) vm.skip(true, "a coverage build's gas is not a deployment's");
+    }
+
+    /// A session as deep as `MAX_PATH_HOPS` allows: domains the Safe files one under the other below
+    /// the quests, then the session under the last, scheduled for the launch's window. `path` names
+    /// every domain from the session up to the DAO.
+    function _deepestSession() internal returns (bytes32 session, bytes32 entryOnSession, bytes32[] memory path) {
+        uint256 hops = enforcer.MAX_PATH_HOPS();
+        bytes32 subdomainOf = enforcer.SUBDOMAIN_OF_ID();
+        path = new bytes32[](hops);
+        path[hops - 1] = dao;
+        path[hops - 2] = collection;
+        for (uint256 i = hops - 2; i > 0; --i) {
+            path[i - 1] =
+                _atom(fixtures, string.concat("mainnet-launch-fork-fixture: a domain at level ", vm.toString(i)));
+            _linkBy(SAFE, path[i - 1], subdomainOf, path[i]);
+        }
+        (session, entryOnSession) =
+            _sessionUnder("mainnet-launch-fork-fixture: the deepest session", path[0], start, end);
+    }
+
+    /// The votes on `session`, each a user operation of its redeemer's key and one `depositBatch`.
+    /// The least call gas each passes under is logged, and is at most the app's. Each is then cast
+    /// as the app sends it, on a copy of the fork.
+    function _assertTheVotesFitTheAppsGas(
+        string memory shape,
+        bytes32 session,
+        bytes memory args,
+        bytes32 entryOnSession
+    ) internal {
+        Delegation[] memory relayed = _relayedChain(owner, 1);
+        bytes[] memory exec = _asList(_depositBatchExec(owner.wallet, entryOnSession, VOTE));
+        _assertFitsAndIsCast(
+            string.concat(shape, ", the own vote, 1 link"),
+            owner,
+            _asList(_context(_chain1(_link(owner)), args)),
+            exec,
+            _appCallGas(1, 1, 1),
+            entryOnSession
+        );
+        _assertFitsAndIsCast(
+            string.concat(shape, ", a delegated vote, 2 links"),
+            delegate,
+            _asList(_context(_chain2(relayed[1], relayed[2]), args)),
+            exec,
+            _appCallGas(1, 2, 1),
+            entryOnSession
+        );
+        _assertFitsAndIsCast(
+            string.concat(shape, ", a relayed vote, 3 links"),
+            third,
+            _asList(_context(relayed, args)),
+            exec,
+            _appCallGas(1, 3, 1),
+            entryOnSession
+        );
+        _assertTwoRelayedVoicesFitTheAppsGas(shape, session, args, entryOnSession);
+    }
+
+    /// The owner's vote fits the app's call gas and, on a copy of the fork, is cast as the app sends
+    /// it: the owner gains shares on the entry.
+    function _assertFitsAndIsCast(
+        string memory vote,
+        User storage u,
+        bytes[] memory ctx,
+        bytes[] memory exec,
+        uint256 given,
+        bytes32 entryOnSession
+    ) internal {
+        _assertFitsTheAppsGas(vote, u, ctx, exec, given);
+        uint256 state = vm.snapshotState();
+        _castAsTheAppSendsIt(vote, u, ctx, exec, given);
+        assertGt(
+            vault.getShares(owner.wallet, entryOnSession, curveId), 0, string.concat(vote, ": no shares on the owner")
+        );
+        vm.revertToStateAndDelete(state);
+    }
+
+    /// Two relayed voices in one user operation, the owner's and a second owner's, three links each:
+    /// their least call gas is at most the app's for two chains. They are then cast as the app sends
+    /// them: both owners gain the shares, and both relays are used.
+    function _assertTwoRelayedVoicesFitTheAppsGas(
+        string memory shape,
+        bytes32 session,
+        bytes memory args,
+        bytes32 entryOnSession
+    ) internal {
+        _onboard(other, "mainnetOther");
+        Delegation[] memory owners = _relayedChain(owner, 1);
+        Delegation[] memory others = _relayedChain(other, 3);
+        bytes[] memory ctx = new bytes[](2);
+        ctx[0] = _context(owners, args);
+        ctx[1] = _context(others, args);
+        bytes[] memory exec = new bytes[](2);
+        exec[0] = _depositBatchExec(owner.wallet, entryOnSession, VOTE);
+        exec[1] = _depositBatchExec(other.wallet, entryOnSession, VOTE);
+        uint256 given = _appCallGas(2, 3, 1);
+        string memory vote = string.concat(shape, ", two relayed voices, 3 links each");
+        _assertFitsTheAppsGas(vote, third, ctx, exec, given);
+        _castAsTheAppSendsIt(vote, third, ctx, exec, given);
+        assertGt(vault.getShares(owner.wallet, entryOnSession, curveId), 0, "no shares on the owner");
+        assertGt(vault.getShares(other.wallet, entryOnSession, curveId), 0, "no shares on the second owner");
+        assertTrue(enforcer.isUsed(address(MANAGER), _hash(owners[0]), session), "the owner's relay is not used");
+        assertTrue(enforcer.isUsed(address(MANAGER), _hash(others[0]), session), "the second relay is not used");
+    }
+
+    /// The chain the third wallet redeems for `from`, leaf first: the delegate's relay of `from`'s
+    /// voice, that voice, on every quest, and `from`'s manager link. `salt` and `salt + 1` are used.
+    function _relayedChain(User storage from, uint256 salt) internal view returns (Delegation[] memory) {
+        Delegation memory voice = _delegateOnTree(from, delegate, collection, DEPTH_EVERY_QUEST, salt);
+        Delegation memory relay = _relayOnTree(delegate, voice, third, collection, DEPTH_EVERY_QUEST, salt + 1);
+        return _chain3(relay, voice, _link(from));
+    }
+
+    /// The wallets of the longer chains, and the second owner.
+    function _onboardTheCarriers() internal {
+        for (uint256 i; i < carriers.length; ++i) {
+            _onboard(carriers[i], string.concat("mainnetCarrier", vm.toString(i + 1)));
+        }
+        _onboard(other, "mainnetOther");
+    }
+
+    /// The owners of the voices one user operation carries.
+    function _onboardTheVoiceOwners() internal {
+        for (uint256 i; i < voiceOwners.length; ++i) {
+            _onboard(voiceOwners[i], string.concat("mainnetVoiceOwner", vm.toString(i + 1)));
+        }
+    }
+
+    /// The launch with quest 1 open for delegates, and the wallets of the longer chains. The gas
+    /// tests count on a call running as a transaction, so that is checked first.
+    function _launchForLargerVotes() internal {
+        _assertACallGetsItsGasLessItsDatas();
+        _launch();
+        _scheduleBy(SAFE, QUEST_1, start, end);
+        _onboardTheCarriers();
+    }
+
+    /// `count` entries on quest 1, two hops below the DAO.
+    function _gasCaseOnQuest1(uint256 count) internal returns (GasCase memory) {
+        return _gasCaseOn("2 hops", QUEST_1, _args(QUEST_1), count);
+    }
+
+    /// `count` entries on `session`, created by the fixtures' wallet and staked by nobody, and the
+    /// stake of a voice on each: the vault's minimum, so that a voice on all of them stays under a
+    /// delegation's cap.
+    function _gasCaseOn(string memory shape, bytes32 session, bytes memory args, uint256 count)
+        internal
+        returns (GasCase memory on)
+    {
+        on.shape = shape;
+        on.session = session;
+        on.args = args;
+        (,,,, on.stake,,,) = IMultiVaultConfig(address(vault)).getGeneralConfig();
+        assertLe(on.stake * count, CAP, "a voice on every entry is above the cap");
+        vm.deal(fixtures, fixtures.balance + count * (vault.getAtomCost() + vault.getTripleCost()));
+        on.atoms = new bytes32[](count);
+        on.terms = new bytes32[](count);
+        for (uint256 i; i < count; ++i) {
+            on.atoms[i] = _atom(
+                fixtures, string.concat("mainnet-launch-fork-fixture: an entry of a larger vote, ", vm.toString(i))
+            );
+            on.terms[i] = _triple(fixtures, on.atoms[i], BEST_OF, session);
+        }
+    }
+
+    /// The same case staked AGAINST: on the counter-triple of each entry.
+    function _against(GasCase memory on) internal view returns (GasCase memory against) {
+        against = GasCase({
+            shape: string.concat(on.shape, ", against"),
+            session: on.session,
+            args: on.args,
+            atoms: on.atoms,
+            terms: new bytes32[](on.terms.length),
+            stake: on.stake
+        });
+        for (uint256 i; i < on.terms.length; ++i) {
+            against.terms[i] = vault.getCounterIdFromTripleId(on.terms[i]);
+        }
+    }
+
+    /// `voices` voices of `links` links each, on the first `entries` entries of the case, in one user
+    /// operation of the key that redeems them: the owner's, then the second owner's, then the
+    /// delegate's, who owns a voice as any wallet does. The least call gas they pass under is logged
+    /// and is at most the app's. Cast as the app sends them, every owner then gains shares on every
+    /// entry, and the state is put back.
+    function _assertVoicesFitTheAppsGas(GasCase memory on, uint256 voices, uint256 links, uint256 entries) internal {
+        require(voices == 1 || (voices > 1 && voices < 4 && links > 1), "one voice, or two or three of a carrier");
+        Voices memory cast = _voicesOn(on, voices, links, entries);
+        User storage redeemer = _redeemerOf(links);
+        string memory vote = _nameOf(on.shape, voices, links, entries);
+        uint256 given = _appCallGas(voices, links, entries);
+        _assertFitsTheAppsGas(vote, redeemer, cast.ctx, cast.exec, given);
+
+        uint256 state = vm.snapshotState();
+        _castAsTheAppSendsIt(vote, redeemer, cast.ctx, cast.exec, given);
+        _assertEveryEntryIsStaked(vote, cast, links > 1 ? on.session : bytes32(0));
+        vm.revertToStateAndDelete(state);
+    }
+
+    /// `VOICES_IN_ONE_OPERATION` owners' voices on entry 1 of `session` in one user operation, one
+    /// `depositBatch` each, of `links` links: 2 when the delegate casts them, 3 when the third wallet
+    /// casts what the delegate passed on. Their least call gas is logged and is at most the app's.
+    /// Cast as the app sends them, every owner gains shares and every leaf is used, and the state is
+    /// put back.
+    function _assertSeveralOwnersVoicesAreCast(
+        string memory shape,
+        bytes32 session,
+        bytes memory args,
+        bytes32 entryOnSession,
+        uint256 links
+    ) internal {
+        require(links == 2 || links == 3, "delegated voices, or relayed ones");
+        Voices memory cast = _voicesOfSeveralOwners(args, entryOnSession, links);
+        User storage redeemer = links == 2 ? delegate : third;
+        string memory vote = _nameOf(shape, VOICES_IN_ONE_OPERATION, links, 1);
+        uint256 given = _appCallGas(VOICES_IN_ONE_OPERATION, links, 1);
+        _assertFitsTheAppsGas(vote, redeemer, cast.ctx, cast.exec, given);
+
+        uint256 state = vm.snapshotState();
+        _castAsTheAppSendsIt(vote, redeemer, cast.ctx, cast.exec, given);
+        _assertEveryEntryIsStaked(vote, cast, session);
+        vm.revertToStateAndDelete(state);
+    }
+
+    function _voicesOfSeveralOwners(bytes memory args, bytes32 entryOnSession, uint256 links)
+        internal
+        view
+        returns (Voices memory cast)
+    {
+        cast.staked = new bytes32[](1);
+        cast.staked[0] = entryOnSession;
+        cast.ctx = new bytes[](VOICES_IN_ONE_OPERATION);
+        cast.exec = new bytes[](VOICES_IN_ONE_OPERATION);
+        cast.wallets = new address[](VOICES_IN_ONE_OPERATION);
+        cast.leaves = new bytes32[](VOICES_IN_ONE_OPERATION);
+        for (uint256 v; v < VOICES_IN_ONE_OPERATION; ++v) {
+            User storage from = voiceOwners[v];
+            Delegation[] memory relayed = _relayedChain(from, 1);
+            Delegation[] memory chain = links == 3 ? relayed : _chain2(relayed[1], relayed[2]);
+            cast.wallets[v] = from.wallet;
+            cast.leaves[v] = _hash(chain[0]);
+            cast.ctx[v] = _context(chain, args);
+            cast.exec[v] = _depositBatchExec(from.wallet, entryOnSession, VOTE);
+        }
+    }
+
+    /// Who redeems a chain of `links` links: the owner when its manager link is alone, else the last
+    /// carrier.
+    function _redeemerOf(uint256 links) internal view returns (User storage) {
+        return links == 1 ? owner : carriers[links - 2];
+    }
+
+    function _nameOf(string memory shape, uint256 voices, uint256 links, uint256 entries)
+        internal
+        pure
+        returns (string memory)
+    {
+        return string.concat(
+            shape,
+            ", ",
+            vm.toString(voices),
+            voices == 1 ? " voice of " : " voices of ",
+            vm.toString(links),
+            links == 1 ? " link on " : " links on ",
+            vm.toString(entries),
+            entries == 1 ? " entry" : " entries"
+        );
+    }
+
+    function _voicesOn(GasCase memory on, uint256 voices, uint256 links, uint256 entries)
+        internal
+        view
+        returns (Voices memory cast)
+    {
+        cast.staked = _first(on.terms, entries);
+        bytes memory args = _onEntries(on.args, _first(on.atoms, entries));
+        cast.ctx = new bytes[](voices);
+        cast.exec = new bytes[](voices);
+        cast.wallets = new address[](voices);
+        cast.leaves = new bytes32[](voices);
+        for (uint256 v; v < voices; ++v) {
+            User storage from = _ownerOfVoice(v);
+            Delegation[] memory chain = _chainOf(from, links, 1 + v * APP_LONGEST_CHAIN);
+            cast.wallets[v] = from.wallet;
+            cast.leaves[v] = _hash(chain[0]);
+            cast.ctx[v] = _context(chain, args);
+            cast.exec[v] = _depositBatchOn(from.wallet, cast.staked, on.stake);
+        }
+    }
+
+    /// Whose voice the carriers pass on, by its place in the operation.
+    function _ownerOfVoice(uint256 place) internal view returns (User storage) {
+        if (place == 0) return owner;
+        return place == 1 ? other : delegate;
+    }
+
+    /// Every owner holds shares on every term the voices staked on, and each leaf is used on
+    /// `session`: zero for an own vote, which uses no delegation.
+    function _assertEveryEntryIsStaked(string memory vote, Voices memory cast, bytes32 session) internal view {
+        for (uint256 v; v < cast.wallets.length; ++v) {
+            for (uint256 i; i < cast.staked.length; ++i) {
+                assertGt(
+                    vault.getShares(cast.wallets[v], cast.staked[i], curveId),
+                    0,
+                    string.concat(vote, ": an entry got no stake")
+                );
+            }
+            if (session == bytes32(0)) continue;
+            assertTrue(
+                enforcer.isUsed(address(MANAGER), cast.leaves[v], session),
+                string.concat(vote, ": the leaf is not used")
+            );
+        }
+    }
+
+    /// `from`'s voice on every quest through `links` links, leaf first: its manager link, its
+    /// delegation to the first carrier, then each carrier's relay to the next. The last carrier
+    /// redeems it, the owner itself when the manager link is alone. Salts from `salt` on are used.
+    function _chainOf(User storage from, uint256 links, uint256 salt)
+        internal
+        view
+        returns (Delegation[] memory chain)
+    {
+        chain = new Delegation[](links);
+        chain[links - 1] = _link(from);
+        if (links == 1) return chain;
+        chain[links - 2] = _delegateOnTree(from, carriers[0], collection, DEPTH_EVERY_QUEST, salt);
+        for (uint256 i = 1; i + 1 < links; ++i) {
+            chain[links - 2 - i] = _relayOnTree(
+                carriers[i - 1], chain[links - 1 - i], carriers[i], collection, DEPTH_EVERY_QUEST, salt + i
+            );
+        }
+    }
+
+    /// One voice as the app sends it: a `depositBatch` of `amount` on each of `termIds`, credited to
+    /// `receiver` (`depositExecution` in `vote.ts`).
+    function _depositBatchOn(address receiver, bytes32[] memory termIds, uint256 amount)
+        internal
+        view
+        returns (bytes memory)
+    {
+        uint256[] memory curveIds = new uint256[](termIds.length);
+        uint256[] memory assets = new uint256[](termIds.length);
+        for (uint256 i; i < termIds.length; ++i) {
+            curveIds[i] = curveId;
+            assets[i] = amount;
+        }
+        return abi.encodePacked(
+            address(vault),
+            amount * termIds.length,
+            abi.encodeCall(
+                IMultiVault.depositBatch, (receiver, termIds, curveIds, assets, new uint256[](termIds.length))
+            )
+        );
+    }
+
+    /// `args` with `atoms` as the entries they name.
+    function _onEntries(bytes memory args, bytes32[] memory atoms) internal pure returns (bytes memory) {
+        QuestVoteEnforcer.Args memory a = abi.decode(args, (QuestVoteEnforcer.Args));
+        a.entryIds = atoms;
+        return abi.encode(a);
+    }
+
+    function _first(bytes32[] memory list, uint256 count) internal pure returns (bytes32[] memory head) {
+        head = new bytes32[](count);
+        for (uint256 i; i < count; ++i) {
+            head[i] = list[i];
+        }
+    }
+
+    function _assertFitsTheAppsGas(
+        string memory vote,
+        User storage u,
+        bytes[] memory ctx,
+        bytes[] memory exec,
+        uint256 given
+    ) internal {
+        uint256 least = _leastCallGas(u, ctx, exec);
+        console2.log(string.concat("least call gas, ", vote, ": ", vm.toString(least), " of ", vm.toString(given)));
+        assertLe(least, given, string.concat(vote, " needs more call gas than the app gives"));
+    }
+
+    /// The call gas the app gives `voices` voices of `links` links on `entries` entries each
+    /// (`buildVotesCall` in `vote.ts`).
+    function _appCallGas(uint256 voices, uint256 links, uint256 entries) internal pure returns (uint256) {
+        uint256 linksPastTheThird = links > APP_LINKS_IN_CHAIN_GAS ? links - APP_LINKS_IN_CHAIN_GAS : 0;
+        uint256 forItsLinks = APP_CALL_GAS_PER_LINK * linksPastTheThird;
+        uint256 forItsEntries = APP_CALL_GAS_PER_ENTRY * (entries - 1);
+        return APP_CALL_GAS_BASE + voices * (APP_CALL_GAS_PER_CHAIN + forItsLinks + forItsEntries);
+    }
+
+    /// The limits the app sends with a vote it gives `callGas`, packed as `_opUnder` takes them.
+    function _appGasLimits(uint256 callGas) internal pure returns (uint256) {
+        return (APP_VERIFICATION_GAS << 128) | callGas;
+    }
+
+    /// What the EntryPoint must still hold when it calls `innerHandleOp` for the call to get its
+    /// whole limit, rounded up (`callReserve` in `user-operation.ts`): the call keeps back a 64th of
+    /// what is left, then `innerHandleOp` wants 63/64 of what it got to cover the limit and its own
+    /// 10,000.
+    function _appCallReserve(uint256 callGas) internal pure returns (uint256) {
+        uint256 kept = 63 * 63;
+        return ((callGas + APP_INNER_GAS_OVERHEAD) * 64 * 64 + kept - 1) / kept;
+    }
+
+    /// The user operation the app builds for the voices, signed by `u`'s key, and the gas the app
+    /// gives its `handleOps` transaction (`buildHandleOpsCall` in `user-operation.ts`).
+    function _appsOperation(User storage u, bytes[] memory ctx, bytes[] memory exec, uint256 callGas)
+        internal
+        view
+        returns (PackedUserOperation[] memory ops, uint256 sends)
+    {
+        ops = _signedOp(
+            u.dm,
+            u.keyPk,
+            abi.encodeCall(DeleGatorCore.redeemDelegations, (ctx, _modes(ctx.length), exec)),
+            _appGasLimits(callGas)
+        );
+        sends = TRANSACTION_GAS + _dataGas(abi.encodeCall(IEntryPoint.handleOps, (ops, payable(u.key))))
+            + APP_VERIFICATION_GAS + _appCallReserve(callGas) + PRE_VERIFICATION_GAS + APP_HANDLE_OPS_OVERHEAD;
+    }
+
+    /// `ops` in a `handleOps` transaction of `transactionGas`, from `u`'s key. In an isolated test a
+    /// call is a transaction that forge adds 21,000 to, so the call is given the transaction's gas
+    /// less that. `landed` is false when the EntryPoint reverts the whole transaction, and `reason`
+    /// is then its revert data.
+    function _handleOpsUnder(User storage u, PackedUserOperation[] memory ops, uint256 transactionGas)
+        internal
+        returns (bool landed, bool success, bytes memory reason)
+    {
+        vm.recordLogs();
+        vm.prank(u.key, u.key);
+        try ENTRY_POINT.handleOps{gas: transactionGas - TRANSACTION_GAS}(ops, payable(u.key)) {
+            landed = true;
+            (success, reason) = _opOutcome();
+        } catch (bytes memory data) {
+            reason = data;
+        }
+    }
+
+    /// The vote is cast as the app sends it: the operation the app builds, in a transaction with the
+    /// gas the app gives it. The least gas of a transaction that casts it is logged first, searched
+    /// on copies of the fork from the call's limit alone, which the EntryPoint refuses.
+    function _castAsTheAppSendsIt(
+        string memory vote,
+        User storage u,
+        bytes[] memory ctx,
+        bytes[] memory exec,
+        uint256 given
+    ) internal {
+        (PackedUserOperation[] memory ops, uint256 sends) = _appsOperation(u, ctx, exec, given);
+        uint256 least = _leastTransactionGas(u, ops, given, sends);
+        console2.log(string.concat("transaction gas, ", vote, ": ", vm.toString(least), " of ", vm.toString(sends)));
+        (bool landed, bool success, bytes memory reason) = _handleOpsUnder(u, ops, sends);
+        if (!landed || !success) console2.logBytes(reason);
+        assertTrue(landed, string.concat(vote, ": handleOps reverts under the gas the app sends"));
+        assertTrue(success, string.concat(vote, " failed as the app sends it"));
+    }
+
+    /// The least gas, to `CALL_GAS_STEP`, of a `handleOps` transaction that casts `ops`: halved
+    /// between `fails` and `passes` on copies of the fork. Neither bound is sent. A search in which
+    /// no transaction fails measured nothing, and fails the test.
+    function _leastTransactionGas(User storage u, PackedUserOperation[] memory ops, uint256 fails, uint256 passes)
+        internal
+        returns (uint256)
+    {
+        uint256 floor = fails;
+        while (passes - fails > CALL_GAS_STEP) {
+            uint256 middle = (fails + passes) / 2;
+            if (_castsUnder(u, ops, middle)) passes = middle;
+            else fails = middle;
+        }
+        assertGt(fails, floor, "the transaction casts the vote whatever its gas");
+        return passes;
+    }
+
+    /// Whether a `handleOps` transaction of `transactionGas` casts `ops`, on a copy of the fork.
+    function _castsUnder(User storage u, PackedUserOperation[] memory ops, uint256 transactionGas)
+        internal
+        givesItsMemoryBack
+        returns (bool)
+    {
+        uint256 state = vm.snapshotState();
+        (bool landed, bool success,) = _handleOpsUnder(u, ops, transactionGas);
+        vm.revertToStateAndDelete(state);
+        return landed && success;
+    }
+
+    /// The least call gas limit, to `CALL_GAS_STEP`, under which `u`'s key casts the vote in a user
+    /// operation. What a limit must cover is more than the gas the call uses, since each nested call
+    /// keeps a 64th of what is left.
+    function _leastCallGas(User storage u, bytes[] memory ctx, bytes[] memory exec) internal returns (uint256) {
+        return _leastGasThat(_passesUnder, u, ctx, exec);
+    }
+
+    /// The least call gas, to `CALL_GAS_STEP`, the vote passes the app's run under.
+    function _leastGasOfTheAppsRun(User storage u, bytes[] memory ctx, bytes[] memory exec) internal returns (uint256) {
+        return _leastGasThat(_passesTheAppsRunUnder, u, ctx, exec);
+    }
+
+    /// The least gas `passesUnder` accepts for the vote: halved between a limit that fails and one
+    /// that passes. A search in which no limit fails measured nothing, and fails the test.
+    function _leastGasThat(
+        function(User storage, bytes[] memory, bytes[] memory, uint256) internal returns (bool) passesUnder,
+        User storage u,
+        bytes[] memory ctx,
+        bytes[] memory exec
+    ) internal returns (uint256 passes) {
+        uint256 fails;
+        passes = CALL_GAS_CEILING;
+        assertTrue(passesUnder(u, ctx, exec, passes), "the vote fails under the search's ceiling");
+        while (passes - fails > CALL_GAS_STEP) {
+            uint256 middle = (fails + passes) / 2;
+            if (passesUnder(u, ctx, exec, middle)) passes = middle;
+            else fails = middle;
+        }
+        assertGt(fails, 0, "the vote passes whatever its gas");
+    }
+
+    /// Whether the vote passes under `callGas`, on a copy of the fork: the state is put back after.
+    function _passesUnder(User storage u, bytes[] memory ctx, bytes[] memory exec, uint256 callGas)
+        internal
+        givesItsMemoryBack
+        returns (bool success)
+    {
+        uint256 state = vm.snapshotState();
+        (success,) = _redeemOpUnder(u, ctx, exec, (APP_VERIFICATION_GAS << 128) | callGas);
+        vm.revertToStateAndDelete(state);
+    }
+
+    /// Whether the vote passes the app's run under `callGas`: the delegation account's call, from the
+    /// EntryPoint, given `callGas` and its data's gas, on a copy of the fork.
+    function _passesTheAppsRunUnder(User storage u, bytes[] memory ctx, bytes[] memory exec, uint256 callGas)
+        internal
+        givesItsMemoryBack
+        returns (bool success)
+    {
+        bytes memory data = abi.encodeCall(DeleGatorCore.redeemDelegations, (ctx, _modes(ctx.length), exec));
+        uint256 state = vm.snapshotState();
+        vm.prank(address(ENTRY_POINT), address(ENTRY_POINT));
+        (success,) = u.dm.call{gas: callGas + _dataGas(data)}(data);
+        vm.revertToStateAndDelete(state);
+    }
+
+    /// What a transaction pays for its data before any code runs: 4 gas for a zero byte and 16 for
+    /// any other (`intrinsicGas` in `user-operation.ts`, less the transaction's own 21,000).
+    function _dataGas(bytes memory data) internal pure returns (uint256 gas) {
+        for (uint256 i; i < data.length; ++i) {
+            gas += data[i] == 0 ? 4 : 16;
+        }
+    }
+
+    /// In an isolated test a call is a transaction: forge adds its 21,000 and takes the data's gas
+    /// from what the call was given, as a node does with the gas of an `eth_call`. The app's run
+    /// above counts on it, so it is checked first.
+    function _assertACallGetsItsGasLessItsDatas() internal {
+        GasGauge gauge = new GasGauge();
+        bytes memory blob = new bytes(2_000);
+        for (uint256 i; i < blob.length; i += 2) {
+            blob[i] = 0xab;
+        }
+        bytes memory data = abi.encodeCall(GasGauge.read, (blob));
+        (bool success,) = address(gauge).call{gas: 1_000_000 + _dataGas(data)}(data);
+        assertTrue(success, "the gauge's call failed");
+        assertApproxEqAbs(gauge.seen(), 1_000_000, 1_000, "a call is not given its gas less its data's");
+    }
+
+    /// One voice of `links` links on the first `entries` entries of the case needs, in the app's run,
+    /// at least the call gas it needs as an operation, and at most 10,000 more.
+    function _assertTheAppsRunNeedsALittleMore(GasCase memory on, uint256 links, uint256 entries) internal {
+        Voices memory cast = _voicesOn(on, 1, links, entries);
+        User storage redeemer = _redeemerOf(links);
+        uint256 operation = _leastCallGas(redeemer, cast.ctx, cast.exec);
+        uint256 run = _leastGasOfTheAppsRun(redeemer, cast.ctx, cast.exec);
+        console2.log(
+            string.concat(
+                "least call gas, ",
+                _nameOf(on.shape, 1, links, entries),
+                ": ",
+                vm.toString(operation),
+                " as an operation, ",
+                vm.toString(run),
+                " in the app's run"
+            )
+        );
+        assertGe(run, operation, "the app's run passes a vote the operation fails");
+        assertLe(run - operation, 10_000, "the app's run refuses a vote with gas to spare");
     }
 }

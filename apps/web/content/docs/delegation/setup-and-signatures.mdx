@@ -127,8 +127,9 @@ Before a save, "Show each step and what you sign" lists every delegation with it
 | The voting account holds less than the vote    | Your wallet signs the vote                                                       |
 | Not set up, or you revoked everything          | Your wallet signs the vote                                                       |
 | No key in this browser, or its key was removed | Your wallet signs the vote                                                       |
+| The quest's path to the DAO cannot be read     | Your wallet signs the vote                                                       |
 
-A vote your wallet signs is staked from your wallet directly, not from the budget.
+A vote your wallet signs is staked from your wallet directly, not from the budget. The path is the quest's place in the DAO's tree: the contract gives it for every vote a browser key casts, and a vote your wallet signs needs none.
 
 ## What the browser key can and cannot do
 

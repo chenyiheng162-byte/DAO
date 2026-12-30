@@ -21,6 +21,7 @@ import {
   parseEther,
   sliceHex,
   hexToBigInt,
+  toHex,
   type Address,
   type Hex,
   type PublicClient,
@@ -860,6 +861,81 @@ describe('buildVotesCall: the delegation account redeems (spec/plan/delegation-a
       1_500_000n,
       2_500_000n,
     ]);
+  });
+
+  describe("the call gas of a voice grows with its links and its entries (ADR 0190)", () => {
+    // every term stands for its own entry: the gas counts entries, whatever they are
+    const term = (n: number): Hex => pad(toHex(n + 1));
+    const entries = (count: number) =>
+      Array.from({ length: count }, (_, i) => ({
+        termId: term(i),
+        assets: 1n,
+        minShares: 1n,
+      }));
+    const votes = (
+      voices: { chain: Delegation[]; deposits: ReturnType<typeof entries> }[],
+    ) =>
+      buildVotesCall({
+        ...plan([]),
+        quest: { ...quest, entryOf: (termId: Hex) => termId },
+        voices: voices.map((voice) => ({ ...voice, wallet: A })),
+      });
+    // A's voice relayed from one delegation account to the next, down to C's: six links with the manager link
+    const [DM_D, DM_E, DM_F] = ["d2", "e2", "f2"].map(at);
+    const hop = (from: Delegation, delegate: Address, n: string) =>
+      linked(
+        from,
+        from.delegate,
+        delegate,
+        CONFIG.collectionId,
+        parseEther("1"),
+        zeroHash,
+        n,
+      );
+    const bToD = hop(aToB, DM_D, "21");
+    const dToE = hop(bToD, DM_E, "22");
+    const eToF = hop(dToE, DM_F, "23");
+    const fToC = hop(eToF, DM_C, "24");
+    const sixLinks = [fToC, eToF, dToE, bToD, aToB, mlA];
+
+    it("110,000 more for each entry past the first: a relayed voice on 7 entries used 1,544,766 gas on v3, above the 1,500,000 it had", () => {
+      expect(
+        votes([{ chain: [bToC, aToB, mlA], deposits: entries(7) }])
+          .callGasLimit,
+      ).toBe(2_160_000n);
+    });
+
+    it("200,000 more for each link past the third: six links on one entry needed more than 1,500,000 on v3", () => {
+      expect(
+        votes([{ chain: sixLinks, deposits: entries(1) }]).callGasLimit,
+      ).toBe(2_100_000n);
+    });
+
+    it("nothing more for a voice of three links or fewer on one entry", () => {
+      expect(
+        [[mlA], [aToC, mlA], [bToC, aToB, mlA]].map(
+          (chain) => votes([{ chain, deposits: entries(1) }]).callGasLimit,
+        ),
+      ).toEqual([1_500_000n, 1_500_000n, 1_500_000n]);
+    });
+
+    it("each voice of the call counts its own links and its own entries", () => {
+      expect(
+        votes([
+          { chain: [aToC, mlA], deposits: entries(7) },
+          { chain: sixLinks, deposits: entries(2) },
+        ]).callGasLimit,
+      ).toBe(500_000n + (1_000_000n + 660_000n) + (1_000_000n + 710_000n));
+    });
+
+    it("a voice that deposits nothing adds no gas: it is left out of the call", () => {
+      expect(
+        votes([
+          { chain: [aToC, mlA], deposits: entries(3) },
+          { chain: sixLinks, deposits: [] },
+        ]).callGasLimit,
+      ).toBe(500_000n + 1_000_000n + 220_000n);
+    });
   });
 });
 

@@ -307,6 +307,30 @@ export interface EnforcerGraphIds {
   claims: ReadonlyArray<{ quest: Hex; id: Hex }>;
 }
 
+/** The term ids `DeployQuestVoteEnforcer.s.sol` pins for a network (ADR 0136). */
+export interface DeployScriptIds {
+  daoId: Hex;
+  collectionId: Hex;
+  bestOfId: Hex;
+  subdomainOfId: Hex;
+  isDomainOfId: Hex;
+  startsOnId: Hex;
+  endsOnId: Hex;
+}
+
+/** The lines `NAME=id` the deploy script reads its term ids from, one per id (ADRs 0136, 0166). */
+export function deployScriptEnv(ids: DeployScriptIds): string {
+  return [
+    `DAO_TERM_ID=${ids.daoId}`,
+    `COLLECTION_TERM_ID=${ids.collectionId}`,
+    `BEST_OF_TERM_ID=${ids.bestOfId}`,
+    `SUBDOMAIN_OF_TERM_ID=${ids.subdomainOfId}`,
+    `IS_DOMAIN_OF_TERM_ID=${ids.isDomainOfId}`,
+    `STARTS_ON_TERM_ID=${ids.startsOnId}`,
+    `ENDS_ON_TERM_ID=${ids.endsOnId}`,
+  ].join("\n");
+}
+
 /** A predicate the run creates: its key, and the bytes of its pinned uri. */
 export interface PinnedPredicate {
   key: EnforcerGraphPredicate;

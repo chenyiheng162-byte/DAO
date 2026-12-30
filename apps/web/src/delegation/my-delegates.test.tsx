@@ -71,6 +71,7 @@ const hook = {
     totalPerQuest: 0n,
     relays: [],
     voices: [],
+    levels: { daoId: null, collectionId: COLLECTION },
   },
   isLoading: false,
   error: null,

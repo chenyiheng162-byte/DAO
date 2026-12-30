@@ -201,9 +201,9 @@ const CUSTOM: Record<string, (args: readonly unknown[]) => string> = {
   NoCodeAt: ([account]) =>
     `The enforcer’s DelegationManager is a contract; ${String(account)} holds no code.`,
   ZeroTermId: () =>
-    "The enforcer needs the DAO, the collection, best of, starts_on and ends_on terms.",
+    "The enforcer needs every term of its settings; one is zero.",
   TermNotCreated: ([termId]) =>
-    `The enforcer needs the DAO and the collection created on the MultiVault; ${String(termId)} is not.`,
+    `The enforcer needs every term of its settings created on the MultiVault; ${String(termId)} is not.`,
   TooManyAdmins: ([count, max]) =>
     `The enforcer lists at most ${String(max)} admins at deployment, not ${String(count)}.`,
   AdminUnchanged: ([admin, listed]) =>
@@ -274,3 +274,11 @@ export function revertMessage(data: Hex): string | null {
  */
 export const BUDGET_SHORT_MESSAGE =
   "The owner’s budget no longer covers this vote.";
+
+/**
+ * The cause of a redemption that passes with no gas limit and runs out under
+ * the call gas its user operation gives it: sent, it would land and cast
+ * nothing (ADR 0190, `simulateRedemption`).
+ */
+export const CALL_GAS_SHORT_MESSAGE =
+  "This vote is too large to send at once: vote on fewer entries or carry fewer voices.";

@@ -1,6 +1,6 @@
 # 0169 — The record holds the redeemer and the vote its link checked
 
-**Status:** Proposed (Claude, 2026-12-24): the lead developer decides
+**Status:** Accepted (user, 2026-12-29), as proposed by Claude on 2026-12-24
 **Date:** 2026-12-24
 **Amends:** 0167 (a delegated link records its delegator)
 **Follows:** 0167, finding H-1 of the reviewer's pass of the fixes of G-1 to G-5, I-1 and

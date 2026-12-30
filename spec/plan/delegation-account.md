@@ -112,7 +112,8 @@ wallet sends budget and float to the key in one transfer, the key forwarding the
 - **Carried votes**: as today's planner (ADR 0013), redeemed by the delegate's DA through its key.
 - **Withdraw or move a vote**: from the wallet, as today; the VA cannot redeem.
 - **Fallback**: with no usable key (no gas, new device, empty budget) the app votes from the wallet
-  directly and says why.
+  directly and says why. It does the same where the enforcer gives no path up to the DAO, and it
+  plans a vote's stakes before it sends the vote's withdrawals (ADR 0191).
 
 ## Reading and attribution
 

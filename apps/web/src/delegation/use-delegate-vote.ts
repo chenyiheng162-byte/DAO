@@ -36,14 +36,7 @@ import {
 } from "@intuition-box/core/quests/schedule";
 import { getDelegationHashOffchain } from "@metamask/smart-accounts-kit/utils";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  formatEther,
-  getAddress,
-  isAddress,
-  isAddressEqual,
-  type Address,
-  type Hex,
-} from "viem";
+import { formatEther, isAddressEqual, type Address, type Hex } from "viem";
 
 import { refreshAfterTx } from "@/intuition/indexer";
 import { DEFAULT_SLIPPAGE_BPS } from "@/intuition/multivault";
@@ -197,13 +190,11 @@ export function useDelegateVote({
           abi: multivaultV2Abi,
           functionName: "getBondingCurveConfig",
         }),
-        // the path QuestVoteEnforcer is given on every link, read on it (ADR 0154)
+        // the path QuestVoteEnforcer is given on every link, read on it (ADR 0154), its links tried with the admins the manifest names (ADR 0192)
         readVotePath(client, {
           config,
           questId,
-          admins: QUEST_ADMINS.filter((a) => isAddress(a)).map((a) =>
-            getAddress(a),
-          ),
+          admins: deployment.admins,
         }),
       ]);
       const own = await readOwnSplit(client, {
