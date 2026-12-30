@@ -194,4 +194,84 @@ contract DeployQuestVoteEnforcerTest is Test {
         vm.expectRevert(abi.encodeWithSelector(DeployQuestVoteEnforcer.NoCodeAt.selector, MULTIVAULT));
         script.deploy(deployer, 13579, c, SAFE, a);
     }
+
+    ////////////////////////////// Two settings with one term id (spec ADR 0199) //////////////////////////////
+
+    /// The seven term ids of `c`, in the order the script compares them, with the variable that
+    /// gives each on another chain than 1155.
+    function _termIds(QuestVoteEnforcer.Config memory c)
+        internal
+        pure
+        returns (string[7] memory names, bytes32[7] memory ids)
+    {
+        names = [
+            string("DAO_TERM_ID"),
+            "COLLECTION_TERM_ID",
+            "BEST_OF_TERM_ID",
+            "SUBDOMAIN_OF_TERM_ID",
+            "IS_DOMAIN_OF_TERM_ID",
+            "STARTS_ON_TERM_ID",
+            "ENDS_ON_TERM_ID"
+        ];
+        ids = [c.daoId, c.collectionId, c.bestOfId, c.subdomainOfId, c.isDomainOfId, c.startsOnId, c.endsOnId];
+    }
+
+    /// `c` with `id` as its term id number `index`, in the order of `_termIds`.
+    function _withTermId(QuestVoteEnforcer.Config memory c, uint256 index, bytes32 id)
+        internal
+        pure
+        returns (QuestVoteEnforcer.Config memory)
+    {
+        if (index == 0) c.daoId = id;
+        else if (index == 1) c.collectionId = id;
+        else if (index == 2) c.bestOfId = id;
+        else if (index == 3) c.subdomainOfId = id;
+        else if (index == 4) c.isDomainOfId = id;
+        else if (index == 5) c.startsOnId = id;
+        else c.endsOnId = id;
+        return c;
+    }
+
+    /// Finding P-1: with one atom for `best of` and `is subdomain of`, an entry's claim and a quest's
+    /// link are one triple, so a vote for an admin would file the entry under the session. Both are
+    /// created atoms, which the chain's checks and `initialize` accept; the script refuses the pair
+    /// by the variables that gave it.
+    function test_RevertWhen_BestOfAndSubdomainOfAreOneTerm() public {
+        vm.chainId(13579);
+        QuestVoteEnforcer.Config memory c = script.mainnetConfig();
+        c.subdomainOfId = c.bestOfId;
+        address[] memory a = _safeAlone();
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                DeployQuestVoteEnforcer.SameTermId.selector, "BEST_OF_TERM_ID", "SUBDOMAIN_OF_TERM_ID", BEST_OF
+            )
+        );
+        script.deploy(deployer, 13579, c, SAFE, a);
+    }
+
+    /// Any two of the seven, named in the order of `Config`, before any read of the chain: with no
+    /// fork, the next refusal would be the vault's missing code.
+    function testFuzz_RevertWhen_TwoTermIdsAreTheSame(uint256 one, uint256 other) public {
+        one = bound(one, 0, 6);
+        other = bound(other, 0, 6);
+        vm.assume(one != other);
+        (uint256 first, uint256 second) = one < other ? (one, other) : (other, one);
+        vm.chainId(13579);
+        QuestVoteEnforcer.Config memory c = script.mainnetConfig();
+        (string[7] memory names, bytes32[7] memory ids) = _termIds(c);
+        c = _withTermId(c, second, ids[first]);
+        address[] memory a = _safeAlone();
+        vm.expectRevert(
+            abi.encodeWithSelector(DeployQuestVoteEnforcer.SameTermId.selector, names[first], names[second], ids[first])
+        );
+        script.deploy(deployer, 13579, c, SAFE, a);
+    }
+
+    /// On 1155 a pin names the setting first: the seven pins differ, so two equal ids are never
+    /// both the pinned ones.
+    function test_RevertWhen_TwoTermIdsAreTheSameOnMainnet_NamesThePin() public {
+        QuestVoteEnforcer.Config memory c = script.mainnetConfig();
+        c.subdomainOfId = c.bestOfId;
+        _expectRefused("SUBDOMAIN_OF_TERM_ID", c, SAFE, _safeAlone());
+    }
 }

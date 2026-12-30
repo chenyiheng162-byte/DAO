@@ -283,10 +283,12 @@ contract DeployQuestVoteEnforcerForkTest is Test {
         script.deploy(deployer, 13579, c, safe, a);
     }
 
-    /// The DAO triple given as `is domain of`: a created term, but not an atom (spec ADR 0166).
+    /// A triple given as `is domain of`: a created term, but not an atom (spec ADR 0166). The DAO's
+    /// counter-triple, since the DAO triple itself is refused before, as a second setting with its id.
     function test_RevertWhen_IsDomainOfIsNotAnAtom() public {
         QuestVoteEnforcer.Config memory c = _config();
-        c.isDomainOfId = dao;
+        c.isDomainOfId = VAULT.getCounterIdFromTripleId(dao);
+        assertTrue(VAULT.isTermCreated(c.isDomainOfId), "the counter-triple is not created");
         address[] memory a = _admins();
         vm.expectRevert(
             abi.encodeWithSelector(DeployQuestVoteEnforcer.NotAnAtom.selector, "IS_DOMAIN_OF_TERM_ID", c.isDomainOfId)
@@ -321,12 +323,36 @@ contract DeployQuestVoteEnforcerForkTest is Test {
         script.deploy(deployer, 13579, c, safe, a);
     }
 
-    /// The DAO level is a triple (spec ADR 0112): an atom, even a created one, is refused.
+    /// The DAO level is a triple (spec ADR 0112): an atom, even a created one, is refused. The
+    /// fixture's DAO atom, since the collection is refused before, as a second setting with its id.
     function test_RevertWhen_DaoIsAnAtom() public {
         QuestVoteEnforcer.Config memory c = _config();
-        c.daoId = COLLECTION;
+        c.daoId = VAULT.calculateAtomId(bytes("deploy-quest-vote-enforcer-fork-fixture: DAO"));
+        assertTrue(VAULT.isAtom(c.daoId), "the fixture's atom is not created");
         address[] memory a = _admins();
         vm.expectRevert(abi.encodeWithSelector(DeployQuestVoteEnforcer.NotATriple.selector, "DAO_TERM_ID", c.daoId));
+        script.deploy(deployer, 13579, c, safe, a);
+    }
+
+    /// Two settings with one id are refused by their variables before the vault is read (spec ADR
+    /// 0199): the DAO triple given as `is domain of`, and the collection given as the DAO.
+    function test_RevertWhen_ASettingCarriesAnothersTermId() public {
+        address[] memory a = _admins();
+        QuestVoteEnforcer.Config memory c = _config();
+        c.isDomainOfId = dao;
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                DeployQuestVoteEnforcer.SameTermId.selector, "DAO_TERM_ID", "IS_DOMAIN_OF_TERM_ID", dao
+            )
+        );
+        script.deploy(deployer, 13579, c, safe, a);
+        c = _config();
+        c.daoId = COLLECTION;
+        vm.expectRevert(
+            abi.encodeWithSelector(
+                DeployQuestVoteEnforcer.SameTermId.selector, "DAO_TERM_ID", "COLLECTION_TERM_ID", COLLECTION
+            )
+        );
         script.deploy(deployer, 13579, c, safe, a);
     }
 
