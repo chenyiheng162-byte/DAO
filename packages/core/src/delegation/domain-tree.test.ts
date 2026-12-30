@@ -1,10 +1,6 @@
 // @vitest-environment node
 import {
   BaseError,
-  ContractFunctionExecutionError,
-  ContractFunctionRevertedError,
-  ContractFunctionZeroDataError,
-  ExecutionRevertedError,
   zeroAddress,
   type Address,
   type Hex,
@@ -12,11 +8,9 @@ import {
 } from "viem";
 import { describe, expect, it } from "vitest";
 
+import { failedRead } from "../test/failed-read";
 import { readVotePath } from "./domain-tree";
-import {
-  questVoteEnforcerAbi,
-  type QuestVoteEnforcerConfig,
-} from "./quest-vote-enforcer";
+import type { QuestVoteEnforcerConfig } from "./quest-vote-enforcer";
 
 // Placeholders: never real ids.
 const CONFIG: QuestVoteEnforcerConfig = {
@@ -42,26 +36,6 @@ const link = (child: Hex, predicate: Hex, parent: Hex) =>
   `triple:${child}|${predicate}|${parent}`;
 const QUEST_LINK = link(QUEST, SUBDOMAIN_OF, CONFIG.collectionId);
 const TOP_LINK = link(CONFIG.collectionId, IS_DOMAIN_OF, DAO);
-
-/**
- * A read the node refuses with `data`, as viem reports it:
- * `ContractFunctionRevertedError` over `ExecutionRevertedError`. An enforcer
- * that predates the tree answers `IS_DOMAIN_OF_ID()` so, with no data (read on
- * 13579 on 2026-12-23).
- */
-const revertedRead = (functionName: string, data: Hex = "0x") =>
-  new ContractFunctionExecutionError(
-    new ContractFunctionRevertedError({
-      abi: questVoteEnforcerAbi,
-      data,
-      functionName,
-      message: "execution reverted",
-      cause: new BaseError("execution reverted", {
-        cause: Object.assign(new ExecutionRevertedError({}), { data }),
-      }),
-    }),
-    { abi: questVoteEnforcerAbi, functionName },
-  );
 
 /**
  * The chain at the network boundary: v3, listing `SAFE` and `ADMIN`; the vault
@@ -189,12 +163,10 @@ describe("readVotePath: the path a vote walks up to the DAO, each hop held by a 
   it("rethrows every failed read, an enforcer that predates the tree included: no args are guessed (ADR 0168)", async () => {
     const failures = [
       new BaseError("HTTP request failed."),
-      revertedRead("IS_DOMAIN_OF_ID"),
-      revertedRead("IS_DOMAIN_OF_ID", "0x12345678"),
-      new ContractFunctionExecutionError(
-        new ContractFunctionZeroDataError({ functionName: "IS_DOMAIN_OF_ID" }),
-        { abi: questVoteEnforcerAbi, functionName: "IS_DOMAIN_OF_ID" },
-      ),
+      // an enforcer that predates the tree answers `IS_DOMAIN_OF_ID()` so, a revert with no data (read on 13579 on 2026-12-23)
+      await failedRead({ reverts: "0x" }),
+      await failedRead({ reverts: "0x12345678" }),
+      await failedRead({ returns: "0x" }),
     ];
     for (const failure of failures) {
       const { client } = chain({

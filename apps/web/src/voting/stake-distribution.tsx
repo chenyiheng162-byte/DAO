@@ -796,7 +796,8 @@ export const StakeDistribution = ({
 /**
  * The key's top-up a vote asks for when its gas runs low (ADR 0072): an
  * editable amount, 1 TRUST to start, sent by the wallet in one popup. The
- * vote then goes through the key with no popup.
+ * stake then goes through the key with no popup; a withdrawal the vote starts
+ * with is the wallet's, as always.
  */
 function KeyTopUp({
   need,
@@ -816,8 +817,8 @@ function KeyTopUp({
         <span className="font-mono tabular-nums">{fmtTrust(have)}</span>, this
         vote needs{" "}
         <span className="font-mono tabular-nums">{fmtTrust(need)}</span>. Top it
-        up from your wallet (one popup), then vote again: the key casts the vote
-        with no popup.
+        up from your wallet (one popup), then vote again: the key casts the
+        stake with no popup.
       </p>
       <AmountForm
         id="key-topup-vote"

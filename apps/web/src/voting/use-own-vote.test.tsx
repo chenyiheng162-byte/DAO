@@ -11,6 +11,7 @@ import { ARGS_ABI } from "@intuition-box/core/delegation/quest-vote-enforcer";
 import { deriveVotingAccount } from "@intuition-box/core/delegation/voting-account";
 import { INTUITION } from "@intuition-box/core/intuition/network";
 import type { ScheduleTriple } from "@intuition-box/core/quests/schedule";
+import { failedRead } from "@intuition-box/core/test/failed-read";
 import {
   CHAIN,
   DAO,
@@ -26,7 +27,6 @@ import {
 import { decodePermissionContexts } from "@metamask/smart-accounts-kit/utils";
 import { act, renderHook } from "@testing-library/react";
 import {
-  ContractFunctionRevertedError,
   decodeAbiParameters,
   decodeFunctionData,
   isAddressEqual,
@@ -300,21 +300,18 @@ const NO_PATH =
   "The quest’s path to the DAO cannot be read: your wallet signs this vote";
 
 /** The enforcer is from before the DAO's tree: it has no such getter, so the read reverts. Returns the reads made. */
-function noTree() {
+async function noTree() {
+  const reverted = await failedRead({ reverts: "0x" });
   const reads = vi.fn<() => never>(() => {
-    throw new ContractFunctionRevertedError({
-      abi: [],
-      functionName: "IS_DOMAIN_OF_ID",
-      message: "execution reverted",
-    });
+    throw reverted;
   });
   net.reads.IS_DOMAIN_OF_ID = reads;
   return reads;
 }
 
-describe("useOwnVote: the path up to the DAO is read only for a vote the key casts (ADR 0191)", () => {
+describe("useOwnVote: the path up to the DAO, read by the plan (ADR 0191)", () => {
   it("hands the vote to the wallet with one line when the enforcer cannot give it", async () => {
-    const reads = noTree();
+    const reads = await noTree();
     expect(await hook().prepare(ONE)).toEqual({
       kind: "wallet",
       reason: NO_PATH,
@@ -326,7 +323,7 @@ describe("useOwnVote: the path up to the DAO is read only for a vote the key cas
   it("does not ask for it when the wallet votes for another reason", async () => {
     resetNet(OWNER.address);
     vault();
-    const reads = noTree();
+    const reads = await noTree();
     expect(await hook().prepare(ONE)).toEqual({
       kind: "wallet",
       reason: "Your account is not set up: your wallet signs this vote",
@@ -336,7 +333,7 @@ describe("useOwnVote: the path up to the DAO is read only for a vote the key cas
 
   it("hands a carrier's own lines to the wallet too", async () => {
     const meta = await carry();
-    noTree();
+    await noTree();
     expect(await hook(meta).prepare(ONE)).toEqual({
       kind: "wallet",
       reason: NO_PATH,
@@ -356,7 +353,7 @@ describe("useOwnVote: the path up to the DAO is read only for a vote the key cas
       kind: "blocked",
       carriedWait: true,
     });
-    noTree();
+    await noTree();
     expect(await hook(meta).prepare(ONE)).toMatchObject({
       kind: "blocked",
       carriedWait: false,
@@ -364,12 +361,14 @@ describe("useOwnVote: the path up to the DAO is read only for a vote the key cas
   });
 
   it("keeps a node's own failure, which says nothing of the enforcer", async () => {
+    // a node's internal error, to which viem gives the error of a revert
+    const failure = await failedRead({
+      error: { code: -32603, message: "Internal error" },
+    });
     net.reads.IS_DOMAIN_OF_ID = () => {
-      throw new Error("HTTP request failed. Status: 429");
+      throw failure;
     };
-    await expect(hook().prepare(ONE)).rejects.toThrow(
-      "HTTP request failed. Status: 429",
-    );
+    await expect(hook().prepare(ONE)).rejects.toBe(failure);
   });
 });
 

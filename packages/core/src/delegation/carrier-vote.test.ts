@@ -1,8 +1,6 @@
 // @vitest-environment node
 import { decodePermissionContexts } from "@metamask/smart-accounts-kit/utils";
 import {
-  ContractFunctionExecutionError,
-  ContractFunctionRevertedError,
   createWalletClient,
   custom,
   decodeAbiParameters,
@@ -26,6 +24,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { describe, expect, it, vi } from "vitest";
 
 import { multivaultV2Abi } from "../intuition/abi";
+import { failedRead } from "../test/failed-read";
 import type { ManagerLinkReader } from "./active-manager";
 import {
   castCarrierVote,
@@ -607,15 +606,11 @@ describe("planCarrierVote: the DA cannot run the vote", () => {
 });
 
 /** The read of an enforcer that has no tree: the getter is not there, so the call reverts. */
-const noTree = () =>
-  new ContractFunctionExecutionError(
-    new ContractFunctionRevertedError({
-      abi: [],
-      functionName: "IS_DOMAIN_OF_ID",
-      message: "execution reverted",
-    }),
-    { abi: [], functionName: "IS_DOMAIN_OF_ID" },
-  );
+const noTree = () => failedRead({ reverts: "0x" });
+
+/** A node's internal error on that read. viem gives it the error of a revert. */
+const nodeFails = () =>
+  failedRead({ error: { code: -32603, message: "Internal error" } });
 
 describe("planCarrierVote: the path up to the DAO, read by the planner (ADR 0191)", () => {
   it("reads it once, for the own voice and the voices carried", async () => {
@@ -634,7 +629,7 @@ describe("planCarrierVote: the path up to the DAO, read by the planner (ADR 0191
   it("no-vote-path: the enforcer cannot give it, so the wallet votes the own lines and no carried voice is planned", async () => {
     const { ctx, carried } = await world();
     const votePath = async () => {
-      throw noTree();
+      throw await noTree();
     };
     expect(await plan(ctx, carried, { votePath })).toEqual({
       kind: "wallet",
@@ -665,7 +660,7 @@ describe("planCarrierVote: the path up to the DAO, read by the planner (ADR 0191
       held: [`${CARRIER}:${AGAINST_A}`],
     });
     const votePath = async () => {
-      throw noTree();
+      throw await noTree();
     };
     expect(await plan(ctx, carried, { votePath })).toMatchObject({
       kind: "wallet",
@@ -677,12 +672,11 @@ describe("planCarrierVote: the path up to the DAO, read by the planner (ADR 0191
 
   it("keeps a node's own failure, which says nothing of the enforcer", async () => {
     const { ctx, carried } = await world();
+    const failure = await nodeFails();
     const votePath = async () => {
-      throw new Error("HTTP request failed. Status: 429");
+      throw failure;
     };
-    await expect(plan(ctx, carried, { votePath })).rejects.toThrow(
-      "HTTP request failed. Status: 429",
-    );
+    await expect(plan(ctx, carried, { votePath })).rejects.toBe(failure);
   });
 });
 
