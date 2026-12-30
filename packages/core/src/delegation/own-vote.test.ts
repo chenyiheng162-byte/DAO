@@ -507,7 +507,8 @@ describe("planOwnVote: the wallet votes, and the plan says why", () => {
     const posts = await counted(9_625n);
     const postsNothing = await counted();
 
-    expect(posts.gas - postsNothing.gas).toBe(9_625n);
+    // 9,625 and a tenth, rounded up
+    expect(posts.gas - postsNothing.gas).toBe(10_588n);
     // the node is asked about the key's own transaction: handleOps on the EntryPoint
     const asked = posts.call.mock.calls
       .map(([c]) => c)

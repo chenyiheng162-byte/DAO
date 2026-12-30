@@ -680,7 +680,8 @@ describe("postingGas: what the node takes for posting a transaction's data (ADR 
       data: postingAnswer(9_625n),
     }));
 
-    expect(await postingGas(client, TX)).toBe(9_625n);
+    // 9,625 and a tenth, rounded up
+    expect(await postingGas(client, TX)).toBe(10_588n);
 
     const [asked] = call.mock.calls[0];
     expect(asked.account).toBe(SUBMITTER);
@@ -702,6 +703,22 @@ describe("postingGas: what the node takes for posting a transaction's data (ADR 
       const { client } = nodeThat(async () => answer);
 
       expect(await postingGas(client, TX)).toBe(0n);
+    },
+  );
+
+  it.each([
+    ["1", 1n, 2n],
+    ["10", 10n, 11n],
+    ["11", 11n, 13n],
+    ["2,077", 2_077n, 2_285n],
+  ])(
+    "adds a tenth, rounded up, to an estimate of %s: the interface does not pad it",
+    async (_estimate, estimate, padded) => {
+      const { client } = nodeThat(async () => ({
+        data: postingAnswer(estimate),
+      }));
+
+      expect(await postingGas(client, TX)).toBe(padded);
     },
   );
 
@@ -832,7 +849,7 @@ describe("keySubmitter", () => {
 
     await submitter.send(CALL);
 
-    expect(parseTransaction(sent[0]).gas).toBe(1_010_000n + 9_625n);
+    expect(parseTransaction(sent[0]).gas).toBe(1_010_000n + 10_588n);
     const [asked] = request.mock.calls.find(
       ([call]) => call.method === "eth_call",
     )!;
@@ -889,7 +906,8 @@ describe("keySubmitter", () => {
 
     const [replayed] = callsOfTheTransaction(request);
     expect(replayed?.[0].params).toEqual([
-      expect.objectContaining({ gas: toHex(1_010_000n + 9_625n) }),
+      // the gas it was sent with: the run's, then 9,625 and a tenth for posting
+      expect.objectContaining({ gas: toHex(1_010_000n + 10_588n) }),
       "0x11",
     ]);
   });

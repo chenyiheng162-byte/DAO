@@ -62,7 +62,8 @@ describe("useDelegationEnv's send", () => {
       gas: 1_010_000n,
     });
 
-    expect(net.sent[0].gas).toBe(1_010_000n + 9_625n);
+    // 9,625 and a tenth, rounded up
+    expect(net.sent[0].gas).toBe(1_010_000n + 10_588n);
   });
 
   it("leaves the gas to the wallet when the app sets none: its estimate counts the posting", async () => {

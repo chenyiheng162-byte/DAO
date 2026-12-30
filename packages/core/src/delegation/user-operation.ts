@@ -94,11 +94,16 @@ const nodeInterfaceAbi = parseAbi([
 
 /**
  * The gas the node takes out of a transaction's limit before it runs, to pay
- * for posting its data on the parent chain, as the node estimates it now
- * (ADR 0202). A limit the app sets must count it: nothing else does, where a
- * wallet's own estimate would. A node with no such interface answers nothing:
- * its chain posts no data, so 0. A node that fails is not read as 0: the limit
- * could then run short.
+ * for posting its data on the parent chain, as the node estimates it now, and
+ * a tenth more, rounded up (ADR 0202). The interface does not pad its
+ * estimate, and its documentation asks for a tenth before a transaction is
+ * sent: the parent chain's price can move before the transaction is mined.
+ * A limit the app sets must count it: nothing else does, where a wallet's own
+ * estimate would. A node with no such interface answers nothing: its chain
+ * posts no data, so 0. A node that fails is not read as 0: the limit could
+ * then run short. The read names its sender: without one, a batching client
+ * may fold it into a Multicall3 call, which reaches no node interface and
+ * answers nothing.
  */
 export async function postingGas(
   client: Pick<PublicClient, "call">,
@@ -119,7 +124,7 @@ export async function postingGas(
     functionName: "gasEstimateL1Component",
     data: answer.data,
   });
-  return gas;
+  return gas + (gas + 9n) / 10n;
 }
 
 /** Both 16-byte halves of a packed gas word: `(high << 128) | low`. */
