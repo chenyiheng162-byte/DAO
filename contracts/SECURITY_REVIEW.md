@@ -6774,3 +6774,41 @@ Until then the runbook's line holds by hand: before a scheduling batch, the Safe
 - [ ] Q-3: the two cases of the logs' order.
 - [ ] Q-4: the three sentences.
 - [ ] The open items of the two sections above stand.
+
+## After the reviewer's pass of `b6822ef3`: every approval type but 0 stops the scheduling script (2026-12-30, spec ADR 0201)
+
+**Commit:** on `feat/graph-domains` after `497672fd` (pull request #110)
+**Author:** Claude
+**Scope:** in `packages/core`, `readApprovals`, `VaultApproval` and `approvalLabel`
+(`src/delegation/voting-account.ts`), `foreignApprovals` (`src/quests/safe-schedule.ts`), the
+stop of `scripts/schedule-quest-as-safe.ts`, and their tests; one sentence of the plan's launch.
+No Solidity changes.
+
+### What is done with the four findings
+
+| ID | What is done |
+| --- | --- |
+| Q-1 | Fixed here (ADR 0201). `readApprovals` keeps the type as the vault recorded it, a number, and `foreignApprovals` keeps every account whose type in force is not 0, except the voting account at exactly 1. A log that does not decode is refused with an error. Reproduced before the fix on a fork of 1155: `approve(X, 4)`, `(X, 5)` and `(X, 7)` pass on the vault, `(X, 8)` reverts, and the script printed X as taken back and built its batch |
+| Q-2 | Written, in ADR 0201's consequences: the read finds an approval at the next batch and prevents nothing; it trusts the node it asks, so an empty or shortened answer passes; it rests on the vault's event, and the vault is a proxy. Nothing in the code answers them |
+| Q-3 | Fixed by two tests: one takes the later block over the higher log index, one the higher log index within a block, each with the node's answer in the other order. A sort by log index alone fails the first, a sort by block alone the second |
+| Q-4 | The comment of `foreignApprovals` says a delegate's vote lands only on an entry's claim and that the account's only other key is the admin's own. The plan's step 7 says the script stops while the Safe approves an account with any type but 0, other than its voting account for deposits only. That the script lets the Safe approve the address `votingAccountOf` gives it, for deposits, stays as ADR 0198 decides it |
+
+The app's reading of a voting account's own approval is not changed: a type above 3 still reads
+as "none" there, and the app then asks for `approve(account, 1)`, which replaces it.
+
+### Runs
+
+| Check | Result |
+| --- | --- |
+| The new tests before the code | 23 of 52 fail: every type from 0 to 7, the two orders, the log that does not decode, the label |
+| The two vitest files | 52 pass |
+| `bun run lint`, `format:check`, `typecheck`, `test`, `build` | Each exits 0: `packages/core` 1,242 pass and 67 skipped, `apps/web` 1,297 pass |
+| `forge test`, no RPC | 13 suites: 362 pass, 0 fail, 6 skipped (the fork suites) |
+| `schedule-quest-as-safe.ts` on an anvil fork of 1155 at block 13,198,016, the Safe impersonated, a third account | Stops for each type from 1 to 7, naming it "deposit", "redemption", "both", "type 4" to "type 7"; goes on with its printed line at type 0 |
+| The same, the address `votingAccountOf` gives the Safe | Goes on at type 1; stops at types 5 and 3; goes on at type 0 |
+
+### Open
+
+- [ ] A `contract-reviewer` read of this fix of Q-1.
+- [ ] What the third bit of an approval type allows: the vault's source was not read.
+- [ ] A tool that lists what the Safe holds on links and schedule triples (Q-2).

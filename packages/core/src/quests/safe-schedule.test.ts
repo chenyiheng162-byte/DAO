@@ -237,38 +237,43 @@ describe("foreignApprovals", () => {
     expect(foreignApprovals([], VOTING_ACCOUNT)).toEqual([]);
     expect(
       foreignApprovals(
-        [{ sender: VOTING_ACCOUNT, approval: "deposit" }],
+        [{ sender: VOTING_ACCOUNT, approvalType: 1 }],
         VOTING_ACCOUNT,
       ),
     ).toEqual([]);
   });
 
-  it("names any other account that may deposit or redeem for the admin", () => {
-    for (const approval of ["deposit", "redemption", "both"] as const)
+  // The vault takes types 0 to 7: every one but 0 lets the account act.
+  it.each([1, 2, 3, 4, 5, 6, 7])(
+    "names any other account approved with type %i",
+    (approvalType) => {
       expect(
         foreignApprovals(
           [
-            { sender: VOTING_ACCOUNT, approval: "deposit" },
-            { sender: SERVICE, approval },
+            { sender: VOTING_ACCOUNT, approvalType: 1 },
+            { sender: SERVICE, approvalType },
           ],
           VOTING_ACCOUNT,
         ),
-      ).toEqual([{ sender: SERVICE, approval }]);
-  });
+      ).toEqual([{ sender: SERVICE, approvalType }]);
+    },
+  );
 
-  it("names the voting account itself once it may redeem", () => {
-    for (const approval of ["redemption", "both"] as const)
+  it.each([2, 3, 4, 5, 6, 7])(
+    "names the voting account itself once its type is %i, more than deposits",
+    (approvalType) => {
       expect(
         foreignApprovals(
-          [{ sender: VOTING_ACCOUNT, approval }],
+          [{ sender: VOTING_ACCOUNT, approvalType }],
           VOTING_ACCOUNT,
         ),
-      ).toEqual([{ sender: VOTING_ACCOUNT, approval }]);
-  });
+      ).toEqual([{ sender: VOTING_ACCOUNT, approvalType }]);
+    },
+  );
 
-  it("leaves out an account whose approval was taken back", () => {
+  it("leaves out an account whose approval was taken back, type 0", () => {
     expect(
-      foreignApprovals([{ sender: SERVICE, approval: "none" }], VOTING_ACCOUNT),
+      foreignApprovals([{ sender: SERVICE, approvalType: 0 }], VOTING_ACCOUNT),
     ).toEqual([]);
   });
 
@@ -279,7 +284,7 @@ describe("foreignApprovals", () => {
         [
           {
             sender: mixed.toLowerCase() as Address, // a lower-case copy of the address above
-            approval: "deposit",
+            approvalType: 1,
           },
         ],
         mixed,
