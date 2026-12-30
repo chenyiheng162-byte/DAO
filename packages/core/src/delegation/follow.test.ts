@@ -8,6 +8,7 @@ import {
   encodeAbiParameters,
   encodeErrorResult,
   encodeEventTopics,
+  encodePacked,
   hashTypedData,
   parseAbi,
   parseEther,
@@ -328,6 +329,12 @@ const mine = (
   ...extra,
 });
 
+/** `signed` with other caveats, signed again by the key. */
+const withCaveats = (
+  signed: SignedDelegation,
+  caveats: Delegation["caveats"],
+) => signDelegationWithKey(KEY, { ...signed, caveats, signature: "0x" }, CHAIN);
+
 describe("planFollow", () => {
   it("is up-to-date when the delegate’s active DA and link are the ones the delegation names", async () => {
     const plan = await planFollow(
@@ -375,6 +382,27 @@ describe("planFollow", () => {
       delegateLink: managerLinkHash(delegateLinkV2),
     });
     expect(expiryOf(item.next)).toBeNull();
+  });
+
+  it("follows a relay keeping its expiry: the new relay ends when the old one did (ADR 0012)", async () => {
+    const expiring = await signDelegationWithKey(
+      KEY,
+      buildRelay({
+        config: CONFIG,
+        parent: fromGiver,
+        carrierManager: ownerDm.address,
+        nextManager: delegateV1.address,
+        delegateLink: await delegateLink(DELEGATE.address, delegateLinkV1),
+        capPerQuest: parseEther("0.5"),
+        expiresAt: 2_000_000_000n,
+      }),
+      CHAIN,
+    );
+    const [item] = await planFollow(
+      ctxOf(moved, chainOf({ disabled: movedDisabled })),
+      [mine(expiring, { parent: fromGiver })],
+    );
+    expect(item.kind === "follow" && expiryOf(item.next)).toBe(2_000_000_000n);
   });
 
   it("follows when the delegate re-linked the same DA: the old link is dead (ADR 0039)", async () => {
@@ -434,6 +462,47 @@ describe("planFollow", () => {
     );
   });
 
+  it("follows a delegation that names the delegate’s live link but another of its DAs", async () => {
+    const elsewhere = await signDelegationWithKey(
+      KEY,
+      buildDelegation({
+        config: CONFIG,
+        managerLink: ownerLink,
+        delegateManager: delegateV2.address,
+        delegateLink: await delegateLink(DELEGATE.address, delegateLinkV1),
+        domainId: QUEST,
+        capPerQuest: parseEther("0.3"),
+      }),
+      CHAIN,
+    );
+    const [item] = await planFollow(
+      ctxOf({ [DELEGATE.address]: [delegateLinkV1] }),
+      [mine(elsewhere)],
+    );
+    expect(item.kind === "follow" && item.next.delegate).toBe(
+      delegateV1.address,
+    );
+  });
+
+  it("waits when a delegation names no link and a DA that is not the default one, for a delegate with no live link (ADR 0039)", async () => {
+    const toV2 = await signDelegationWithKey(
+      KEY,
+      buildDelegation({
+        config: CONFIG,
+        managerLink: ownerLink,
+        delegateManager: delegateV2.address,
+        delegateLink: null,
+        domainId: QUEST,
+        capPerQuest: parseEther("0.3"),
+      }),
+      CHAIN,
+    );
+    expect((await planFollow(ctxOf({}), [mine(toV2)]))[0]).toEqual({
+      kind: "unlinked",
+      delegation: toV2,
+    });
+  });
+
   it("reports an unknown wallet when the delegate’s wallet is not known or does not own the delegate DA", async () => {
     const ctx = ctxOf(moved);
     expect(
@@ -481,6 +550,68 @@ describe("planFollow", () => {
     ).rejects.toThrow(/parent/);
   });
 
+  it("refuses a relay handed in with a delegation that is not its parent: the new relay would stand on another voice", async () => {
+    const otherVoice = buildDelegation({
+      config: CONFIG,
+      managerLink: giverLink,
+      delegateManager: ownerDm.address,
+      delegateLink: await delegateLink(OWNER.address, ownerLink),
+      domainId: CONFIG.collectionId,
+      capPerQuest: parseEther("1"),
+    });
+    await expect(
+      planFollow(ctxOf(moved, chainOf({ disabled: movedDisabled })), [
+        mine(relayToV1, { parent: otherVoice }),
+      ]),
+    ).rejects.toThrow(/parent/);
+  });
+
+  it("refuses a delegation another delegation account signed", async () => {
+    const giversOwn = await signDelegationWithKey(KEY, fromGiver, CHAIN);
+    await expect(
+      planFollow(ctxOf(moved, chainOf({ disabled: movedDisabled })), [
+        mine(giversOwn),
+      ]),
+    ).rejects.toThrow(/is not the user's delegation account/);
+  });
+
+  it.each([
+    [
+      "a second before which it is not valid",
+      (signed: SignedDelegation) => [
+        signed.caveats[0],
+        {
+          enforcer: FRAMEWORK.enforcers.timestamp,
+          terms: encodePacked(["uint128", "uint128"], [1_000n, 2_000_000_000n]),
+          args: "0x" as Hex,
+        },
+      ],
+    ],
+    [
+      "a caveat the app does not sign",
+      (signed: SignedDelegation) => [
+        ...signed.caveats,
+        {
+          enforcer: FRAMEWORK.enforcers.redeemer,
+          terms: "0x" as Hex,
+          args: "0x" as Hex,
+        },
+      ],
+    ],
+  ])(
+    "refuses a delegation with %s: the new one would be signed without it",
+    async (_label, caveats) => {
+      const signed = await withCaveats(toV1, caveats(toV1));
+      await expect(
+        planFollow(ctxOf(moved, chainOf({ disabled: movedDisabled })), [
+          mine(signed),
+        ]),
+      ).rejects.toThrow(
+        "The delegation carries caveats the follow cannot rebuild",
+      );
+    },
+  );
+
   describe("the follow signs the terms again, at the depth it reads (ADR 0168)", () => {
     const onTree = async (domainId: Hex) =>
       signDelegationWithKey(
@@ -496,19 +627,11 @@ describe("planFollow", () => {
         CHAIN,
       );
     /** `signed` with its QuestVoteEnforcer terms replaced, signed again by the key. */
-    const withTerms = async (signed: SignedDelegation, terms: Hex) =>
-      signDelegationWithKey(
-        KEY,
-        {
-          ...signed,
-          caveats: [
-            { ...signed.caveats[0], terms },
-            ...signed.caveats.slice(1),
-          ],
-          signature: "0x",
-        },
-        CHAIN,
-      );
+    const withTerms = (signed: SignedDelegation, terms: Hex) =>
+      withCaveats(signed, [
+        { ...signed.caveats[0], terms },
+        ...signed.caveats.slice(1),
+      ]);
     const onCollection = {
       wallet: OWNER.address,
       domainId: CONFIG.collectionId,
@@ -599,6 +722,34 @@ describe("planFollow", () => {
           manager: zeroAddress,
           delegateLink: managerLinkHash(delegateLinkV2),
           maxDepth: 0n,
+          snapshotRoot: zeroHash,
+        }),
+      );
+    });
+
+    it("a relay keeps a depth the app does not sign today, as a delegation does", async () => {
+      const relay = await signDelegationWithKey(
+        KEY,
+        buildRelay({
+          config: CONFIG,
+          parent: fromGiver,
+          carrierManager: ownerDm.address,
+          nextManager: delegateV1.address,
+          delegateLink: await delegateLink(DELEGATE.address, delegateLinkV1),
+          capPerQuest: parseEther("0.5"),
+          maxDepth: 3n,
+        }),
+        CHAIN,
+      );
+      const [item] = await plan(relay, fromGiver);
+      expect(item.kind === "follow" && item.next.caveats[0].terms).toBe(
+        encodeTreeTerms({
+          wallet: GIVER.address,
+          domainId: CONFIG.collectionId,
+          capPerQuest: parseEther("0.5"),
+          manager: zeroAddress,
+          delegateLink: managerLinkHash(delegateLinkV2),
+          maxDepth: 3n,
           snapshotRoot: zeroHash,
         }),
       );
@@ -764,6 +915,34 @@ describe("runFollow", () => {
       need,
       have: need - 1n,
     });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it("asks the float for every revocation of the run: a float that pays one of two sends none (ADR 0038)", async () => {
+    const need = 2n * FOLLOW_GAS_PER_DELEGATION * 1_000_000_000n;
+    const ctx = ctxOf(
+      moved,
+      chainOf({ disabled: movedDisabled, balance: need - 1n }),
+    );
+    const plan = await planFollow(ctx, [
+      mine(toV1),
+      mine(relayToV1, { parent: fromGiver }),
+    ]);
+    const { submitter, send } = submitterOf();
+    const outcomes = await runFollow(ctx, plan, {
+      key: KEY,
+      submitter,
+      enabled: true,
+    });
+    expect(outcomes).toEqual(
+      plan.map((item) => ({
+        kind: "warning",
+        reason: "no-float",
+        item,
+        need,
+        have: need - 1n,
+      })),
+    );
     expect(send).not.toHaveBeenCalled();
   });
 
