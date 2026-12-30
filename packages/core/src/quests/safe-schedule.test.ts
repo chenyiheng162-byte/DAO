@@ -2,7 +2,11 @@ import { decodeFunctionData, stringToHex, type Address, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
 
 import { multivaultV2Abi } from "../intuition/abi";
-import { safeScheduleCalls, type SafeScheduleInput } from "./safe-schedule";
+import {
+  foreignApprovals,
+  safeScheduleCalls,
+  type SafeScheduleInput,
+} from "./safe-schedule";
 import type { DateSchedulePlan } from "./schedule";
 
 const MULTIVAULT: Address = "0x6E35cF57A41fA15eA0EaE9C33e751b01A784Fe7e";
@@ -222,5 +226,64 @@ describe("safeScheduleCalls", () => {
     expect(() => safeScheduleCalls(input({ atomIds: {} }))).toThrow(
       'No atom id for the timestamp "1766448000"',
     );
+  });
+});
+
+describe("foreignApprovals", () => {
+  const VOTING_ACCOUNT: Address = "0x3333333333333333333333333333333333333333";
+  const SERVICE: Address = "0x4444444444444444444444444444444444444444";
+
+  it("is empty for an admin that approved nobody, or only its own voting account for deposits", () => {
+    expect(foreignApprovals([], VOTING_ACCOUNT)).toEqual([]);
+    expect(
+      foreignApprovals(
+        [{ sender: VOTING_ACCOUNT, approval: "deposit" }],
+        VOTING_ACCOUNT,
+      ),
+    ).toEqual([]);
+  });
+
+  it("names any other account that may deposit or redeem for the admin", () => {
+    for (const approval of ["deposit", "redemption", "both"] as const)
+      expect(
+        foreignApprovals(
+          [
+            { sender: VOTING_ACCOUNT, approval: "deposit" },
+            { sender: SERVICE, approval },
+          ],
+          VOTING_ACCOUNT,
+        ),
+      ).toEqual([{ sender: SERVICE, approval }]);
+  });
+
+  it("names the voting account itself once it may redeem", () => {
+    for (const approval of ["redemption", "both"] as const)
+      expect(
+        foreignApprovals(
+          [{ sender: VOTING_ACCOUNT, approval }],
+          VOTING_ACCOUNT,
+        ),
+      ).toEqual([{ sender: VOTING_ACCOUNT, approval }]);
+  });
+
+  it("leaves out an account whose approval was taken back", () => {
+    expect(
+      foreignApprovals([{ sender: SERVICE, approval: "none" }], VOTING_ACCOUNT),
+    ).toEqual([]);
+  });
+
+  it("knows the voting account whatever the case of its address", () => {
+    const mixed: Address = "0xb6387Fa120e00122ae0A861D85bdfcE8FF933f96";
+    expect(
+      foreignApprovals(
+        [
+          {
+            sender: mixed.toLowerCase() as Address, // a lower-case copy of the address above
+            approval: "deposit",
+          },
+        ],
+        mixed,
+      ),
+    ).toEqual([]);
   });
 });

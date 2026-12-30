@@ -206,16 +206,63 @@ export async function readVotingAccountState(
       toBlock: "latest",
     }),
   ]);
-  const latest = [...logs]
-    .sort((a, b) =>
-      a.blockNumber === b.blockNumber
-        ? (a.logIndex ?? 0) - (b.logIndex ?? 0)
-        : Number((a.blockNumber ?? 0n) - (b.blockNumber ?? 0n)),
-    )
-    .at(-1);
+  const latest = inChainOrder(logs).at(-1);
   return {
     deployed: !!code && code !== "0x",
     balance,
-    approval: APPROVAL_NAMES[latest?.args.approvalType ?? 0] ?? "none",
+    approval: approvalNamed(latest?.args.approvalType),
   };
+}
+
+/** Logs by their place in the chain, the earliest first. */
+const inChainOrder = <
+  T extends { blockNumber: bigint | null; logIndex: number | null },
+>(
+  logs: readonly T[],
+): T[] =>
+  [...logs].sort((a, b) =>
+    a.blockNumber === b.blockNumber
+      ? (a.logIndex ?? 0) - (b.logIndex ?? 0)
+      : Number((a.blockNumber ?? 0n) - (b.blockNumber ?? 0n)),
+  );
+
+const approvalNamed = (approvalType: number | undefined): Approval =>
+  APPROVAL_NAMES[approvalType ?? 0] ?? "none";
+
+/** An account a receiver named in an approval on the MultiVault, with the approval in force. */
+export interface VaultApproval {
+  sender: Address;
+  approval: Approval;
+}
+
+/**
+ * Every account `receiver` ever named in an approval on the MultiVault, in the
+ * order it first named them, each with the approval in force: the pair's last
+ * `ApprovalTypeUpdated`, since the vault has no getter. An account whose
+ * approval was taken back reads "none".
+ *
+ * Scanned from the chain's first block: unlike a voting account's, such an
+ * approval may be older than the enforcer, and counts whatever its age
+ * (ADR 0198).
+ */
+export async function readApprovals(
+  client: PublicClient,
+  { receiver, multivault }: { receiver: Address; multivault: Address },
+): Promise<VaultApproval[]> {
+  const logs = await client.getLogs({
+    address: multivault,
+    event: APPROVAL_EVENT,
+    args: { receiver },
+    fromBlock: 0n,
+    toBlock: "latest",
+  });
+  const inForce = new Map<string, VaultApproval>();
+  for (const { args } of inChainOrder(logs)) {
+    if (!args.sender) continue;
+    inForce.set(args.sender.toLowerCase(), {
+      sender: args.sender,
+      approval: approvalNamed(args.approvalType),
+    });
+  }
+  return [...inForce.values()];
 }
