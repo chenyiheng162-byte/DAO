@@ -6812,3 +6812,76 @@ as "none" there, and the app then asks for `approve(account, 1)`, which replaces
 - [ ] A `contract-reviewer` read of this fix of Q-1.
 - [ ] What the third bit of an approval type allows: the vault's source was not read.
 - [ ] A tool that lists what the Safe holds on links and schedule triples (Q-2).
+
+## Reviewer pass of the fix of Q-1 (2026-12-30, commit `e56f8b25`, spec ADR 0201)
+
+**Reviewed:** 2026-12-30, every run below on that day
+**Commit:** `e56f8b25` on `feat/graph-domains` (pull request #110), the range `497672fd..e56f8b25`;
+this section is uncommitted
+**Reviewer:** the `contract-reviewer` agent, the session that wrote the pass of `b6822ef3`
+**Scope:** `readApprovals`, `VaultApproval` and `approvalLabel`, `foreignApprovals`, the stop of
+`scripts/schedule-quest-as-safe.ts`, their tests, ADR 0201, the plan's step 7 and the section
+above. No Solidity changed, so forge and the fork suites did not run again. The script ran on an
+anvil fork of 1155 at block 13,198,177 I started and stopped, the Safe impersonated, against the v2
+proxy. The mutants ran on a copy outside the worktree. No transaction went to a chain, and no
+source, script, test, ADR or plan was edited
+
+Q-1 is closed. On the vault as it is, every type from 1 to 7 of a third account stops the script,
+and so does every type from 2 to 7 of the address `votingAccountOf` gives the Safe. I found no
+answer of the real vault that still reads an approval in force as none. What still passes needs a
+node that answers what the vault never emitted (R-1, info), which ADR 0201 covers in kind.
+
+### Runs
+
+| Check | Result |
+| --- | --- |
+| The two vitest files | 52 pass. With the two source files of `497672fd` on the copy: 23 fail, 29 pass, as the section above says |
+| `bun run typecheck`, `lint`, `format:check` | Each exits 0 |
+| `bun run --cwd packages/core test` | 1,242 pass, 67 skipped, exit 0 |
+| 21 mutants of `readApprovals`, `approvalLabel` and `foreignApprovals`, on a copy | 20 killed, 1 survives: the senders keyed by their text and not lower-cased, equivalent in practice since viem writes every decoded address with its checksum |
+| The script on the fork, a third account X | Stops at types 1 to 7, naming X "deposit", "redemption", "both", "type 4" to "type 7"; goes on at type 0 with its line. The vault's answers under each type are those of my table above |
+| The same, `votingAccountOf(Safe)` (`0xc1D2…b340`) | Goes on at type 1 and prints nothing about it; stops at types 2 to 7; goes on at type 0 with its line |
+| Two accounts in one block, five blocks | In force after each block: Y 0 and Z 4, Y 6 and Z 0, Y 7 and Z 5, Z 5 with a later log of Y, Z 0 then Z 5. The script stops each time and names exactly the accounts in force with their types |
+| Through a local proxy, Z at type 5 in force | The node's answer reversed, or its topics lower-cased: stops on Z. The last log's data empty or one byte: "The approval log 1 of block 13198206 could not be read", exit 1. Its type 255 or 256: stops, "type 255", "type 256". A range error or HTTP 429: stops. An empty list, or the list without its last log: goes on, as ADR 0201 says |
+
+### The four findings
+
+| ID | Status | Evidence |
+| --- | --- | --- |
+| Q-1 | Closed | The replay above. The type is kept as a number (`voting-account.ts:275-279`), `foreignApprovals` keeps every type but 0 except the voting account at exactly 1 (`safe-schedule.ts:179-191`), and five mutants that bring back a reading by names or by bits each fail a test (T12, T16 to T19) |
+| Q-2 | Closed as written | ADR 0201's consequences state the limits I listed: a detection and no prevention, no tool for what the Safe holds, a node that answers less, a fork's age, the vault's event behind a proxy, and the window before the signature. Nothing in the code answers them, as the section above says |
+| Q-3 | Closed | A sort by log index alone fails "takes the later block over the higher log index", a sort by block alone fails "takes the higher log index within one block" (T6, T7). The script's stop still has no test of its own |
+| Q-4 | Closed | The comment of `foreignApprovals` (`safe-schedule.ts:175-177`) and the plan's step 7 are true of the code, and so is the comment at `voting-account.ts:34-38`: `buildApproveCall` takes 0 or 1. The Safe's own voting account at type 1 still passes without a line, as ADR 0198 decides |
+
+**The app's own reading is unchanged.** `readVotingAccountState`, `setupStep`, `approvalNamed`,
+`APPROVAL_NAMES` and the `Approval` type are not in the diff, their tests are not changed and pass,
+and only the script and `safe-schedule.ts` use the three exports that changed.
+
+### One finding of this pass
+
+| ID | Severity | Where | Failure scenario | Fix |
+| --- | --- | --- | --- | --- |
+| R-1 | Info | `packages/core/src/delegation/voting-account.ts:261-281` (`readApprovals`) and `:226` (`inChainOrder`); ADR 0201, "`readApprovals` refuses a log it cannot decode" | The sentence is true of a log's data and not of its topics. Through a proxy, with Z at type 5 in force: the last log returned without its sender topic, or without its receiver topic, is dropped by viem's own `args` filter in `getLogs` before `readApprovals` sees it, and the script prints Z as taken back, exit 0. So the `sender === undefined` branch is reached by the unit test's mock only. The same result with 64 bytes of data, read by their first word, and with every log index null, which loses the order inside a block (`?? 0`). None can come from the vault: each needs a node that answers a log the vault never emitted, the case of ADR 0201's "the read trusts the node it asks" | None required. If wanted: the logs fetched without `args`, each decoded with `strict: true` and refused on an error or on a null block or log index |
+
+Nothing else in ADR 0201 or in the section above is wrong against the code. Its fork block
+(13,198,016) is not mine, and my replay gives the same answers.
+
+### What this pass did not verify
+
+- `bun run test` for `apps/web`, `bun run build` and `forge test`, which the section above lists:
+  not asked for and not run again.
+- What the third approval bit allows, and the vault's source.
+- That 0200 is taken on another branch, as the index says.
+- The script against an enforcer v3: none is deployed.
+
+### Verdict
+
+**PASS** for the range `ddd21f54..e56f8b25` as a whole. No critical, high, medium or low finding
+is open in it. The deploy script's half passed on `b6822ef3` and no Solidity changed since. The
+scheduling script now stops on every approval in force the vault can record.
+
+### Open
+
+- [ ] R-1: optional, a strict decoding of each log.
+- [ ] The script's stop has no test of its own.
+- [ ] The open items of the section above stand.
