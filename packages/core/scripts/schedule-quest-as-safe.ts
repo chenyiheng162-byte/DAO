@@ -13,7 +13,9 @@
  * Every id comes from the deployed enforcer's getters, so the batch schedules
  * what the enforcer reads. The script stops unless the enforcer runs against
  * the network's MultiVault, lists the Safe as an admin, and the quest is a
- * proposal of its collection, `(quest, best of, Intuition.box Quest)`. The
+ * proposal of its collection, `(quest, best of, Intuition.box Quest)`. It
+ * also stops while the Safe lets another account deposit or redeem for it on
+ * the MultiVault, since that account schedules in its name (ADR 0198). The
  * Safe's earlier schedule comes from the indexer and is checked on chain;
  * other admins' schedules are not looked for, since the Safe is the only one.
  * The quest's reward is not part of the batch: the enforcer does not read it.
@@ -41,13 +43,17 @@ import {
 import { readDelegationWindow } from "../src/delegation/delegation-window";
 import { safeBatchFile } from "../src/delegation/enforcer-graph";
 import { questVoteEnforcerAbi } from "../src/delegation/quest-vote-enforcer";
+import { readApprovals } from "../src/delegation/voting-account";
 import { multivaultV2Abi } from "../src/intuition/abi";
 import { gqlRequest } from "../src/intuition/graphql";
 import {
   INTUITION_NETWORKS,
   setNetworkResolver,
 } from "../src/intuition/network";
-import { safeScheduleCalls } from "../src/quests/safe-schedule";
+import {
+  foreignApprovals,
+  safeScheduleCalls,
+} from "../src/quests/safe-schedule";
 import {
   findHeldScheduleTriples,
   planDateSchedule,
@@ -168,6 +174,39 @@ if (!isAddressEqual(enforcerVault, MV))
 if (!isSafeListed)
   fail(
     `the enforcer does not list the Safe ${SAFE} as an admin: its schedule would not count`,
+  );
+
+// The enforcer reads what an admin holds as the admin's decision, whoever
+// deposited it (ADR 0198).
+const [approvals, safeVotingAccount] = await Promise.all([
+  readApprovals(client, { receiver: SAFE, multivault: MV }),
+  client.readContract({
+    ...enforcer,
+    functionName: "votingAccountOf",
+    args: [SAFE],
+  }),
+]).catch((error: unknown) =>
+  fail(
+    `could not read the Safe's approvals on the MultiVault: ${messageOf(error)}`,
+  ),
+);
+const foreign = foreignApprovals(approvals, safeVotingAccount);
+if (foreign.length)
+  fail(
+    `the Safe ${SAFE} lets ${foreign
+      .map(({ sender, approval }) => `${sender} (${approval})`)
+      .join(
+        ", ",
+      )} act for it on the MultiVault: an account approved for deposits may have scheduled or filed in the Safe's name, and one approved for redemptions may have withdrawn its schedule. The Safe takes each approval back with approve(account, 0), checks what it holds, then this script runs again`,
+  );
+const takenBack = approvals.filter(({ approval }) => approval === "none");
+if (takenBack.length)
+  console.log(
+    `note: the Safe approved ${takenBack
+      .map(({ sender }) => sender)
+      .join(
+        ", ",
+      )} on the MultiVault earlier and took it back; what was deposited for it then is still held`,
   );
 
 const vault = { address: MV, abi: multivaultV2Abi } as const;

@@ -1,7 +1,7 @@
 # Plan: every domain of the DAO, read from the graph (step 2 of ADR 0120)
 
-**Status:** plan, decided, being built (user, 2026-12-23; ADRs 0150 to 0163, 0165 to 0169 and
-0186 to 0188, of which 0158 and 0165 are proposed). It lands on a new proxy on 1155, before the
+**Status:** plan, decided, being built (user, 2026-12-23; ADRs 0150 to 0163, 0165 to 0169, 0186
+to 0188, 0198 and 0199, of which 0158 and 0165 are proposed). It lands on a new proxy on 1155, before the
 quests open (ADRs 0158, proposed, and 0163), with no deployment on 13579 (ADR 0161).
 
 ## Goal
@@ -214,7 +214,11 @@ On 1155, before the quests open, each write signed by the lead developer. Nothin
    `ScheduleAtomMissing` while nobody created the date atoms, `ScheduleTripleMissing` once they
    exist, `ScheduleNotHeld` if another account created the schedule triples.
 7. **The Safe schedules the quests:** quests 1 and 2, whose links the batch backs; from quest 3, the
-   scheduling batch backs the quest's link (#113).
+   scheduling batch backs the quest's link (#113). A listed admin approves no account on the
+   MultiVault but its own voting account, for deposits only, and the Safe approves none: the
+   enforcer reads what an admin holds as the admin's decision, whoever deposited it. The scheduling
+   script reads the Safe's approvals before each batch and stops while an account other than that
+   voting account may deposit or redeem for the Safe (ADR 0198).
 8. **The first window:** a delegated vote and a carrier's vote, live.
 
 Until the Safe's batch lands, the Safe holds none of the tree's links, so no vote passes (ADR
