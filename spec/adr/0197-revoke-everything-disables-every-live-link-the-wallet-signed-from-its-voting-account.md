@@ -86,7 +86,9 @@ can still vote with the member's budget, from any software that builds the chain
   measures it on its fixture: one profile load sends 39 JSON-RPC calls where it sent 38, in the
   same 17 HTTP requests, and 96 requests where it sent 93 over an unbatched client.
 - "Revoke everything" sends one user operation per live link, each with its two wallet popups, as
-  it already did for two links.
+  it already did for two links. When one fails after another landed, the security view is read
+  again at once, so the member sees which link is left. The link this browser keeps is forgotten
+  only once every link is revoked.
 - After it, "your delegations and the voices entrusted to you no longer count" is true of the
   earlier links too.
 - A member who set up again over an earlier link is told nothing of it: the setup, which carries

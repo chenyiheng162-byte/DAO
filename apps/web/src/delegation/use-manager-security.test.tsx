@@ -53,7 +53,7 @@ import { entryPoint07Abi } from "viem/account-abstraction";
 import { privateKeyToAccount } from "viem/accounts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { wrapper } from "@/test/delegation-harness";
+import { newQueryClient, wrapper, wrapperFor } from "@/test/delegation-harness";
 
 import { useManagerSecurity } from "./use-manager-security";
 
@@ -620,6 +620,73 @@ describe("useManagerSecurity: a manager link signed for an earlier version of th
     ).toBeNull();
     await waitFor(() => expect(result.current.data?.revocable).toBe(false));
   });
+
+  it("shows what was revoked when a later revocation fails", async () => {
+    const { result } = await loaded();
+    expect(result.current.data?.recovery.kind).toBe("healthy");
+    // the chain: the first operation lands, the wallet's next transaction is refused
+    let transactions = 0;
+    net.onSend = () => {
+      transactions += 1;
+      if (transactions > 1) throw new Error("The node refused the transaction");
+      for (const sent of [link, earlier])
+        if (sentCalls().includes(disableCalldata(sent)))
+          net.disabled.add(sent.hash.toLowerCase());
+    };
+    await act(async () => {
+      await expect(result.current.revokeEverything()).rejects.toThrow(
+        /refused the transaction/,
+      );
+    });
+    expect(net.disabled.size).toBe(1);
+    const acceptedLeft = !net.disabled.has(link.hash.toLowerCase());
+    const earlierLeft = !net.disabled.has(earlier.hash.toLowerCase());
+    // read again at once, not when the 30 s of the query are over
+    await waitFor(() =>
+      expect({
+        setUp: result.current.data?.recovery.kind === "healthy",
+        hasEarlierLink: result.current.data?.hasEarlierLink,
+      }).toEqual({ setUp: acceptedLeft, hasEarlierLink: earlierLeft }),
+    );
+    expect(result.current.data?.revocable).toBe(true);
+  });
+
+  it.each([
+    {
+      failure: "the node refuses the wallet's transaction",
+      fail: () => {
+        net.onSend = () => {
+          throw new Error("The node refused the transaction");
+        };
+      },
+      message: /refused the transaction/,
+    },
+    {
+      failure: "its operation fails once sent",
+      fail: () => {
+        net.userOpSucceeds = false;
+      },
+      message: /^Revoking failed: /,
+    },
+  ])(
+    "reads nothing again when the first revocation fails: $failure",
+    async ({ fail, message }) => {
+      const queries = newQueryClient();
+      const invalidate = vi.spyOn(queries, "invalidateQueries");
+      const { result } = renderHook(() => useManagerSecurity(), {
+        wrapper: wrapperFor(queries),
+      });
+      await waitFor(() => expect(result.current.data).toBeDefined());
+      fail();
+      await act(async () => {
+        await expect(result.current.revokeEverything()).rejects.toThrow(
+          message,
+        );
+      });
+      expect(net.disabled.size).toBe(0);
+      expect(invalidate).not.toHaveBeenCalled();
+    },
+  );
 
   it("leaves a disabled earlier link alone", async () => {
     net.disabled.add(earlier.hash.toLowerCase());

@@ -205,17 +205,23 @@ export function useManagerSecurity() {
       owner,
     );
     if (links.length === 0) throw new Error("No live manager link to revoke");
-    for (const link of links) {
-      const result = await revokeManagerLink(c, {
-        chainId: DELEGATION_CHAIN_ID,
-        link,
-        wallet: walletClient,
-        submitter: await walletSubmitter(),
-      });
-      if (!result.ok) throw new Error(`Revoking failed: ${result.message}`);
+    let revoked = 0;
+    try {
+      for (const link of links) {
+        const result = await revokeManagerLink(c, {
+          chainId: DELEGATION_CHAIN_ID,
+          link,
+          wallet: walletClient,
+          submitter: await walletSubmitter(),
+        });
+        if (!result.ok) throw new Error(`Revoking failed: ${result.message}`);
+        revoked += 1;
+      }
+      await forgetKeptManagerLink(DELEGATION_CHAIN_ID, owner, keys);
+    } finally {
+      // a link revoked before a later one failed shows as revoked at once
+      if (revoked > 0) await refresh();
     }
-    await forgetKeptManagerLink(DELEGATION_CHAIN_ID, owner, keys);
-    await refresh();
   }, [ready, deployment, everyManagerLink, walletSubmitter, keys, refresh]);
 
   /**
