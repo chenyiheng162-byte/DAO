@@ -8007,3 +8007,103 @@ changes. No transaction was sent to any chain.
 - [ ] The suite's sum and the app's are still two texts kept by hand.
 - [ ] N-5 and N-6 stay open, as the passes above say.
 - [ ] Before the Safe signs, the conditions of the passes above stand.
+
+## Reviewer pass of the fixes of S-1 to S-5 (2026-12-30, commit `c3176683`, spec ADRs 0200 and 0202)
+
+**Reviewed:** 2026-12-30, every run below on that day
+**Commit:** `c3176683` on `feat/vote-args-path` (pull request #111), the range `62faac37..c3176683`;
+this section is uncommitted
+**Reviewer:** the `contract-reviewer` agent, the session that wrote the pass of the third term
+**Scope:** `test/fork/MainnetLaunch.fork.t.sol` and the comment of `vote.ts` (`c3176683`), ADR 0200
+as corrected, the section above, and `postingGas` (`478d905e`), read against the documentation it
+cites. Nothing under `contracts/src`, `contracts/script` or `contracts/storage-layout` changed in
+the range, nor `foundry.toml`, `remappings.txt`, `soldeer.lock` or `.env.example`, and the log
+gains the section above only. The suites ran in the worktree, the fork ones against the local
+anvil fork of 1155 at block 13,158,143 with `--no-storage-caching`, and the mutants on a copy of
+`contracts/` outside it. No transaction went to a chain, no node but the local fork was asked
+anything, and no `bun` command ran. One page was read on GitHub:
+`src/node-interface/NodeInterface.sol` of `OffchainLabs/nitro-contracts`, on its `main` branch
+**Toolchain:** forge 1.7.1, solc 0.8.23
+
+S-1, S-2, S-3 and S-5 are closed, and S-4 stays as the last pass accepted it. The three tests that
+sign expiries now fail without them and on a wrong one: with the last pass's mutant they fail on "a
+link's caveats: 1 != 2", with the expiry a second later on "its terms", and the new test fails
+when its cast is checked at the expiry rather than a second before it. The 68 lines the gas tests
+log are the last pass's to the unit, so no figure moved. The comments, `vote.ts` and ADR 0200 say
+what the grid measured. One finding, informational: the check reads a voice it builds after the
+measures, so a test that set `linksExpireAt` after its measures would still pass it (T-1). The
+tenth `postingGas` now adds is the one the interface's documentation recommends.
+
+### Runs
+
+| Check | Result |
+| --- | --- |
+| `git diff 62faac37..c3176683` under `contracts/` | `test/fork/MainnetLaunch.fork.t.sol` +67/-12 and `SECURITY_REVIEW.md` +55/-0, the section above |
+| `forge build --force --deny warnings` | 124 files, no warning |
+| `forge test`, with no node given | 13 suites: 362 pass, 0 fail, 6 skipped; no warning |
+| The launch's fork suite, on the local fork | 54 pass, 0 fail, 2 skipped, the two of the last pass |
+| Its 68 logged lines of gas, against the last pass's | The same lines, to the unit. The new test logs none |
+| `RaiseUpgradeDelay.fork.t.sol`, on the same fork | 4 pass |
+| `forge coverage --report summary`, with no node given | 362 pass, 6 skipped. `src/QuestVoteEnforcer.sol` 100%: lines 246/246, statements 321/321, branches 54/54, functions 46/46 |
+| The three tests with expiries under `forge coverage`, on the fork | The new test passes; the two gas tests skip themselves, as before |
+| Four mutants on a copy, each against the thirteen gas tests and the new one | "The mutants" |
+| `forge fmt --check`, on a copy of the suite | No line of the range would change. The two older lines still would (`:1103`, `:1105`) |
+| The documentation of `gasEstimateL1Component`, `NodeInterface.sol` of `OffchainLabs/nitro-contracts` (`main`) | "This method also doesn't pad the estimate as gas estimation normally does. If using this value to submit a transaction, we'd recommend first padding it by 10%." |
+
+### The mutants
+
+| Mutant | Tests that fail |
+| --- | --- |
+| No expiry: `_caveatsOnTree` returns the enforcer's caveat alone, the last pass's mutant | 3: the two tests with expiries and `test_Launch_EveryLinkBelowTheManagerLinkStopsAtItsExpiry`, on "a link's caveats: 1 != 2" |
+| The expiry a second later than `linksExpireAt` | The same 3, on "its terms" |
+| The new test's cast checked at the expiry, not a second before | 1: the new test, "a second before its expiry the voice is not cast" |
+| `linksExpireAt` set after the measures of `test_Launch_LinksThatExpireFitTheGasTheAppGivesThem` | None: the test logs 947,265 and 1,914,062, the figures without expiries, and passes (T-1) |
+
+### The five findings
+
+| ID | Status | Evidence |
+| --- | --- | --- |
+| S-1 | Closed | `_assertEveryLinkBelowTheManagerLinkExpires` (`:1929-1953`) asserts, on every link below the manager link, the enforcer's caveat then the `TimestampEnforcer` with the terms `(0, linksExpireAt)` and no args, and no `TimestampEnforcer` on the manager link. The two gas tests call it on 3 links and on the longest chain (`:1603-1604`, `:1653-1654`), and `test_Launch_EveryLinkBelowTheManagerLinkStopsAtItsExpiry` (`:1611-1629`) casts 2, 3 and 8 links a second before the expiry and expects the framework's refusal at it, as the probe of the last pass did. The first two mutants above fail the three. The new test also runs in a coverage build, where the gas tests skip |
+| S-2 | Closed | `:1518-1519` say "the wallet's first stake on each of its entries, the costlier one" |
+| S-3 | Closed | The test keeps its name, which the fix left optional. Its comment (`:1631-1638`) names the two voices the largest is compared with, and says the spare need not grow between other voices. ADR 0200's Decision, "Measures" and alternatives give the grid's figures: 310,035 for the fourth link on 32 entries and 355,322 to 355,654 for each past it, about 14,000 less a link on one entry, and the longest chain on one entry as the voice nearest its limit |
+| S-4 | Accepted, no change | The fix asked for nothing. No test holds the formula from above, as the Open lists say |
+| S-5 | Closed | `:1590-1592`: "whose four hooks a redemption calls for that link as it calls every caveat's". `vote.ts:280-281` and ADR 0200's Decision: eight links, the seven below the manager link with an expiry |
+
+ADR 0200 is corrected in place, where the fixes of S-3 and S-5 said it would not be edited: it is
+not pushed yet, and what it decides, 5,000 for each link past the third on each entry past the
+first, is unchanged. Whether an accepted ADR that is not pushed may be corrected so is for the
+task-verifier to read against `workflow.md`. ADR 0202 is corrected in place the same way.
+
+### The posting gas
+
+`postingGas` (`user-operation.ts:108-128`) returns `gas + (gas + 9) / 10`: the estimate and a
+tenth of it rounded up, and 0 where the node answers 0. Its three callers, `keySubmitter`
+(`user-operation.ts:436`), `handleOpsGas` (`own-vote.ts:438`) and the send of
+`use-delegation-env.ts` (`:182`), add that value, and nothing else reads the node interface. On the
+fork the estimate is 0, so no figure of the suite moves. Read, not run: the app's tests that pin
+the rounding.
+
+### One finding of this pass
+
+| ID | Severity | Location | Failure scenario | Fix |
+| --- | --- | --- | --- | --- |
+| T-1 | Info | `test/fork/MainnetLaunch.fork.t.sol:1929-1953` (`_assertEveryLinkBelowTheManagerLinkExpires`), called at `:1603-1604` and `:1653-1654` | The check builds a voice again after the measures and reads that one, not the voices measured. It holds while each test sets `linksExpireAt` before its measures, as both do. A test that set it after would measure links that do not expire and still pass: on a copy, `test_Launch_LinksThatExpireFitTheGasTheAppGivesThem` so changed logs 947,265 and 1,914,062 and passes. The helper's comment and the new test's ("so that they measure links that expire") say a little more than the check does | None required. If wanted: check the measured voices inside `_assertVoicesFitTheAppsGas` when `linksExpireAt` is set, or call the helper before the measures as well |
+
+### What this pass did not verify
+
+- The app's five checks and its vitest suites, which the section above lists.
+- The four fork suites of 13579, slither and the storage layout check: no source changes.
+- That 1155's node runs the version of the interface whose documentation I read, on `main`.
+
+### Verdict
+
+**PASS** for `62faac37..c3176683`. S-1, S-2, S-3 and S-5 are closed and S-4 stays as accepted. No
+source, script or deploy path changed, so the bytecode, the storage and the Safe's batch are those
+of the pass of `36d0f751`. T-1 is optional.
+
+### Open
+
+- [ ] T-1, optional.
+- [ ] Nothing holds the formula from above (S-4), and the 150,000, the 60,000 and the 10,000 of
+      the transaction's sum are still pinned by no case.
+- [ ] The other open items of the two sections above stand.
