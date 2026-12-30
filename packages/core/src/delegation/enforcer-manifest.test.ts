@@ -2,6 +2,7 @@
 import { getAddress, type Address, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
 
+import { failedRead } from "../test/failed-read";
 import {
   deploymentProblems,
   enforcerManifest,
@@ -501,8 +502,11 @@ describe("readDeployedEnforcer: the proxy, its settings and its Timelock, read o
         // a read on the wrong contract answers nothing, so the result differs
         if (address !== (onTimelock ? TIMELOCK : PROXY)) return undefined;
         if (!(functionName in answers))
-          throw new Error(`execution reverted: ${functionName}`);
-        return answers[functionName];
+          throw await failedRead({ reverts: "0x" }, "call");
+        const answer = answers[functionName];
+        // a getter whose answer is an error fails with it, as a node that cannot be reached does
+        if (answer instanceof Error) throw answer;
+        return answer;
       },
       getStorageAt: async ({
         address,
@@ -572,6 +576,27 @@ describe("readDeployedEnforcer: the proxy, its settings and its Timelock, read o
     ).rejects.toThrow(
       `Could not read IS_DOMAIN_OF_ID() at ${PROXY}: only an enforcer v3 has it (ADR 0163)`,
     );
+  });
+
+  it("keeps the node's own failure when IS_DOMAIN_OF_ID() fails for another reason than the contract's", async () => {
+    const unreachable = {
+      ...getters,
+      IS_DOMAIN_OF_ID: new Error("HTTP request failed. Status: 429"),
+    };
+    const reading = readDeployedEnforcer(chainWith(unreachable), broadcast);
+    await expect(reading).rejects.toThrow("HTTP request failed. Status: 429");
+    await expect(reading).rejects.not.toThrow("only an enforcer v3 has it");
+  });
+
+  it("keeps a node's internal error, though viem gives it a revert's error", async () => {
+    const failure = await failedRead(
+      { error: { code: -32603, message: "Internal error" } },
+      "call",
+    );
+    const failing = { ...getters, IS_DOMAIN_OF_ID: failure };
+    await expect(
+      readDeployedEnforcer(chainWith(failing), broadcast),
+    ).rejects.toBe(failure);
   });
 
   it("reads the enforcer's events from the proxy's block and the Timelock's from its own", async () => {

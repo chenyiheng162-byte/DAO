@@ -5757,6 +5757,256 @@ The fork suites did not run again: no source, script or fork test changes.
 - [ ] On pull request #111: a case that sends `handleOps` with the gas the app sends (N-2).
 - [ ] Before the Safe signs, the conditions of the passes above stand.
 
+## Reviewer pass of the test of the order of `initialize`'s checks and of the manifest tool's read of `is domain of` (2026-12-30, commit `8d9b2bcd`, spec ADRs 0163 and 0187)
+
+**Reviewed:** 2026-12-30. The runs are of 2026-12-29. Run on 2026-12-30: one more experiment on a
+copy (the kept failures), and once more `forge build --sizes`, the probe of viem and the read of
+1155's public node
+**Commit:** `8d9b2bcd` on `feat/graph-domains` (pull request #110); this section is uncommitted
+**Author of the range:** Claude, as the section above says; the commits are Wieedze's
+**Reviewer:** the `contract-reviewer` agent
+**Scope:** the diff `36d0f751..8d9b2bcd`, read whole: five commits. `ae8f67b2` holds the section of
+my last pass and nothing else. `c39a1e64` adds one test to `test/QuestVoteEnforcer.t.sol`, rewrites
+one sentence of `.env.example` and, in `packages/core`, the sentence of `ZeroTermId` with its test,
+and writes the section above. `7fdf7758` and `8d9b2bcd` change `CONTRIBUTORS.md` and one row of
+`spec/README.md`. `41ad91b3` changes the tool that writes a deployment's manifest
+(`packages/core/src/delegation/enforcer-manifest.ts`), its test and a comment of its script. No
+file under `contracts/src` or `contracts/script` changes in the range, nor `foundry.toml`, the
+remappings, the lock file, `storage-layout/` or a fork suite: `git diff` is empty for each. The
+bytecode and the Safe's batch are those the pass of `36d0f751` reviewed. "The author's section"
+below is the section above. Git was used to read only. The build, the unit suites, the coverage,
+the layout check, the launch's fork suite and the app's five checks ran in the worktree, whose tree
+was clean before and after; the mutants and the probes ran on a copy outside it. The launch suite
+ran against a local anvil the author keeps, a fork of 1155 at block 13,158,143, with
+`--no-storage-caching`. A few read-only calls went to 1155's public node. No transaction went
+anywhere, and the worktree's `contracts/` has no `.env`
+**Toolchain:** forge and anvil 1.7.1, solc 0.8.23, node 26.7.0, bun 1.3.14, viem 2.58.10
+
+The new test pins what its name says. With two terms nobody created, a deployment names the one
+`initialize` reads first, for each of the six pairs of neighbours, and six pairs of neighbours fix
+the whole order of the seven reads. Nine mutants of that order each fail this test and none of the
+358 others. The two rewritten sentences and the two documents match the code and the history. The
+three corrections of the author's section are right in what they correct. Two of its counts under
+M7 and M8 are single draws, and one sentence of my last pass, on which one of them rests, counted
+the same failures several times (N-9). The manifest tool's change does what its commit says for
+the case it targets, read on 1155's public node; one kind of node failure is still taken for the
+contract's answer (N-8). Nothing of the range reaches the contract: the build, the sizes, the
+coverage, the storage and the Safe's two hashes are those of the pass of `36d0f751`. Two findings,
+both informational.
+
+### Runs
+
+```sh
+git diff --stat 36d0f751..8d9b2bcd -- contracts/src contracts/script
+forge build --force --deny warnings
+forge build --sizes
+forge test
+forge coverage --no-match-path 'test/fork/*' --report summary
+storage-layout/check.sh
+INTUITION_MAINNET_RPC=http://127.0.0.1:8611 forge test --no-storage-caching \
+  --match-path test/fork/MainnetLaunch.fork.t.sol -vv        # and with LAUNCH_PAUSE_V2=true
+bun run typecheck && bun run lint && bun run format:check && bun run test && bun run build
+forge test --no-match-path 'test/fork/*'                     # on a copy, under each mutant
+forge test --match-path test/QuestVoteEnforcer.faults.t.sol  # on a copy, the kept failures
+```
+
+| Check | Result |
+| --- | --- |
+| `git diff 36d0f751..8d9b2bcd`, on `contracts/src`, `contracts/script`, `foundry.toml`, `remappings.txt`, `soldeer.lock`, `storage-layout/` and `test/fork/` | Empty for each |
+| `forge build --force --deny warnings` | 124 files, no warning |
+| `forge build --sizes` | `QuestVoteEnforcer`: runtime 17,531 bytes and init code 17,787, as at the last pass |
+| `forge test`, no RPC | 13 suites: 359 pass, 0 fail, 6 skipped (the fork suites) |
+| `forge coverage` | 359 pass. `src/QuestVoteEnforcer.sol` 100%: lines 246/246, statements 321/321, branches 54/54, functions 46/46 |
+| `storage-layout/check.sh` | Both baselines match |
+| `MainnetLaunch.fork.t.sol`, the local fork of 1155 at block 13,158,143 | 42 pass, 2 skipped (`LAUNCH_ENFORCER` is not set; the graph exists); the same with `LAUNCH_PAUSE_V2=true` |
+| The Safe's batch, read from those two runs | `safeTxHash 0x08c065821650e1c7d96b2ed6e2583c5844312e20a950c1e69ca4c13c3b3b67e1`, and `0x7ffdc24e4e70eb28ba88c2b476ff4cef8000bfc07207610d78ea97cd3b690728` with the pause of v2: the two hashes of the last pass |
+| Nine mutants of the order of `initialize`'s seven reads, on a copy, the unit suites in full | Each: 358 pass, 1 fails, the new test ("The test of the order") |
+| The copy without a mutant, before the nine and after M7 and M8 | 359 pass |
+| M7 and M8, on a copy, the unit suites in full, three runs each from a cache with no kept failure | 8, 7 and 8 tests fail under M7; 8, 6 and 5 under M8 (N-9) |
+| The fault suite under M7 on a copy, then the restored source on the cache M7 left, twice over | Forge keeps M7's failing sequences and replays them at the next run of M7. The restored source passes 20 of 20 on that cache, four times in all |
+| `forge fmt --check`, on a copy of `test/QuestVoteEnforcer.t.sol` | The formatter would change no line of the new test |
+| `bun run typecheck`, `lint`, `format:check`, `test`, `build` | Each exits 0: `packages/core` 1,212 pass and 67 skipped, one more than the author's row, which is the test `41ad91b3` adds; `apps/web` 1,297 pass |
+| The tool's predicate, copied, behind a real viem client, outside the worktree: eight kinds of answer over a `custom` transport, and viem's `http` transport on a local server that answers 429 and on a closed local port | Seven are told apart as the commit says. A revert a node reports as error -32000 keeps viem's own error, which says "execution reverted". The two with error -32603 are taken for the contract's answer (N-8) |
+| The same predicate behind a real viem client on 1155's public node, read-only, on both days | `IS_DOMAIN_OF_ID()` on the retired v2 proxy comes back as a revert, error 3, and is taken for the contract's answer; so is the empty answer of an address with no code. `BEST_OF_ID()` on the v2 proxy answers |
+
+Slither, the upgradeability check and the 13579 fork suites did not run again: no source, script or
+fork suite changes.
+
+### The test of the order (N-4)
+
+`test_RevertWhen_InitializeTwoTermsAreNotCreated_NamesTheFirstItReads`
+(`test/QuestVoteEnforcer.t.sol:663-678`) walks the seven ids in the order `initialize` reads them
+(`src/QuestVoteEnforcer.sol:416-426`): the DAO, the collection, `is domain of`, `best of`,
+`is subdomain of`, `starts_on`, `ends_on`. For each of the six pairs of neighbours it marks both
+terms as not created in the mock vault, expects the deployment to revert with `TermNotCreated` and
+the first of the pair, and marks both as created again.
+
+- **It checks the id, not the error alone.** `_expectDeployRevert` gives `vm.expectRevert` the whole
+  revert data. Under a mutant the failure reads "Error != expected error", with the two ids.
+- **Six pairs fix the order.** Each pair says which of two neighbours is read first, and the seven
+  reads have one order that agrees with all six.
+- **Nine mutants, on a copy, the unit suites in full:** the six swaps of two neighbouring reads,
+  three of which are the O1, O2 and O3 that passed every test at the last pass; `ends_on` read
+  first; the whole order reversed; and the DAO's read swapped with `is domain of`'s, which are not
+  neighbours. Each fails this test and nothing else. So the seven ids of the test's setup are
+  distinct, and every pair bites.
+- **It leaves the vault as it found it.** Both terms are created again before the next pair, and
+  the tests that follow deploy with every term created.
+- **What it pins is the order of the seven reads of the vault,** which is what N-4 named. The four
+  checks `initialize` makes before them (the zero addresses, the DelegationManager's code, the zero
+  ids, the count of admins) are not its subject, and this pass did not look at their order again.
+
+The author's section says "Six mutants on a copy, each swapping two neighbouring checks: each fails
+this test." Reproduced, with three more.
+
+### The two sentences and the two documents
+
+- **`.env.example`** (`:22-23`) now says the deploy script deploys v3 "with the settings it pins for
+  1155, `is domain of` among them", and that "the Safe's batch backs the tree's three links". Both
+  hold: the script pins `MAINNET_IS_DOMAIN_OF_ID` and refuses another value on 1155
+  (`script/DeployQuestVoteEnforcer.s.sol:116`, `:278`, `:315`), and the launch suite checks the
+  batch's three links.
+- **`ZeroTermId`** (`packages/core/src/delegation/revert-messages.ts:184-185`) reads "The enforcer
+  needs every term of its settings; one is zero.", which is what `initialize` refuses for each of
+  the seven ids, and `revert-messages.test.ts:137-141` pins the sentence.
+- **`CONTRIBUTORS.md`.** From the commit that wrote the v3 section to `c39a1e64`, git lists 20
+  commits on `contracts/`, three of them merges, 19 by Wieedze and one by chenyiheng162-byte, and
+  axionaut co-wrote one: the file's figures. Pull request #103's merge is dated 2026-12-28, and
+  the repository holds no `1155.json` today, as the new sentence says. What the new rows say of the
+  reviews posted on GitHub was not compared with GitHub.
+- **`spec/README.md`.** The plan's row names ADRs 0150 to 0163, 0165 to 0169 and 0186 to 0188, "of
+  which 0158 and 0165 are proposed": those two are, the others are accepted, and the plan's own
+  status line says the same.
+
+### The counts under M7 and M8 (N-3, N-9)
+
+The author's three corrections are right in what they correct: a further link does not cost more
+than the last, and the two "Killed by" cells named campaigns that do not fail. One sentence of
+mine on which the third correction rests was wrong, and two of the author's counts are single
+draws.
+
+- **The arithmetic of the first correction holds:** 746,093 less 490,234 is 255,859, and 924,804
+  less 604,491 is 320,313.
+- **My sentence.** N-3 says that M7 fails two invariants of the fault suite "in my full run and
+  two, three and three in three reruns". The three reruns ran in the copy of the full run. Forge
+  keeps a failing sequence under `cache/invariant/failures` and replays it at the next run, before
+  it draws a campaign for that invariant, and the logs of the three reruns say "Replayed invariant
+  failure" for each. The first rerun replayed the full run's two sequences, and its nine other
+  campaigns passed. The second replayed the same two, and one new campaign failed. The third
+  replayed all three. So "two, three and three" is one failure counted again at each rerun, and
+  the author's sentence "The pass's runs failed two or three invariants of the fault suite" rests
+  on it.
+- **From a cache with no kept failure,** three runs for each mutant, on a copy at this commit:
+  8, 7 and 8 tests fail under M7, and 8, 6 and 5 under M8. Seven and five of them fail at every run
+  and are the ones the author's section names: under M7 the record test, four older tests of the
+  main suite, `test_HandlerAcceptsACleanVoteOnEveryPath` and
+  `invariant_EveryVoteTheStateAllowsIsAccepted`; under M8 three tests of the main suite and the same
+  two of the fault suite. The others are further invariants of the fault suite, each on "no
+  delegated vote accepted in this run": one in two of M7's three runs, and three, one and none in
+  M8's. The author's "7 tests fail under M7 and 5 under M8, both times" is what one of my three
+  runs gave for each mutant. M8's count is no more a fixed figure than M7's, and N-3's "M8 fails
+  one invariant" was a draw too.
+- **No test of the invariant suite fails** in any of the six runs, as the author's section says.
+- **A kept failure did not fail the restored source.** Under M7 the fault suite kept two sequences
+  of one call each, one of them for an invariant that failed on "no delegated vote accepted in this
+  run". On that cache the restored source passes 20 of 20, twice: the kept call is a delegated vote
+  the state allows, and the source accepts it. A kept sequence does reach another mutant: run after
+  M7 in one copy, M8 failed an invariant on the replay of M7's sequence. Counts taken from several
+  runs in one copy add up, unless `cache/invariant` and `cache/fuzz` are removed between two runs.
+
+The author's conclusion stands for both cells: each can only say "at least one invariant of the
+fault suite".
+
+### The manifest tool (`41ad91b3`)
+
+The tool that writes a deployment's manifest stops on an enforcer that has no `IS_DOMAIN_OF_ID()`.
+It used to say "only an enforcer v3 has it" for any failure of that read. It now says so only when
+`isTheContractsAnswer` holds (`enforcer-manifest.ts:37-43`, `:293`): when viem's chain of errors
+holds a `ContractFunctionRevertedError` or a `ContractFunctionZeroDataError`. Any other failure
+keeps its own error. The tool reads the chain, writes nothing when it throws, and is no part of the
+contract.
+
+Checked behind a real viem client, which the test's fake is not:
+
+- **On 1155's public node** a read of `IS_DOMAIN_OF_ID()` on the retired v2 proxy comes back as
+  error 3, "execution reverted", which viem makes a `ContractFunctionRevertedError`: the sentence
+  stands, with the cause kept. An address with no code answers no data: the sentence stands.
+  `BEST_OF_ID()` on the same proxy answers a value. This is the case the commit targets. I did not
+  read 13579's enforcer, which the commit's message also names.
+- **Over a `custom` transport that answers as a node would,** error -32005, error -32000 "header
+  not found" and a transport that throws each keep their own error. So do, over viem's `http`
+  transport, a local server that answers 429 and a closed local port. A revert reported as error
+  -32000 with no data keeps viem's own error too, which says "execution reverted": nothing is lost.
+- **Error -32603 is taken for the contract's answer, whatever its message.** viem 2.58.10 makes a
+  `ContractFunctionRevertedError` of the JSON-RPC code for an internal error as it does of code 3
+  (N-8).
+
+The new test (`enforcer-manifest.test.ts:587-595`) gives the tool a plain `Error`, through a fake
+client that throws `ContractFunctionRevertedError` itself for a getter it lacks (`:507-511`). It
+pins the two branches of the predicate, and not viem's mapping, which is where the edge is.
+
+### Threat model (security.md), for this change
+
+- **Reentrancy, access control, integer arithmetic, input validation, front-running and MEV,
+  signature replay, oracles, DoS, events:** unchanged. No file under `src/` or `script/` changes,
+  so the bytecode is the one the pass of `36d0f751` reviewed and every item of that pass stands.
+- **Upgradeability:** no storage change: `check.sh` matches both baselines. The Safe's batch is
+  the same: the launch suite prints the two hashes of the last pass.
+- **Operational security:** the range adds no variable to `.env.example`, and commits no key and no
+  RPC URL that holds one.
+
+### Gas
+
+Not measured again: no source changes, and the sizes are the last pass's (Runs).
+
+### Code maturity
+
+Not scored again. Testing gains one unit test, 359 for 358, and the three mutants of the order that
+survived the last pass are killed: of the 39 mutants that pass ran, none survives, since a test
+added to a suite lets no mutant live that the suite killed.
+
+### Findings of this pass
+
+| ID | Severity | Location | Failure scenario | Fix |
+| --- | --- | --- | --- | --- |
+| N-8 | Info | `packages/core/src/delegation/enforcer-manifest.ts:37-43` (`isTheContractsAnswer`) and `:293`; `enforcer-manifest.test.ts:507-511` (the fake client) and `:587-595` (the new test) | At a deployment, the tool reads a v3 proxy through a node that answers the read of `IS_DOMAIN_OF_ID()` with error -32603, the JSON-RPC code for an internal error: a gateway whose upstream timed out, for one. viem 2.58.10 makes a `ContractFunctionRevertedError` of that code as it does of code 3, whatever the message says. The predicate takes the node's failure for the contract's answer, and the tool stops on "only an enforcer v3 has it", the sentence `41ad91b3` set out to keep for the contract alone. The cause is kept in the error and nothing is written: the cost is a misleading sentence at a deployment. The new test does not see it, since its fake client never passes through viem's mapping. Behind a real viem client, of the ten kinds of failure I tried, the two with code -32603 are the only ones taken for the contract's answer wrongly | Optional. In the walk, leave out a chain that holds an `InternalRpcError`. And test the predicate behind a real client over a `custom` transport, so that the test follows viem's mapping when the library changes it |
+| N-9 | Info | `contracts/SECURITY_REVIEW.md:5642` (N-3: my sentence on the reruns under M7, and "M8 fails one invariant"); `:5725-5736` and `:5746` (the author's two bullets and their row of Runs) | Counts of failing tests under M7 and M8 read as fixed figures and are not. Mine: "two, three and three in three reruns" counts the full run's kept failures again at each rerun, since forge replays a kept sequence before it draws. The author's: "fail five tests each" under M8 and "7 tests fail under M7 and 5 under M8, both times" are one outcome of several. From caches with no kept failure, three runs each give 8, 7 and 8 under M7 and 8, 6 and 5 under M8. A reader who runs a mutant again and counts another number takes the suite or the log for wrong. Nothing in the code or the tests is at fault | No change of code. This row corrects my sentence. When a count under a mutant is written down, remove `cache/invariant` and `cache/fuzz` between two runs, and give the part that fails at every run and the range of the rest. A seed in `foundry.toml` would make the counts repeatable; the author's section declines one and says why |
+
+N-4 is closed by the new test. N-7's two lines are fixed, and its third, in an accepted ADR, stays
+as recorded. N-3 is corrected by the author's section and by N-9. N-1 and N-2 are answered on pull
+request #111, whose log holds the pass of the tests N-2 asks for, not of the app's fix of N-1;
+this branch holds neither. N-5 and N-6 stay open. The findings of earlier passes are untouched.
+
+### Verdict
+
+**PASS** for `36d0f751..8d9b2bcd`. The range changes no source and no script: the bytecode, the
+storage and the Safe's batch are those of the pass of `36d0f751`, and the launch suite prints the
+same two hashes. The new test pins the order of `initialize`'s seven reads for the reason its name
+gives, and every mutant of that order I ran fails it and nothing else. The two sentences and the
+two documents match the code and the history. N-8 and N-9 are optional. Before the Safe signs, the
+conditions of the passes above stand: the deployed mode passes from the reviewed commit on a fork
+taken after the real deployment and before the Safe's batch, with `--no-storage-caching` wherever
+a private fork was created again at the same block, the `safeTxHash` it prints at the Safe's nonce
+matches Den's and the signing device's, and the user confirms each write in the session, as every
+mainnet write needs.
+
+### Open
+
+The first item of the author's list above, a `contract-reviewer` pass of the test `c39a1e64` adds,
+is this section. That list is not edited: this one follows it.
+
+- [ ] N-5, at the next change of the source.
+- [ ] At that change too, a point the task-verifier found: the NatSpec at
+      `src/QuestVoteEnforcer.sol:62` calls the member's delegation account "the owner's delegation
+      manager", a word the glossary avoids (`spec/CONTEXT.md`, "Delegation account"), and lines 21,
+      27, 71, 72 and 635 say the same. A NatSpec edit changes the metadata hash, and with it the
+      build the deployed mode checks, so it waits for a change that makes a new build anyway.
+- [ ] N-6, on pull request #112.
+- [ ] N-1 and N-2, on pull request #111 (`a1b84111`, `a5191172`, `35685cd4`): the pass of its
+      gas tests is in that branch's log, and this branch holds neither the fix nor the tests.
+- [ ] N-8 and N-9, optional.
+- [ ] Before the Safe signs, the conditions of the passes above stand.
+
 ## A vote's gas in the launch's fork suite: the grid of ADR 0190, and each vote cast as the app sends it (2026-12-29, spec ADR 0190)
 
 **Commit:** on `feat/vote-args-path` after `a8fc71de` (pull request #111)
@@ -5975,5 +6225,365 @@ Slither and the storage layout check did not run again: no source changes.
       The app refuses it before it sends anything.
 - [ ] On the deepest path the suite measures chains of up to three links: the app votes on quests
       only (ADR 0190).
+- [ ] N-5, at the next change of the source, and N-6, on pull request #112.
+- [ ] Before the Safe signs, the conditions of the passes above stand.
+
+## Reviewer pass of the gas tests of the launch's fork suite (2026-12-30, commit `d7ce6c68`, spec ADR 0190)
+
+**Reviewed:** 2026-12-30. The runs in the worktree, the mutants and most probes are of 2026-12-29.
+Run on 2026-12-30, on a copy or read-only: six probes (the epoch opened on another term, the links
+on the DAO and on one quest, an expiry with the voice AGAINST on 20, 21 and 22 entries) and the
+second check of an `eth_call`'s gas on 1155's public node
+**Commit:** `d7ce6c68` on `feat/vote-args-path` (pull request #111); this section is uncommitted.
+When it was appended the branch was at `41bae52b`, four commits later, none of which changes
+`contracts/`
+**Author of the range:** Claude, as the section "A vote's gas in the launch's fork suite" says; the
+commits are Wieedze's, and `a5191172` and `35685cd4` are co-written with chenyiheng162-byte
+**Reviewer:** the `contract-reviewer` agent
+**Scope:** the `contracts/` changes of pull request #111 alone, read whole, which is
+`git diff 7fdf7758..d7ce6c68 -- contracts/`: `test/fork/MainnetLaunch.fork.t.sol` (the
+`contracts/` part of `a5191172`, and `35685cd4`), `test/fork/DelegationFork.sol` (`35685cd4`), the
+section "A vote's gas in the launch's fork suite: the grid of ADR 0190, and each vote cast as the
+app sends it", and one paragraph and one row of `CONTRIBUTORS.md` (`d7ce6c68`). "The author's
+section" below is that section. No file under `contracts/src` or `contracts/script` differs from
+`36d0f751`'s: the bytecode is the one that pass reviewed. Read through git, for what the suite
+copies: ADR 0190, and `vote.ts`, `user-operation.ts`, `redemption.ts`, `delegations.ts`,
+`chain-verification.ts`, `published-delegations.ts` and `follow.ts` of
+`packages/core/src/delegation` at `d7ce6c68`, all unchanged at `41bae52b`. The rest of the pull
+request is the app's and gets no review here. The build, the suites and the coverage ran in the
+worktree; the mutants and the probes ran on copies outside it. The fork suites ran against two
+local anvils the author keeps, a fork of 1155 at block 13,158,143 and one of 13579 at block
+10,554,497, with `--no-storage-caching`. Read-only calls went to 1155's public node:
+`NodeInterface.gasEstimateL1Component`, and `eth_call`s on an address given a code for the call
+only. No transaction went anywhere, no `bun` command ran in this worktree, and its `contracts/`
+has no `.env`. The lines of this file that the section cites are numbered as at `d7ce6c68`
+**Toolchain:** forge and anvil 1.7.1, solc 0.8.23, node 26.7.0, viem 2.58.10
+
+The eleven tests assert what their names and the author's section say, and I found none that
+passes for another reason than the one it names. The helpers are sound. The suite's copy of the
+app's sums gives, for each of the 27 transactions of the table, the gas the app's own code gives.
+Every figure of the author's section that I could run reproduced: the 27 rows of "Measures" in
+each of their six columns, the epoch paragraph and its two probes, the ten mutants with the tests
+each fails, and the Runs table but for its last row, the app's five checks, which this pass did
+not run. Three findings, none on the contract. The suite measures no link that carries an expiry,
+a state the app accepts and casts, in which a link costs more than the formula adds for it (N-10,
+low). The costlier state the section names is the wallet's first stake on an entry, not the
+entry's first (N-11, informational). And on 1155's public node an `eth_call` is given its gas
+less about ten elevenths of the posting gas the node estimates, which is what the app's run under
+the limit meets there (N-12, informational). Of the five asks of N-2, the five are answered: the
+fourth with the gaps N-10 and N-11, the fifth for this change only.
+
+### Runs
+
+```sh
+git diff d7ce6c68 HEAD -- contracts/
+forge build --force --deny warnings
+INTUITION_MAINNET_RPC=http://127.0.0.1:8611 INTUITION_TESTNET_RPC=http://127.0.0.1:8612 \
+  forge test --no-storage-caching
+forge test --no-storage-caching --match-path test/fork/MainnetLaunch.fork.t.sol -vv \
+  --match-test 'TheGasTheAppGives|AreCastAsTheAppSendsThem|AVoteThatPassesTheAppsRun'
+forge coverage --no-match-path 'test/fork/*' --report summary
+```
+
+| Check | Result |
+| --- | --- |
+| `git diff d7ce6c68 HEAD -- contracts/`, and `contracts/src` and `contracts/script` against `36d0f751` | Empty for each |
+| `forge build --force --deny warnings` | 124 files, no warning |
+| `forge test`, on the local forks of 1155 at block 13,158,143 and of 13579 at block 10,554,497 | 13 suites: 531 pass, 0 fail, 3 skipped, with the counts by suite and the three skips the author's section gives |
+| The eleven gas tests alone | 11 pass. The 27 rows of "Measures" are equal in their five gas columns, and the heaviest test uses 507,341,538 gas |
+| `forge coverage` | 359 pass. `src/QuestVoteEnforcer.sol` 100%: lines 246/246, statements 321/321, branches 54/54, functions 46/46. Run under coverage, the eleven skip themselves |
+| `NodeInterface.gasEstimateL1Component` on 1155's public node, asked at block 13,161,342 for the data of the 27 transactions | The 27 figures of the column "Posting the data" |
+| The app's own text of `intrinsicGas`, `callReserve`, `buildHandleOpsCall` and of the sum of `buildVotesCall`, taken from git at `d7ce6c68` and run by node on the data of the 27 transactions the suite sends | 27 checked, 0 differ ("The app's sums") |
+| The author's ten mutants, on a copy | Each fails the tests the author's table names, on the message it names |
+| Twelve more mutants of the suite's copies of the app's sums, and two probes of the verification limit, on a copy | "The mutants" |
+| Probes of the state measured, on a copy: the vault's epoch, the stakes an entry holds, an expiry on every link, the links' domain | "The state measured" |
+| ADR 0190's four figures the suite does not keep, on a copy | Each reproduced ("The section's figures") |
+| An `eth_call` on 1155's public node, to an address given for the call the code of a gauge that returns the gas left, at block 13,162,922, where the node throttled the run after two of its three cases, and at block 13,186,457 | The code sees its gas less about ten elevenths of what `gasEstimateL1Component` answers for the same call (N-12) |
+| `forge fmt --check`, on copies of the two files | No line of the range would change. Two older lines of `MainnetLaunch.fork.t.sol` would (`:1101`, `:1103`) |
+
+Not run: the app's five checks, the last row of the author's Runs table, since the author was
+editing TypeScript in this worktree. Slither and the storage layout check did not run again: no
+source changes, and the layout check passed on the same source in the pass of
+`36d0f751..8d9b2bcd`, which the log of pull request #110's branch holds.
+
+### The eleven tests
+
+Each test does what its row of the author's table says. Nine of them, for each of their votes,
+search the least call gas limit, assert that the app gives at least that, search the least gas of
+a `handleOps` transaction that casts the app's operation, send that operation in a transaction of
+the gas the app's sum gives, and assert that it lands, that the operation succeeds and that the
+stakes are placed. The two others do otherwise, as their rows say.
+
+- **Nothing passes vacuously.** A search in which no gas fails stops the test: with the limit
+  ignored all eleven fail on "the vote passes whatever its gas", and with `handleOps` given no gas
+  of its own the nine that send fail on "the transaction casts the vote whatever its gas". Without
+  its isolate line a test fails at its first step, on "a call is not given its gas less its
+  data's".
+- **A cast is checked on what it leaves.** Each starts from a state in which the owner holds no
+  stake on the entry, most of them on a copy of the fork: the owner's shares after it are that
+  cast's. For a delegated or relayed voice the leaf is read as used, but in the three single votes
+  of each of the two older tests, as the author's section says.
+- **`test_Launch_TheLargestVoiceAgainstIsNotCastUnderTheGasTheAppGivesIt`** does not read why the
+  operation failed. It does not need to: its search first casts the same vote under a larger
+  limit, so the limit is the only difference.
+- **`test_Launch_AVoteThatPassesTheAppsRunUnderItsLimitIsCast`** casts nothing. It compares two
+  searched limits, the operation's and the run's, as its row says. Its name gives the consequence:
+  the run needs no less than the operation, by about 3,900 here, where a search ends within 1,000,
+  so a limit that passes the run passes as an operation.
+- **`test_Launch_TheVaultsFirstDepositOfAnEpochFitsTheGasTheAppGivesIt`** measures the state it
+  names for both its votes: every probe and the cast run on copies of the fork, so each is the
+  vault's first deposit after the 60 days.
+
+The "From" column is right: two tests are `2005c120`'s, five `a5191172`'s, and four are new in
+`35685cd4`.
+
+### The helpers
+
+- **`_appsOperation`** builds the one operation through `_signedOp`: the delegation account as
+  sender, its nonce, no init code, the redemption as its call, 300,000 and the call gas as its two
+  limits, 60,000 of pre-verification gas, no fee, no paymaster, signed by the key. Its second
+  result is the app's sum for that operation's `handleOps` data.
+- **`_handleOpsUnder`** sends that data from the key with the transaction's gas less 21,000, which
+  forge adds back in isolate mode. It tells a transaction the EntryPoint reverts from one that
+  lands with a failed operation, and returns the revert data of either.
+- **`_castAsTheAppSendsIt`** searches, then sends with the app's gas, and asserts both `landed`
+  and `success`. The send is not on a copy: each caller makes its own.
+- **`_leastTransactionGas`** halves between the call's limit alone and what the app sends, sends
+  neither bound, and stops the test when no probe failed. The gas the app sends is then sent by
+  the caller, so the upper bound is checked too. With `_castsUnder` asking only that the
+  transaction lands, every figure is the same: on these cases the threshold is the EntryPoint's
+  own refusal to start a call it cannot give its whole limit, as the author's section says.
+- **`_leastGasThat`** asserts that the vote passes under its upper bound before it halves, and
+  that some limit failed after. A figure is at most 1,000 above the true least.
+- **`givesItsMemoryBack`** puts the free memory pointer back after the function. It is on three
+  functions only, `_castsUnder`, `_passesUnder` and `_passesTheAppsRunUnder`, each of which returns
+  a `bool` and keeps no reference to memory, which is the condition its comment gives.
+- **`_opUnder`, split into `_signedOp` and `_opOutcome`,** sends what it sent: the same operation,
+  the same prank, the same `handleOps`. `_opOutcome` reverts when the EntryPoint logged no
+  `UserOperationEvent`, so a missing event cannot read as a failed operation. The other fork
+  suites pass with the counts of the last pass.
+- **`_assertACallGetsItsGasLessItsDatas`** is what ties the suite to isolate mode: a call given
+  1,000,000 and its data's gas must reach the code with 1,000,000, to 1,000. Without isolate mode
+  it reaches it with 1,020,052.
+
+### The app's sums
+
+| The suite | The app, at `d7ce6c68` and unchanged at `41bae52b` | Equal |
+| --- | --- | --- |
+| `_appCallGas`, with its five constants (`:166-170`) | The sum of `buildVotesCall` and `REDEEM_BASE_GAS`, `REDEEM_GAS_PER_CHAIN`, `REDEEM_GAS_PER_LINK`, `REDEEM_GAS_PER_ENTRY`, `LINKS_IN_CHAIN_GAS` (`vote.ts:263-279`, `:300`) | Yes, for voices of the same shape, which is all the suite sends |
+| `APP_LONGEST_CHAIN` | `MAX_CHAIN_LENGTH` (`published-delegations.ts:86`) | Yes: 8, the manager link included |
+| `_dataGas`, with `TRANSACTION_GAS` | `intrinsicGas` (`user-operation.ts:67`) | Yes |
+| `_appCallReserve`, with `APP_INNER_GAS_OVERHEAD` | `callReserve` (`user-operation.ts:80`) | Yes, with the same rounding up |
+| The sum of `_appsOperation` | The gas of `buildHandleOpsCall` (`user-operation.ts:226`), with `VERIFICATION_GAS`, `PRE_VERIFICATION_GAS` and `HANDLE_OPS_OVERHEAD` (`:59-62`) | Yes |
+| `_passesTheAppsRunUnder` | `underCallGas` (`redemption.ts:121`): from the EntryPoint, on the delegation account, with the call gas and the data's intrinsic gas | Yes |
+
+Checked by a run and not by reading alone: the app's own text of the three functions of
+`user-operation.ts` and of the sum of `buildVotesCall`, cut from git at `d7ce6c68` and run by node
+on the `handleOps` data the suite sends, printed by the suite on a copy. For each of the 27
+transactions the suite's operation decodes to the sender, the beneficiary, the two limits, the
+pre-verification gas and the empty fields the app fills, `buildHandleOpsCall` encodes it to the
+same bytes, and the app's two sums give the call gas and the transaction gas of the table. That
+is the author's "Checked once", done again with the app's text.
+
+Not checked by a run: that the bytes `buildVotesCall` builds for a vote are the suite's. I compared
+the two encodings by reading. And the copies stay kept by hand, as the author's section says: a
+change of `vote.ts` or of `user-operation.ts` alone fails nothing in `contracts/`.
+
+### The section's figures
+
+- **"Measures".** My run of the eleven tests gives the 27 rows to the unit in "Least call gas",
+  "The app gives", "Least gas of the transaction", "The app sends" and "To spare". The 27 figures
+  of "Posting the data" are what the node answers at block 13,161,342. The bullets under the table
+  hold: 191,250 and 309,571 are the nearest calls, 314,995 the nearest transaction, and the three
+  figures of the last pass are within 57, 199 and 686.
+- **The voice that does not fit** needs 6,027,343 for 5,910,000, lands and fails as the section
+  says.
+- **The run under the limit** needs 500,976 for 497,069 and 5,650,390 for 5,646,484.
+- **The epoch paragraph.** The fork's epoch is 30. The two probes give the section's split: a
+  wallet that never deposited, making the vault's first deposit of an epoch, needs 1,011,718, so
+  64,453 more than 947,265, and a wallet that deposited 60 days earlier, in an epoch others
+  opened, 956,054, so 8,789 more. The two parts add up to 73,242 where the test measures 72,266:
+  one step of the search apart. The sentence "paid once an epoch, by whoever deposits first on any
+  term" did not follow from those two probes alone, since the entries of the second were created
+  in the new epoch. A third probe settles it: with the epoch opened by another wallet's deposit on
+  another term, and the measured entries created before it, the voice needs 956,054 again, and
+  5,654,296 as the largest voice.
+- **ADR 0190's figures that the suite does not keep** reproduce on a copy: 8 links all AGAINST
+  need 5,232,421 for 5,250,000 on 26 entries and 5,365,234 for 5,360,000 on 27; on the deepest
+  path 8 links need 2,479,491 for 2,500,000 on one entry and 6,212,890 for 5,910,000 on 32.
+- **The search and the test's gas.** The heaviest test uses 507,341,538 gas, as the section says.
+
+### The mutants
+
+The author's ten reproduce, each with the tests and the message its row gives. I removed the
+isolate line from the eleven tests at once, and the eleven fail at their first step. The probe of
+the verification limit reproduces too: three of the largest voices fail with
+`FailedOp(0, "AA26 over verificationGasLimit")` under 130,000 and pass under 150,000.
+
+Twelve more, on the suite's copies of the app's two sums, against the eleven tests:
+
+| Mutant | Tests that fail |
+| --- | --- |
+| Nothing for a link past the third | 5 |
+| Nothing for an entry past the first | 4 |
+| 600,000 for a voice in place of 1,000,000 | 5 |
+| No 500,000 at the base | 3 |
+| 161,000 for a link past the third | 1: the largest voice as the vault's first deposit of an epoch, 5,718,750 for 5,715,000 |
+| 162,000 for a link past the third | None |
+| 103,000 for an entry past the first | 1: the same voice, 5,718,750 for 5,693,000 |
+| 104,000 for an entry past the first | None |
+| 224,000 for a link past the third | 1: the voice that must not fit fits, 6,027,343 for 6,030,000 |
+| A search of the transaction's gas that asks only that it lands | None, and every figure is the same |
+| The transaction's sum less 300,000 | None |
+| The transaction's sum less 320,000 | 1: three of the largest voices |
+
+- **The call gas is held from both sides.** By the runs above and the arithmetic of the two rows
+  that bind, the largest voice in the vault's costliest state holds the link's term at 161,750 or
+  more and the entry's at 103,831 or more, and the voice that must not fit holds the link's term
+  under 223,469 and the entry's under 113,786. Without that last test nothing would hold the
+  formula from above.
+- **The transaction's sum is held from below only, and loosely:** the suite passes with a sum
+  300,000 lower, more than the three terms the author's section gives as not pinned add up to.
+  Nothing holds it from above.
+
+### The state measured (N-10, N-11, N-12)
+
+The author's "The state measured" is right in what it says. Four things it does not say, or says
+loosely.
+
+**The links' domain.** Every delegation and relay of the gas tests is signed on every quest, at
+depth 8, which the section does not say. It does not matter: with every link on the DAO, or on
+quest 1 alone at depth 0, the tests pass and no least call gas moves by more than 3,906, four
+steps of the search (two probes on a copy, the second on the nine tests that vote on quest 1).
+
+**An expiry (N-10).** No link of the suite carries one. The app builds the framework's
+`TimestampEnforcer` as a second caveat when it is given an expiry, keeps it when a delegation is
+signed again, and accepts one on every link below the manager link. The pages sign none today.
+With an expiry on every such link, on a copy, the eleven tests pass and a link costs more:
+
+| Vote, an expiry on every link below the manager link | Least call gas | Without the expiries | The app gives |
+| --- | --- | --- | --- |
+| A delegated vote, 2 links | 776,366 | 753,906 | 1,500,000 |
+| 1 voice, 3 links, 1 entry | 988,281 | 947,265 | 1,500,000 |
+| 1 voice, 8 links, 1 entry | 2,051,757 | 1,914,062 | 2,500,000 |
+| 1 voice, 8 links, 32 entries | 5,793,944 | 5,646,484 | 5,910,000 |
+| The vault's first deposit of an epoch: 8 links, 32 entries | 5,866,210 | 5,718,750 | 5,910,000 |
+| 8 hops: 8 owners' voices, relayed | 8,069,335 | 7,756,835 | 8,500,000 |
+| 3 voices, 8 links, 32 entries | 15,354,491 | 14,911,132 | 16,730,000 |
+
+An expiry adds about 19,700 to 22,500 to a link. A link past the third then costs about 212,700
+on one entry, where the app adds 200,000 and the suite measures 193,400. The nearest call keeps
+43,790 where the table's keeps 191,250. The voice of 8 links all AGAINST fits on 20 entries, with
+4,582,031 for 4,590,000, and not on 21, with 4,714,843 for 4,700,000, where ADR 0190 puts the edge
+at 27. Every transaction is still cast under what the app sends.
+
+**"The first stake on its entry, the costlier one" (N-11).** What costs is the wallet's first
+stake on the entry. With another wallet's stake already on the entry, no figure of the longer
+chains moves. With a stake of the owner already on it, a voice needs about 58,000 less: 888,671
+for 947,265 with 3 links, 1,856,444 for 1,914,062 with 8. The suite's wallets hold no position,
+so it measures the costlier state and its figures stand.
+
+**The posting gas in a call (N-12).** The author's section says nothing checks on a live chain
+that the node charges what it estimates. For an `eth_call` this pass does. On 1155's public node
+a call given its data's gas and 1,000,000 more reaches the code with 1,109 less than that
+1,000,000 when it carries no data, 8,742 less with the own vote's `handleOps` data and 34,611
+less with the largest voice's, where `gasEstimateL1Component` answers 1,228, 9,625 and 38,063 for
+the same calls: about ten elevenths each time. The first and the third were read on both days and
+gave the same figures; the second on 2026-12-30 only, the node having throttled the first run. A
+mined transaction was not checked: none was sent.
+
+Not looked at: the chains a member's agent redeems (ADR 0102). The gas tests build none, and I
+did not read how the app gives such a vote its gas.
+
+### N-2's five asks
+
+| The ask | Answered |
+| --- | --- |
+| Cast `depositBatch` | Yes. Every voice of the eleven tests is one `depositBatch`, built as `depositExecution` builds it, by reading |
+| Cast each vote once at the app's limits | Yes. Each vote that fits is cast under the app's two limits, and the one that does not is sent and read as failed |
+| A case that calls `handleOps` with the gas the app sends | Yes. Every cast is one. Two tests carry eight owners' voices in one operation, the number N-1 names, on a quest and on the deepest path, and one carries three of the largest voices |
+| Say which state is measured | Yes, in "The state measured", with two gaps: it names no expiry (N-10), and its costlier stake is the wallet's first, not the entry's (N-11). It does not say on which domain the links are signed, which changes nothing |
+| Change the constants in the commit that changes the app's | Yes for this change: `a5191172` moves the app's call gas and the suite's copy together, and the app's own text gives the suite's figures. Nothing enforces it for the next change |
+
+N-1's fix is the app's (`a1b84111`) and is not reviewed here. Its sum is the one the suite copies
+and the app's text gives: it casts every vote of the table, eight owners' voices included, with
+314,995 to spare at the least.
+
+### `DelegationFork.sol` and `CONTRIBUTORS.md`
+
+The split of `_opUnder` is a refactor with no change of what is sent ("The helpers"), and the
+60,000 it names is the app's `PRE_VERIFICATION_GAS`. The new paragraph of `CONTRIBUTORS.md` is
+right by git: `a5191172` and `35685cd4` are Wieedze's, and each trailer names chenyiheng162-byte
+and Claude. Its new row matches the two reviews of pull request #111 as the last pass read them;
+I did not read them again.
+
+### Threat model (security.md), for this change
+
+- **Reentrancy, access control, integer arithmetic, input validation, front-running and MEV,
+  signature replay, oracles, DoS, events:** unchanged. No file under `src/` or `script/` differs
+  from `36d0f751`'s, so the bytecode is the one that pass reviewed and every item of it stands.
+  The two bounds the contract sets on a vote, 32 entries a call and 8 hops a path, are the ones
+  the tests measure at.
+- **Upgradeability:** no storage change and no change of the deploy path or of the Safe's batch.
+- **Operational security:** the range adds no variable to `.env.example`, and commits no key and
+  no RPC URL that holds one. The suite reads its two RPCs from the environment.
+
+### Gas
+
+"The section's figures" and "The state measured". No source changes, so the sizes and the gas
+report of the pass of `36d0f751` stand.
+
+### Code maturity
+
+Not scored again. Testing: the launch suite's gas tests go from two to eleven, each vote is now
+cast in the transaction the app sends, and of the 22 mutants of this pass and of the author's
+section 15 are killed. The seven that survive are the three terms the author's section gives as
+not pinned, three I chose inside the margins to find them, and one that these cases cannot tell
+from the original.
+
+### Findings of this pass
+
+| ID | Severity | Location | Failure scenario | Fix |
+| --- | --- | --- | --- | --- |
+| N-10 | Low | `test/fork/MainnetLaunch.fork.t.sol:527-570` (`_delegateOnTree` and `_relayOnTree`, one caveat a link); `contracts/SECURITY_REVIEW.md:5818-5819` ("The votes"); in the app, `packages/core/src/delegation/delegations.ts:139-142`, `chain-verification.ts:170-178` and `follow.ts:269-298` | A member's voice travels through links that carry an expiry, the framework's `TimestampEnforcer` as a second caveat. The app builds it when it is given an expiry, keeps it when a delegation is signed again and accepts it on every link below the manager link; the pages sign none today. The suite's links carry the enforcer's caveat alone and the section does not name the state, so no figure of "Measures" covers it. On a copy, with an expiry on every such link: a link past the third costs about 212,700 where the app adds 200,000, the largest voice in the vault's costliest state keeps 43,790 of 5,910,000 where the table's row keeps 191,250, and the voice of 8 links all AGAINST stops fitting at 21 entries where ADR 0190 says 27. Nothing is lost: the app's run under the limit refuses a vote that does not fit and sends nothing. But "the largest voice that fits" is not the costliest the app accepts, and the suite would pass while the formula fell short of a voice with expiries | Name the state in the next section. Then add the case, an expiry on every link of the largest voice in the vault's costliest state, or decide in an ADR that the formula is measured without expiries and say what the app does with such a voice |
+| N-11 | Info | `test/fork/MainnetLaunch.fork.t.sol:1516-1517`; `contracts/SECURITY_REVIEW.md:5815-5816` ("The wallets and the entries"); ADR 0190, "Measures" | "The first stake on its entries, the costlier one" names the wrong state. On a copy, another wallet's stake already on the entry moves no figure, and a stake of the owner already on it lowers each by about 58,000. A reader who trusts the sentence expects a voice on an entry others staked on to cost less, and it does not. The suite's wallets hold no position, so its figures are the costlier ones and stand | The test's comment and the next section say "the wallet's first stake on each entry". ADR 0190 is accepted and is not edited: this row records it |
+| N-12 | Info | `test/fork/MainnetLaunch.fork.t.sol:2247-2267` (`_assertTheAppsRunNeedsALittleMore`, "at most 10,000 more") and `:1660-1664`; `contracts/SECURITY_REVIEW.md:5902-5914` ("The gas of posting the data") and `:5974-5975` (the Open list's voice AGAINST) | On 1155's public node an `eth_call` reaches the code with its gas less about ten elevenths of what `gasEstimateL1Component` answers for it ("The state measured"). Three things follow. ADR 0190's sentence, that the node takes the posting gas out of the gas of a call, holds by measure. The column "Posting the data" is the node's estimate, about a tenth above what these calls lost. And the app's run under the limit, an `eth_call`, refuses on 1155 a vote within about 4,000 plus that part of its limit: about 37,000 for the largest voice, by arithmetic from ADR 0190's estimate of 36,756 for that call, where the test asserts at most 10,000 on a fork. By the same arithmetic, not run, and at the fees of these two days, the voice of 8 links all AGAINST is refused there from 26 entries, where it has 17,579 to spare, and not from 27. Such a vote is refused, never lost | None needed. The test's comment or the next section can say that the 10,000 is the fork's figure, and the Open list that its edge is the fork's |
+
+N-2 is answered ("N-2's five asks"). N-1 is the app's and its fix is on this branch. N-8 and N-9
+are in the pass of `36d0f751..8d9b2bcd`, in the log of pull request #110's branch, which is why
+this pass's ids start at N-10. N-5 and N-6 stay open. The findings of earlier passes are untouched.
+
+### Verdict
+
+**PASS** for the `contracts/` changes of pull request #111 at `d7ce6c68`. They change no source
+and no script: the bytecode, the storage and the Safe's batch are those of the pass of `36d0f751`.
+The eleven tests assert what they name, each vote is cast in the transaction the app's own code
+would send, and every figure of the author's section that I ran is its own. N-10 should be
+answered before the suite is relied on for a voice whose links carry an expiry. N-11 and N-12 are
+optional. Before the Safe signs, the conditions of the passes above stand: the deployed mode
+passes from the reviewed commit on a fork taken after the real deployment and before the Safe's
+batch, with `--no-storage-caching` wherever a private fork was created again at the same block,
+the `safeTxHash` it prints at the Safe's nonce matches Den's and the signing device's, and the
+user confirms each write in the session, as every mainnet write needs.
+
+### Open
+
+The first item of the Open list of the author's section, a `contract-reviewer` pass of these
+tests and of the test of `c39a1e64`, is this section for these tests. The pass of `c39a1e64`'s
+test is in the log of pull request #110's branch. That list is not edited: this one follows it.
+
+- [ ] N-10: name the state, then add the case or decide it in an ADR.
+- [ ] N-11 and N-12, optional.
+- [ ] The 150,000, the 60,000 and the 10,000 of the transaction's sum are pinned by no case: the
+      suite passes with a sum 300,000 lower.
+- [ ] The app's sum does not count the gas of posting the data on 1155. ADR 0190 leaves it
+      undecided.
+- [ ] One voice does not fit the call gas of ADR 0190: 8 links on 27 entries or more, all AGAINST,
+      on the fork; from 26 on 1155 by the arithmetic of N-12, and from 21 with an expiry on every
+      link (N-10). The app refuses it before it sends anything.
+- [ ] On the deepest path the suite measures chains of up to three links: the app votes on quests
+      only (ADR 0190).
+- [ ] The suite's sums are copies kept by hand. A test that reads both sides would tie them.
+- [ ] The app's five checks on this branch, which this pass did not run.
 - [ ] N-5, at the next change of the source, and N-6, on pull request #112.
 - [ ] Before the Safe signs, the conditions of the passes above stand.

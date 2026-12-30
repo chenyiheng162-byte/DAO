@@ -19,6 +19,7 @@ import {
   questVoteEnforcerAbi,
   type AccountPredicates,
 } from "./quest-vote-enforcer";
+import { isTheContractsAnswer } from "./read-failure";
 
 /**
  * The manifest of a `QuestVoteEnforcer` deployment, written from the
@@ -274,6 +275,8 @@ export async function readDeployedEnforcer(
     client
       .readContract({ ...proxy, functionName: "IS_DOMAIN_OF_ID" })
       .catch((cause: unknown) => {
+        // a node or a network that fails says nothing of the enforcer: its own error stands
+        if (!isTheContractsAnswer(cause)) throw cause;
         throw new Error(
           `Could not read IS_DOMAIN_OF_ID() at ${broadcast.proxy}: only an enforcer v3 has it (ADR 0163)`,
           { cause },

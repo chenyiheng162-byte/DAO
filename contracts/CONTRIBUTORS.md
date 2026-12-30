@@ -5,7 +5,9 @@ This file records who shaped each version of `QuestVoteEnforcer` deployed on Int
 in `packages/core/deployments/1155.json` ([spec ADR 0127](../spec/adr/0127-the-enforcers-graph-and-manifest-have-scripts-of-their-own.md)),
 holds this file as it was written for that deployment
 ([spec ADR 0149](../spec/adr/0149-the-deployed-commit-names-who-shaped-the-enforcer.md)). Each line links
-to the work it credits.
+to the work it credits. The repository holds no `1155.json` from v2's retirement until v3 is
+deployed ([spec ADR 0163](../spec/adr/0163-the-quests-open-on-a-new-v3-proxy-and-the-v2-proxy-is-retired.md)):
+v2's commit is named in its section below.
 
 ## The enforcer v3
 
