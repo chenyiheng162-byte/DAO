@@ -660,6 +660,23 @@ contract QuestVoteEnforcerTest is Test {
         );
     }
 
+    /// With two terms nobody created, the error names the one `initialize` reads first: the DAO, the
+    /// collection, `is domain of`, `best of`, `is subdomain of`, `starts_on`, then `ends_on`. A failed
+    /// deployment names one id, and this is the one.
+    function test_RevertWhen_InitializeTwoTermsAreNotCreated_NamesTheFirstItReads() public {
+        bytes32[7] memory inOrder = [dao, collection, isDomainOf, bestOf, subdomainOf, startsOn, endsOn];
+        for (uint256 i; i + 1 < inOrder.length; ++i) {
+            vault.setTermCreated(inOrder[i], false);
+            vault.setTermCreated(inOrder[i + 1], false);
+            _expectDeployRevert(
+                _initData(_config(), enforcerOwner, _admins1(admin)),
+                abi.encodeWithSelector(QuestVoteEnforcer.TermNotCreated.selector, inOrder[i])
+            );
+            vault.setTermCreated(inOrder[i], true);
+            vault.setTermCreated(inOrder[i + 1], true);
+        }
+    }
+
     function test_RevertWhen_InitializeHasTooManyAdmins() public {
         uint256 max = enforcer.MAX_INITIAL_ADMINS();
         address[] memory list = new address[](max + 1);
