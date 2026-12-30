@@ -197,7 +197,7 @@ if (foreign.length)
       .map(({ sender, approval }) => `${sender} (${approval})`)
       .join(
         ", ",
-      )} act for it on the MultiVault, so a schedule or a link the Safe holds may not be its own: the Safe takes each approval back with approve(account, 0), checks what it holds, then this script runs again`,
+      )} act for it on the MultiVault: an account approved for deposits may have scheduled or filed in the Safe's name, and one approved for redemptions may have withdrawn its schedule. The Safe takes each approval back with approve(account, 0), checks what it holds, then this script runs again`,
   );
 const takenBack = approvals.filter(({ approval }) => approval === "none");
 if (takenBack.length)

@@ -1,8 +1,8 @@
 # 0199. The deploy script refuses two settings with one term id
 
 **Status:** Accepted (Claude, 2026-12-30), on the reviewer's recommendation for finding P-1,
-after the user asked for the finding to be fixed; reported to the user with the alternative of a
-check in `initialize`
+after the user asked whether the finding could be fixed; reported to the user with the alternative
+of a check in `initialize`
 **Date:** 2026-12-30
 **Extends:** 0126 (the enforcer is deployed by the Foundry script only), 0187 (`initialize` checks
 that its seven term ids are created terms)

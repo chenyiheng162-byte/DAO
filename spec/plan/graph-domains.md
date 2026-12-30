@@ -216,7 +216,8 @@ On 1155, before the quests open, each write signed by the lead developer. Nothin
    scheduling batch backs the quest's link (#113). A listed admin approves no account on the
    MultiVault but its own voting account, for deposits only, and the Safe approves none: the
    enforcer reads what an admin holds as the admin's decision, whoever deposited it. The scheduling
-   script reads the Safe's approvals before each batch and stops on one (ADR 0198).
+   script reads the Safe's approvals before each batch and stops while an account other than that
+   voting account may deposit or redeem for the Safe (ADR 0198).
 8. **The first window:** a delegated vote and a carrier's vote, live.
 
 Until the Safe's batch lands, the Safe holds none of the tree's links, so no vote passes (ADR

@@ -6424,3 +6424,52 @@ the Safe's interface, and what an approved account deposited before the approval
 - [ ] P-2 for the other listed admins of an enforcer that has some, with the watch R-8 asks for.
 - [ ] Pull request #113 changes `schedule-quest-as-safe.ts` and `safe-schedule.ts` too: the two
       changes meet when it merges.
+
+## After the task-verifier's pass of the change above: the ADRs' numbers, and four corrections (2026-12-30, spec ADRs 0198 and 0199)
+
+**Commit:** on `feat/graph-domains` after `f2c5335d` (pull request #110)
+**Author:** Claude
+**Scope:** the stop message of `packages/core/scripts/schedule-quest-as-safe.ts`, one sentence of
+the plan's launch, the status line of ADR 0199 and a note of the index. No Solidity changes.
+
+### The ADRs' numbers
+
+The two ADRs of the change above were written as 0194 and 0195, numbers that commits of the same
+morning on `feat/v3-terms`, not pushed, had taken. Before anything was pushed, they were renumbered
+0198 and 0199 in the three commits, which changed 19 lines and the two file names, and nothing
+else. The section above reads with the new numbers.
+
+### Four corrections
+
+- **The plan's step 7 and the P-2 row above said the script "stops on one" approval.** It stops
+  while an account may deposit or redeem for the Safe, other than the address `votingAccountOf`
+  gives the Safe when it is approved for deposits only. It goes on, with a printed line, when an
+  approval was taken back. The plan's sentence is corrected; the row above stands as written.
+- **The stop message named one risk for every approval,** a schedule or a link that may not be the
+  Safe's own. That is the risk of an approval for deposits. An account approved for redemptions
+  may have withdrawn the Safe's schedule, and the message now says both.
+- **ADR 0199's status said the user asked for P-1 to be fixed.** The user asked whether it could
+  be. The decision to fix it in the script is Claude's, as the status already said.
+- **The dry run above gave no dates.** The batch of 3 calls is for `--start 2027-01-04 --end
+  2027-01-10`, dates nobody scheduled, so both timestamp atoms are to create. With dates whose
+  atoms exist the batch is shorter.
+
+### Runs
+
+| Check | Result |
+| --- | --- |
+| `schedule-quest-as-safe.ts` on an anvil fork of 1155, the Safe impersonated, a third account approved for redemptions only | Stops, with the new message |
+| `bun run lint`, `format:check`, `typecheck`, `test`, `build` | Each exits 0: `packages/core` 1,220 pass and 67 skipped, `apps/web` 1,297 pass |
+| `forge test`, no RPC | 13 suites: 362 pass, 0 fail, 6 skipped (the fork suites) |
+
+The fork suites did not run again: since their runs above, the Solidity changed by the number of
+an ADR in four comments.
+
+### Open
+
+- [ ] A `contract-reviewer` pass of the change above: one started on `e55e20f4` and stopped before
+      it wrote its section.
+- [ ] The script has not run on 13579: no enforcer there answers `SUBDOMAIN_OF_ID`, which the
+      script reads first (ADRs 0161, 0168). `readApprovals` was read there.
+- [ ] The script's stop has no test of its own, as its other stops: `readApprovals` and
+      `foreignApprovals` are tested.
