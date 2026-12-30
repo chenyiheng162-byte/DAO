@@ -5756,3 +5756,253 @@ The fork suites did not run again: no source, script or fork test changes.
 - [ ] N-6, on pull request #112.
 - [ ] On pull request #111: a case that sends `handleOps` with the gas the app sends (N-2).
 - [ ] Before the Safe signs, the conditions of the passes above stand.
+
+## Reviewer pass of the test of the order of `initialize`'s checks and of the manifest tool's read of `is domain of` (2026-12-30, commit `8d9b2bcd`, spec ADRs 0163 and 0187)
+
+**Reviewed:** 2026-12-30. The runs are of 2026-12-29. Run on 2026-12-30: one more experiment on a
+copy (the kept failures), and once more `forge build --sizes`, the probe of viem and the read of
+1155's public node
+**Commit:** `8d9b2bcd` on `feat/graph-domains` (pull request #110); this section is uncommitted
+**Author of the range:** Claude, as the section above says; the commits are Wieedze's
+**Reviewer:** the `contract-reviewer` agent
+**Scope:** the diff `36d0f751..8d9b2bcd`, read whole: five commits. `ae8f67b2` holds the section of
+my last pass and nothing else. `c39a1e64` adds one test to `test/QuestVoteEnforcer.t.sol`, rewrites
+one sentence of `.env.example` and, in `packages/core`, the sentence of `ZeroTermId` with its test,
+and writes the section above. `7fdf7758` and `8d9b2bcd` change `CONTRIBUTORS.md` and one row of
+`spec/README.md`. `41ad91b3` changes the tool that writes a deployment's manifest
+(`packages/core/src/delegation/enforcer-manifest.ts`), its test and a comment of its script. No
+file under `contracts/src` or `contracts/script` changes in the range, nor `foundry.toml`, the
+remappings, the lock file, `storage-layout/` or a fork suite: `git diff` is empty for each. The
+bytecode and the Safe's batch are those the pass of `36d0f751` reviewed. "The author's section"
+below is the section above. Git was used to read only. The build, the unit suites, the coverage,
+the layout check, the launch's fork suite and the app's five checks ran in the worktree, whose tree
+was clean before and after; the mutants and the probes ran on a copy outside it. The launch suite
+ran against a local anvil the author keeps, a fork of 1155 at block 13,158,143, with
+`--no-storage-caching`. A few read-only calls went to 1155's public node. No transaction went
+anywhere, and the worktree's `contracts/` has no `.env`
+**Toolchain:** forge and anvil 1.7.1, solc 0.8.23, node 26.7.0, bun 1.3.14, viem 2.58.10
+
+The new test pins what its name says. With two terms nobody created, a deployment names the one
+`initialize` reads first, for each of the six pairs of neighbours, and six pairs of neighbours fix
+the whole order of the seven reads. Nine mutants of that order each fail this test and none of the
+358 others. The two rewritten sentences and the two documents match the code and the history. The
+three corrections of the author's section are right in what they correct. Two of its counts under
+M7 and M8 are single draws, and one sentence of my last pass, on which one of them rests, counted
+the same failures several times (N-9). The manifest tool's change does what its commit says for
+the case it targets, read on 1155's public node; one kind of node failure is still taken for the
+contract's answer (N-8). Nothing of the range reaches the contract: the build, the sizes, the
+coverage, the storage and the Safe's two hashes are those of the pass of `36d0f751`. Two findings,
+both informational.
+
+### Runs
+
+```sh
+git diff --stat 36d0f751..8d9b2bcd -- contracts/src contracts/script
+forge build --force --deny warnings
+forge build --sizes
+forge test
+forge coverage --no-match-path 'test/fork/*' --report summary
+storage-layout/check.sh
+INTUITION_MAINNET_RPC=http://127.0.0.1:8611 forge test --no-storage-caching \
+  --match-path test/fork/MainnetLaunch.fork.t.sol -vv        # and with LAUNCH_PAUSE_V2=true
+bun run typecheck && bun run lint && bun run format:check && bun run test && bun run build
+forge test --no-match-path 'test/fork/*'                     # on a copy, under each mutant
+forge test --match-path test/QuestVoteEnforcer.faults.t.sol  # on a copy, the kept failures
+```
+
+| Check | Result |
+| --- | --- |
+| `git diff 36d0f751..8d9b2bcd`, on `contracts/src`, `contracts/script`, `foundry.toml`, `remappings.txt`, `soldeer.lock`, `storage-layout/` and `test/fork/` | Empty for each |
+| `forge build --force --deny warnings` | 124 files, no warning |
+| `forge build --sizes` | `QuestVoteEnforcer`: runtime 17,531 bytes and init code 17,787, as at the last pass |
+| `forge test`, no RPC | 13 suites: 359 pass, 0 fail, 6 skipped (the fork suites) |
+| `forge coverage` | 359 pass. `src/QuestVoteEnforcer.sol` 100%: lines 246/246, statements 321/321, branches 54/54, functions 46/46 |
+| `storage-layout/check.sh` | Both baselines match |
+| `MainnetLaunch.fork.t.sol`, the local fork of 1155 at block 13,158,143 | 42 pass, 2 skipped (`LAUNCH_ENFORCER` is not set; the graph exists); the same with `LAUNCH_PAUSE_V2=true` |
+| The Safe's batch, read from those two runs | `safeTxHash 0x08c065821650e1c7d96b2ed6e2583c5844312e20a950c1e69ca4c13c3b3b67e1`, and `0x7ffdc24e4e70eb28ba88c2b476ff4cef8000bfc07207610d78ea97cd3b690728` with the pause of v2: the two hashes of the last pass |
+| Nine mutants of the order of `initialize`'s seven reads, on a copy, the unit suites in full | Each: 358 pass, 1 fails, the new test ("The test of the order") |
+| The copy without a mutant, before the nine and after M7 and M8 | 359 pass |
+| M7 and M8, on a copy, the unit suites in full, three runs each from a cache with no kept failure | 8, 7 and 8 tests fail under M7; 8, 6 and 5 under M8 (N-9) |
+| The fault suite under M7 on a copy, then the restored source on the cache M7 left, twice over | Forge keeps M7's failing sequences and replays them at the next run of M7. The restored source passes 20 of 20 on that cache, four times in all |
+| `forge fmt --check`, on a copy of `test/QuestVoteEnforcer.t.sol` | The formatter would change no line of the new test |
+| `bun run typecheck`, `lint`, `format:check`, `test`, `build` | Each exits 0: `packages/core` 1,212 pass and 67 skipped, one more than the author's row, which is the test `41ad91b3` adds; `apps/web` 1,297 pass |
+| The tool's predicate, copied, behind a real viem client, outside the worktree: eight kinds of answer over a `custom` transport, and viem's `http` transport on a local server that answers 429 and on a closed local port | Seven are told apart as the commit says. A revert a node reports as error -32000 keeps viem's own error, which says "execution reverted". The two with error -32603 are taken for the contract's answer (N-8) |
+| The same predicate behind a real viem client on 1155's public node, read-only, on both days | `IS_DOMAIN_OF_ID()` on the retired v2 proxy comes back as a revert, error 3, and is taken for the contract's answer; so is the empty answer of an address with no code. `BEST_OF_ID()` on the v2 proxy answers |
+
+Slither, the upgradeability check and the 13579 fork suites did not run again: no source, script or
+fork suite changes.
+
+### The test of the order (N-4)
+
+`test_RevertWhen_InitializeTwoTermsAreNotCreated_NamesTheFirstItReads`
+(`test/QuestVoteEnforcer.t.sol:663-678`) walks the seven ids in the order `initialize` reads them
+(`src/QuestVoteEnforcer.sol:416-426`): the DAO, the collection, `is domain of`, `best of`,
+`is subdomain of`, `starts_on`, `ends_on`. For each of the six pairs of neighbours it marks both
+terms as not created in the mock vault, expects the deployment to revert with `TermNotCreated` and
+the first of the pair, and marks both as created again.
+
+- **It checks the id, not the error alone.** `_expectDeployRevert` gives `vm.expectRevert` the whole
+  revert data. Under a mutant the failure reads "Error != expected error", with the two ids.
+- **Six pairs fix the order.** Each pair says which of two neighbours is read first, and the seven
+  reads have one order that agrees with all six.
+- **Nine mutants, on a copy, the unit suites in full:** the six swaps of two neighbouring reads,
+  three of which are the O1, O2 and O3 that passed every test at the last pass; `ends_on` read
+  first; the whole order reversed; and the DAO's read swapped with `is domain of`'s, which are not
+  neighbours. Each fails this test and nothing else. So the seven ids of the test's setup are
+  distinct, and every pair bites.
+- **It leaves the vault as it found it.** Both terms are created again before the next pair, and
+  the tests that follow deploy with every term created.
+- **What it pins is the order of the seven reads of the vault,** which is what N-4 named. The four
+  checks `initialize` makes before them (the zero addresses, the DelegationManager's code, the zero
+  ids, the count of admins) are not its subject, and this pass did not look at their order again.
+
+The author's section says "Six mutants on a copy, each swapping two neighbouring checks: each fails
+this test." Reproduced, with three more.
+
+### The two sentences and the two documents
+
+- **`.env.example`** (`:22-23`) now says the deploy script deploys v3 "with the settings it pins for
+  1155, `is domain of` among them", and that "the Safe's batch backs the tree's three links". Both
+  hold: the script pins `MAINNET_IS_DOMAIN_OF_ID` and refuses another value on 1155
+  (`script/DeployQuestVoteEnforcer.s.sol:116`, `:278`, `:315`), and the launch suite checks the
+  batch's three links.
+- **`ZeroTermId`** (`packages/core/src/delegation/revert-messages.ts:184-185`) reads "The enforcer
+  needs every term of its settings; one is zero.", which is what `initialize` refuses for each of
+  the seven ids, and `revert-messages.test.ts:137-141` pins the sentence.
+- **`CONTRIBUTORS.md`.** From the commit that wrote the v3 section to `c39a1e64`, git lists 20
+  commits on `contracts/`, three of them merges, 19 by Wieedze and one by chenyiheng162-byte, and
+  axionaut co-wrote one: the file's figures. Pull request #103's merge is dated 2026-12-28, and
+  the repository holds no `1155.json` today, as the new sentence says. What the new rows say of the
+  reviews posted on GitHub was not compared with GitHub.
+- **`spec/README.md`.** The plan's row names ADRs 0150 to 0163, 0165 to 0169 and 0186 to 0188, "of
+  which 0158 and 0165 are proposed": those two are, the others are accepted, and the plan's own
+  status line says the same.
+
+### The counts under M7 and M8 (N-3, N-9)
+
+The author's three corrections are right in what they correct: a further link does not cost more
+than the last, and the two "Killed by" cells named campaigns that do not fail. One sentence of
+mine on which the third correction rests was wrong, and two of the author's counts are single
+draws.
+
+- **The arithmetic of the first correction holds:** 746,093 less 490,234 is 255,859, and 924,804
+  less 604,491 is 320,313.
+- **My sentence.** N-3 says that M7 fails two invariants of the fault suite "in my full run and
+  two, three and three in three reruns". The three reruns ran in the copy of the full run. Forge
+  keeps a failing sequence under `cache/invariant/failures` and replays it at the next run, before
+  it draws a campaign for that invariant, and the logs of the three reruns say "Replayed invariant
+  failure" for each. The first rerun replayed the full run's two sequences, and its nine other
+  campaigns passed. The second replayed the same two, and one new campaign failed. The third
+  replayed all three. So "two, three and three" is one failure counted again at each rerun, and
+  the author's sentence "The pass's runs failed two or three invariants of the fault suite" rests
+  on it.
+- **From a cache with no kept failure,** three runs for each mutant, on a copy at this commit:
+  8, 7 and 8 tests fail under M7, and 8, 6 and 5 under M8. Seven and five of them fail at every run
+  and are the ones the author's section names: under M7 the record test, four older tests of the
+  main suite, `test_HandlerAcceptsACleanVoteOnEveryPath` and
+  `invariant_EveryVoteTheStateAllowsIsAccepted`; under M8 three tests of the main suite and the same
+  two of the fault suite. The others are further invariants of the fault suite, each on "no
+  delegated vote accepted in this run": one in two of M7's three runs, and three, one and none in
+  M8's. The author's "7 tests fail under M7 and 5 under M8, both times" is what one of my three
+  runs gave for each mutant. M8's count is no more a fixed figure than M7's, and N-3's "M8 fails
+  one invariant" was a draw too.
+- **No test of the invariant suite fails** in any of the six runs, as the author's section says.
+- **A kept failure did not fail the restored source.** Under M7 the fault suite kept two sequences
+  of one call each, one of them for an invariant that failed on "no delegated vote accepted in this
+  run". On that cache the restored source passes 20 of 20, twice: the kept call is a delegated vote
+  the state allows, and the source accepts it. A kept sequence does reach another mutant: run after
+  M7 in one copy, M8 failed an invariant on the replay of M7's sequence. Counts taken from several
+  runs in one copy add up, unless `cache/invariant` and `cache/fuzz` are removed between two runs.
+
+The author's conclusion stands for both cells: each can only say "at least one invariant of the
+fault suite".
+
+### The manifest tool (`41ad91b3`)
+
+The tool that writes a deployment's manifest stops on an enforcer that has no `IS_DOMAIN_OF_ID()`.
+It used to say "only an enforcer v3 has it" for any failure of that read. It now says so only when
+`isTheContractsAnswer` holds (`enforcer-manifest.ts:37-43`, `:293`): when viem's chain of errors
+holds a `ContractFunctionRevertedError` or a `ContractFunctionZeroDataError`. Any other failure
+keeps its own error. The tool reads the chain, writes nothing when it throws, and is no part of the
+contract.
+
+Checked behind a real viem client, which the test's fake is not:
+
+- **On 1155's public node** a read of `IS_DOMAIN_OF_ID()` on the retired v2 proxy comes back as
+  error 3, "execution reverted", which viem makes a `ContractFunctionRevertedError`: the sentence
+  stands, with the cause kept. An address with no code answers no data: the sentence stands.
+  `BEST_OF_ID()` on the same proxy answers a value. This is the case the commit targets. I did not
+  read 13579's enforcer, which the commit's message also names.
+- **Over a `custom` transport that answers as a node would,** error -32005, error -32000 "header
+  not found" and a transport that throws each keep their own error. So do, over viem's `http`
+  transport, a local server that answers 429 and a closed local port. A revert reported as error
+  -32000 with no data keeps viem's own error too, which says "execution reverted": nothing is lost.
+- **Error -32603 is taken for the contract's answer, whatever its message.** viem 2.58.10 makes a
+  `ContractFunctionRevertedError` of the JSON-RPC code for an internal error as it does of code 3
+  (N-8).
+
+The new test (`enforcer-manifest.test.ts:587-595`) gives the tool a plain `Error`, through a fake
+client that throws `ContractFunctionRevertedError` itself for a getter it lacks (`:507-511`). It
+pins the two branches of the predicate, and not viem's mapping, which is where the edge is.
+
+### Threat model (security.md), for this change
+
+- **Reentrancy, access control, integer arithmetic, input validation, front-running and MEV,
+  signature replay, oracles, DoS, events:** unchanged. No file under `src/` or `script/` changes,
+  so the bytecode is the one the pass of `36d0f751` reviewed and every item of that pass stands.
+- **Upgradeability:** no storage change: `check.sh` matches both baselines. The Safe's batch is
+  the same: the launch suite prints the two hashes of the last pass.
+- **Operational security:** the range adds no variable to `.env.example`, and commits no key and no
+  RPC URL that holds one.
+
+### Gas
+
+Not measured again: no source changes, and the sizes are the last pass's (Runs).
+
+### Code maturity
+
+Not scored again. Testing gains one unit test, 359 for 358, and the three mutants of the order that
+survived the last pass are killed: of the 39 mutants that pass ran, none survives, since a test
+added to a suite lets no mutant live that the suite killed.
+
+### Findings of this pass
+
+| ID | Severity | Location | Failure scenario | Fix |
+| --- | --- | --- | --- | --- |
+| N-8 | Info | `packages/core/src/delegation/enforcer-manifest.ts:37-43` (`isTheContractsAnswer`) and `:293`; `enforcer-manifest.test.ts:507-511` (the fake client) and `:587-595` (the new test) | At a deployment, the tool reads a v3 proxy through a node that answers the read of `IS_DOMAIN_OF_ID()` with error -32603, the JSON-RPC code for an internal error: a gateway whose upstream timed out, for one. viem 2.58.10 makes a `ContractFunctionRevertedError` of that code as it does of code 3, whatever the message says. The predicate takes the node's failure for the contract's answer, and the tool stops on "only an enforcer v3 has it", the sentence `41ad91b3` set out to keep for the contract alone. The cause is kept in the error and nothing is written: the cost is a misleading sentence at a deployment. The new test does not see it, since its fake client never passes through viem's mapping. Behind a real viem client, of the ten kinds of failure I tried, the two with code -32603 are the only ones taken for the contract's answer wrongly | Optional. In the walk, leave out a chain that holds an `InternalRpcError`. And test the predicate behind a real client over a `custom` transport, so that the test follows viem's mapping when the library changes it |
+| N-9 | Info | `contracts/SECURITY_REVIEW.md:5642` (N-3: my sentence on the reruns under M7, and "M8 fails one invariant"); `:5725-5736` and `:5746` (the author's two bullets and their row of Runs) | Counts of failing tests under M7 and M8 read as fixed figures and are not. Mine: "two, three and three in three reruns" counts the full run's kept failures again at each rerun, since forge replays a kept sequence before it draws. The author's: "fail five tests each" under M8 and "7 tests fail under M7 and 5 under M8, both times" are one outcome of several. From caches with no kept failure, three runs each give 8, 7 and 8 under M7 and 8, 6 and 5 under M8. A reader who runs a mutant again and counts another number takes the suite or the log for wrong. Nothing in the code or the tests is at fault | No change of code. This row corrects my sentence. When a count under a mutant is written down, remove `cache/invariant` and `cache/fuzz` between two runs, and give the part that fails at every run and the range of the rest. A seed in `foundry.toml` would make the counts repeatable; the author's section declines one and says why |
+
+N-4 is closed by the new test. N-7's two lines are fixed, and its third, in an accepted ADR, stays
+as recorded. N-3 is corrected by the author's section and by N-9. N-1 and N-2 are answered on pull
+request #111, whose log holds the pass of the tests N-2 asks for, not of the app's fix of N-1;
+this branch holds neither. N-5 and N-6 stay open. The findings of earlier passes are untouched.
+
+### Verdict
+
+**PASS** for `36d0f751..8d9b2bcd`. The range changes no source and no script: the bytecode, the
+storage and the Safe's batch are those of the pass of `36d0f751`, and the launch suite prints the
+same two hashes. The new test pins the order of `initialize`'s seven reads for the reason its name
+gives, and every mutant of that order I ran fails it and nothing else. The two sentences and the
+two documents match the code and the history. N-8 and N-9 are optional. Before the Safe signs, the
+conditions of the passes above stand: the deployed mode passes from the reviewed commit on a fork
+taken after the real deployment and before the Safe's batch, with `--no-storage-caching` wherever
+a private fork was created again at the same block, the `safeTxHash` it prints at the Safe's nonce
+matches Den's and the signing device's, and the user confirms each write in the session, as every
+mainnet write needs.
+
+### Open
+
+The first item of the author's list above, a `contract-reviewer` pass of the test `c39a1e64` adds,
+is this section. That list is not edited: this one follows it.
+
+- [ ] N-5, at the next change of the source.
+- [ ] At that change too, a point the task-verifier found: the NatSpec at
+      `src/QuestVoteEnforcer.sol:62` calls the member's delegation account "the owner's delegation
+      manager", a word the glossary avoids (`spec/CONTEXT.md`, "Delegation account"), and lines 21,
+      27, 71, 72 and 635 say the same. A NatSpec edit changes the metadata hash, and with it the
+      build the deployed mode checks, so it waits for a change that makes a new build anyway.
+- [ ] N-6, on pull request #112.
+- [ ] N-1 and N-2, on pull request #111 (`a1b84111`, `a5191172`, `35685cd4`): the pass of its
+      gas tests is in that branch's log, and this branch holds neither the fix nor the tests.
+- [ ] N-8 and N-9, optional.
+- [ ] Before the Safe signs, the conditions of the passes above stand.
