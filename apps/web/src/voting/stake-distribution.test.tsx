@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { toast } from "@waveso/ui/toast";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -385,6 +386,14 @@ describe("A quest's vote, planned before anything is sent (ADR 0191)", () => {
     open(held(2n * ETHER), undefined, undefined, QUEST);
     setShares(-100, 0);
   };
+  /** One step of the vote being sent, by its title: what it says is read inside it. */
+  const step = (title: RegExp) => {
+    const item = screen.getByText(title).closest("li");
+    if (!item) throw new Error(`No step ${title}`);
+    return within(item);
+  };
+  const WITHDRAWAL = /Withdraw from 1 claim/;
+  const STAKE = /Stake on 1 claim/;
   /** What was called, in order. */
   const inOrder = (plan: object) => {
     const order: string[] = [];
@@ -456,10 +465,10 @@ describe("A quest's vote, planned before anything is sent (ADR 0191)", () => {
       fireEvent.click(button("Update vote (1 flip)"));
     });
     expect(order).toEqual(["plan"]);
-    expect(screen.getByText(message)).toBeTruthy();
     // the stake is what failed, and the withdrawal was not sent
-    expect(screen.getByText("Failed")).toBeTruthy();
-    expect(screen.getByText("Not sent")).toBeTruthy();
+    expect(step(STAKE).getByText("Failed")).toBeTruthy();
+    expect(step(STAKE).getByText(message)).toBeTruthy();
+    expect(step(WITHDRAWAL).getByText("Not sent")).toBeTruthy();
   });
 
   it("sends nothing when the stake cannot be planned", async () => {
@@ -471,8 +480,57 @@ describe("A quest's vote, planned before anything is sent (ADR 0191)", () => {
     });
     expect(redeemBatch).not.toHaveBeenCalled();
     expect(depositBatch).not.toHaveBeenCalled();
-    expect(screen.getByText("HTTP request failed. Status: 429")).toBeTruthy();
-    expect(screen.getByText("Not sent")).toBeTruthy();
+    expect(step(STAKE).getByText("Failed")).toBeTruthy();
+    expect(
+      step(STAKE).getByText("HTTP request failed. Status: 429"),
+    ).toBeTruthy();
+    expect(step(WITHDRAWAL).getByText("Not sent")).toBeTruthy();
+  });
+
+  it("says it plans the stake while the withdrawal waits, then why the wallet signs", async () => {
+    let planned: (plan: object) => void = () => {};
+    prepare.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          planned = resolve;
+        }),
+    );
+    // the wallet's popup stays open
+    depositBatch.mockImplementation(() => new Promise(() => {}));
+    flip();
+    await act(async () => {
+      fireEvent.click(button("Update vote (1 flip)"));
+    });
+    expect(step(STAKE).getByText("Planning…")).toBeTruthy();
+    expect(step(WITHDRAWAL).getByText("Waiting")).toBeTruthy();
+    await act(async () => {
+      planned(BY_WALLET);
+    });
+    expect(step(WITHDRAWAL).getByText("Confirmed")).toBeTruthy();
+    expect(step(STAKE).getByText(BY_WALLET.reason)).toBeTruthy();
+  });
+
+  it("stops at a withdrawal the wallet refuses: the stake it planned is not sent", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const cast = vi.fn<() => Promise<object>>();
+    prepare.mockResolvedValue({
+      kind: "key",
+      walletReason: null,
+      carried: 0,
+      cast,
+    });
+    redeemBatch.mockRejectedValue(new Error("User rejected the request."));
+    flip();
+    await act(async () => {
+      fireEvent.click(button("Update vote (1 flip)"));
+    });
+    expect(step(WITHDRAWAL).getByText("Failed")).toBeTruthy();
+    expect(
+      step(WITHDRAWAL).getByText("User rejected the request."),
+    ).toBeTruthy();
+    expect(step(STAKE).getByText("Not sent")).toBeTruthy();
+    expect(cast).not.toHaveBeenCalled();
+    expect(depositBatch).not.toHaveBeenCalled();
   });
 
   it("names no side when the withdrawal leaves part of the stake", async () => {

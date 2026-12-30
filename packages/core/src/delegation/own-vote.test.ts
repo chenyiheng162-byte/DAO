@@ -3,8 +3,6 @@ import { ExecutionMode } from "@metamask/smart-accounts-kit";
 import { decodePermissionContexts } from "@metamask/smart-accounts-kit/utils";
 import {
   BaseError,
-  ContractFunctionExecutionError,
-  ContractFunctionRevertedError,
   createWalletClient,
   custom,
   decodeAbiParameters,
@@ -28,6 +26,7 @@ import { privateKeyToAccount } from "viem/accounts";
 import { describe, expect, it, vi } from "vitest";
 
 import { multivaultV2Abi } from "../intuition/abi";
+import { failedRead } from "../test/failed-read";
 import type { ManagerLinkReader } from "./active-manager";
 import {
   deriveDelegationAccount,
@@ -522,15 +521,11 @@ describe("planOwnVote: lines no path can cast", () => {
 });
 
 /** The read of an enforcer that has no tree: the getter is not there, so the call reverts. */
-const noTree = () =>
-  new ContractFunctionExecutionError(
-    new ContractFunctionRevertedError({
-      abi: [],
-      functionName: "IS_DOMAIN_OF_ID",
-      message: "execution reverted",
-    }),
-    { abi: [], functionName: "IS_DOMAIN_OF_ID" },
-  );
+const noTree = () => failedRead({ reverts: "0x" });
+
+/** A node's internal error on that read. viem gives it the error of a revert. */
+const nodeFails = () =>
+  failedRead({ error: { code: -32603, message: "Internal error" } });
 
 describe("planOwnVote: the path up to the DAO is read only when the key casts (ADR 0191)", () => {
   /** A path the planner reads itself, with the reads it made. */
@@ -586,7 +581,7 @@ describe("planOwnVote: the path up to the DAO is read only when the key casts (A
   it("no-vote-path: the enforcer cannot give it, so the wallet votes the same lines", async () => {
     const { ctx } = await world();
     const votePath = async () => {
-      throw noTree();
+      throw await noTree();
     };
     expect(await plan(ctx, ENTRIES, { votePath })).toEqual({
       kind: "wallet",
@@ -599,12 +594,11 @@ describe("planOwnVote: the path up to the DAO is read only when the key casts (A
 
   it("keeps a node's own failure, which says nothing of the enforcer", async () => {
     const { ctx } = await world();
+    const failure = await nodeFails();
     const votePath = async () => {
-      throw new Error("HTTP request failed. Status: 429");
+      throw failure;
     };
-    await expect(plan(ctx, ENTRIES, { votePath })).rejects.toThrow(
-      "HTTP request failed. Status: 429",
-    );
+    await expect(plan(ctx, ENTRIES, { votePath })).rejects.toBe(failure);
   });
 });
 

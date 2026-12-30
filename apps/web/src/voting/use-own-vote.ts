@@ -47,8 +47,10 @@ import { QUEST_ADMINS } from "@/lib/constants";
  * vote). A key too low on gas asks for a top-up first; any other reason the
  * key cannot vote hands the vote to the wallet with one line saying why; a
  * line the vault would refuse blocks the own part whole. The plan can be
- * made before the vote's withdrawals are sent (`prepare`'s `withdrawnFirst`),
- * and it reads the path up to the DAO only for a vote the key casts (ADR 0191).
+ * made before the vote's withdrawals are sent (`prepare`'s `withdrawnFirst`).
+ * It reads the path up to the DAO last, once nothing else hands the vote to
+ * the wallet; a carrier's plan reads it whoever casts its own lines, for the
+ * voices it carries (ADR 0191).
  */
 
 /** Why the wallet signs the vote instead of the key, in one line (ADR 0070). */
