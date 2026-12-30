@@ -22,6 +22,7 @@ import {
   buildFundCall,
   buildWithdrawBudgetUserOp,
   deriveVotingAccount,
+  readApprovals,
   readVotingAccountState,
   setupStep,
   type VotingAccountState,
@@ -282,5 +283,74 @@ describe("readVotingAccountState", () => {
       });
       expect(state.approval).toBe(approval);
     }
+  });
+});
+
+describe("readApprovals", () => {
+  const A: Address = "0xaAaAaAaaAaAaAaaAaAAAAAAAAaaaAaAaAaaAaaAa";
+  const B: Address = "0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB";
+  const C: Address = "0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC";
+  /** The vault's approval logs for one receiver, as a node returns them. */
+  const approvalLogs = (
+    logs: [
+      sender: Address,
+      approvalType: number,
+      block: bigint,
+      index: number,
+    ][],
+  ) => {
+    const getLogs = vi.fn<() => Promise<unknown[]>>(async () =>
+      logs.map(([sender, approvalType, blockNumber, logIndex]) => ({
+        blockNumber,
+        logIndex,
+        args: { sender, receiver: WALLET, approvalType },
+      })),
+    );
+    return {
+      client: { getLogs } as unknown as PublicClient, // the one method the read calls
+      getLogs,
+    };
+  };
+
+  it("lists every account the receiver named, each with its approval in force", async () => {
+    const { client } = approvalLogs([
+      [A, 1, 10n, 0],
+      [B, 3, 11n, 0],
+      [A, 0, 12n, 0],
+      [C, 2, 12n, 1],
+    ]);
+    expect(
+      await readApprovals(client, { receiver: WALLET, multivault: MULTIVAULT }),
+    ).toEqual([
+      { sender: A, approval: "none" },
+      { sender: B, approval: "both" },
+      { sender: C, approval: "redemption" },
+    ]);
+  });
+
+  it("reads the vault from its first block, for this receiver and any sender", async () => {
+    const { client, getLogs } = approvalLogs([]);
+    expect(
+      await readApprovals(client, { receiver: WALLET, multivault: MULTIVAULT }),
+    ).toEqual([]);
+    expect(getLogs).toHaveBeenCalledWith(
+      expect.objectContaining({
+        address: MULTIVAULT,
+        args: { receiver: WALLET },
+        fromBlock: 0n,
+        toBlock: "latest",
+      }),
+    );
+  });
+
+  it("takes the last log of a pair by its place in the chain, whatever order the node answers in", async () => {
+    const { client } = approvalLogs([
+      [A, 0, 12n, 3],
+      [A, 1, 12n, 7],
+      [A, 3, 9n, 0],
+    ]);
+    expect(
+      await readApprovals(client, { receiver: WALLET, multivault: MULTIVAULT }),
+    ).toEqual([{ sender: A, approval: "deposit" }]);
   });
 });

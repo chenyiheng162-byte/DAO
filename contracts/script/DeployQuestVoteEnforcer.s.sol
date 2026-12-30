@@ -61,6 +61,11 @@ contract DeployQuestVoteEnforcer is Script {
     /// @notice `MULTIVAULT_ADDRESS`, the DelegationManager, or `SAFE_ADDRESS` on mainnet, holds no
     ///         code on this chain.
     error NoCodeAt(address account);
+    /// @notice Two deployment term ids are the same term (spec ADR 0199).
+    /// @param first The earlier of the two settings in the order of `Config`, by its variable.
+    /// @param second The later one, by its variable.
+    /// @param termId The id both carry.
+    error SameTermId(string first, string second, bytes32 termId);
     /// @notice A deployment term id is not a created atom on the vault.
     error NotAnAtom(string name, bytes32 termId);
     /// @notice A deployment term id is not a created triple on the vault (an atom, a counter-triple
@@ -199,6 +204,9 @@ contract DeployQuestVoteEnforcer is Script {
         if (block.chainid != expectedChainId) revert WrongChain(expectedChainId, block.chainid);
         // Before any read of the chain, so a wrong setting is named for what it is.
         if (block.chainid == MAINNET_CHAIN_ID) _checkMainnetSettings(config, safe, admins);
+        // `initialize` accepts one id twice, and the enforcer tells its claims apart by their
+        // predicate alone (spec ADR 0199).
+        _checkDistinctTermIds(config);
         IMultiVault vault = config.multiVault;
         if (address(vault).code.length == 0) revert NoCodeAt(address(vault));
         // `isAtom` also refuses triple ids and unknown ids.
@@ -319,6 +327,35 @@ contract DeployQuestVoteEnforcer is Script {
         if (config.delegateCloses != pinned.delegateCloses) revert NotTheMainnetValue("DELEGATE_CLOSES");
         if (safe != MAINNET_SAFE) revert NotTheMainnetValue("SAFE_ADDRESS");
         if (admins.length != 1 || admins[0] != MAINNET_SAFE) revert NotTheMainnetValue("QUEST_ADMIN_ADDRESSES");
+    }
+
+    /// @dev The seven term ids two by two, in the order of `Config`: 21 comparisons. With one id for
+    ///      two predicates, the claims the enforcer reads under each are one triple, so shares an
+    ///      admin holds for one reason count for the other (SECURITY_REVIEW P-1).
+    function _checkDistinctTermIds(QuestVoteEnforcer.Config memory config) private pure {
+        string[7] memory names = [
+            string("DAO_TERM_ID"),
+            "COLLECTION_TERM_ID",
+            "BEST_OF_TERM_ID",
+            "SUBDOMAIN_OF_TERM_ID",
+            "IS_DOMAIN_OF_TERM_ID",
+            "STARTS_ON_TERM_ID",
+            "ENDS_ON_TERM_ID"
+        ];
+        bytes32[7] memory ids = [
+            config.daoId,
+            config.collectionId,
+            config.bestOfId,
+            config.subdomainOfId,
+            config.isDomainOfId,
+            config.startsOnId,
+            config.endsOnId
+        ];
+        for (uint256 i; i < ids.length; ++i) {
+            for (uint256 j = i + 1; j < ids.length; ++j) {
+                if (ids[i] == ids[j]) revert SameTermId(names[i], names[j], ids[i]);
+            }
+        }
     }
 
     /// @dev Code alone does not make a Safe: a wallet upgraded with EIP-7702 has code too, its
