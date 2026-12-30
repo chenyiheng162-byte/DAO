@@ -1,4 +1,7 @@
 import {
+  BaseError,
+  ContractFunctionRevertedError,
+  ContractFunctionZeroDataError,
   getAddress,
   isAddressEqual,
   keccak256,
@@ -26,6 +29,18 @@ import {
  * `contracts/script/DeployQuestVoteEnforcer.s.sol` names what it created, the
  * chain says what those contracts hold, and nothing is copied by hand.
  */
+
+/**
+ * Whether a failed read is the contract's own answer, a revert or no data at
+ * all, and not a failure of the node or of the network.
+ */
+const isTheContractsAnswer = (error: unknown): boolean =>
+  error instanceof BaseError &&
+  error.walk(
+    (e) =>
+      e instanceof ContractFunctionRevertedError ||
+      e instanceof ContractFunctionZeroDataError,
+  ) !== null;
 
 /** The Timelock's delay the deploy script sets on every chain (ADR 0132). */
 const LAUNCH_DELAY = 0n;
@@ -274,6 +289,8 @@ export async function readDeployedEnforcer(
     client
       .readContract({ ...proxy, functionName: "IS_DOMAIN_OF_ID" })
       .catch((cause: unknown) => {
+        // a node or a network that fails says nothing of the enforcer: its own error stands
+        if (!isTheContractsAnswer(cause)) throw cause;
         throw new Error(
           `Could not read IS_DOMAIN_OF_ID() at ${broadcast.proxy}: only an enforcer v3 has it (ADR 0163)`,
           { cause },
