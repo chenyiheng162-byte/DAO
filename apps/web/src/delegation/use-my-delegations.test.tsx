@@ -11,6 +11,7 @@ import {
   type QuestVoteEnforcerConfig,
 } from "@intuition-box/core/delegation/quest-vote-enforcer";
 import { INTUITION } from "@intuition-box/core/intuition/network";
+import { failedRead } from "@intuition-box/core/test/failed-read";
 import {
   CHAIN,
   DAO,
@@ -387,6 +388,48 @@ describe("useMyDelegations: the delegations a wallet gives (spec/plan/profile.md
     ).toEqual([TREE_TERMS_LENGTH]);
   });
 
+  it("saves nothing when the enforcer can’t read the terms: nothing sent, nothing shared (ADR 0195)", async () => {
+    await funded();
+    const reverted = await failedRead({ reverts: "0x" });
+    net.reads.getTermsInfo = () => {
+      throw reverted;
+    };
+    const { result } = await loaded();
+    await expect(
+      result.current.save({
+        total: parseEther("1"),
+        rows: [
+          {
+            delegate: DELEGATE.address,
+            percent: 100,
+            domainId: config.collectionId,
+          },
+        ],
+      }),
+    ).rejects.toThrow(
+      "Delegation is not available on this network yet: your wallet can still vote",
+    );
+    expect(net.sent).toEqual([]);
+    expect(pinnedPublications()).toEqual([]);
+  });
+
+  it("still takes a voice back when the enforcer can’t read the terms: a save that signs nothing asks nothing (ADR 0195)", async () => {
+    await funded();
+    await publishDelegation(config, OWNER, DELEGATE.address);
+    const reverted = await failedRead({ reverts: "0x" });
+    net.reads.getTermsInfo = () => {
+      throw reverted;
+    };
+    const { result } = await loaded();
+    await act(async () => {
+      expect(await result.current.save({ total: 0n, rows: [] })).toEqual({
+        kind: "saved",
+      });
+    });
+    expect(net.sent.map((s) => s.to)).toEqual([FRAMEWORK.entryPoint]);
+    expect(net.senders).toEqual(["key"]);
+  });
+
   it("refuses a delegation that would close a loop", async () => {
     await funded();
     await publishDelegation(config, OTHER, OWNER.address);
@@ -722,6 +765,40 @@ describe("useMyDelegations: passing on the voices the wallet carries (ADR 0017)"
     expect(
       pinnedRelays().filter((p) => p.delegation.authority === trap.hash),
     ).toEqual([]);
+  });
+
+  it("signs no relay when the enforcer can’t read the terms: a save that signs relays alone, and passing on (ADR 0195)", async () => {
+    await funded();
+    const own = await publishDelegation(config, OWNER, DELEGATE.address, {
+      cap: parseEther("3"),
+    });
+    const carried = await publishDelegation(config, OTHER, OWNER.address, {
+      cap: parseEther("2"),
+    });
+    const reverted = await failedRead({ reverts: "0x" });
+    net.reads.getTermsInfo = () => {
+      throw reverted;
+    };
+    const { result } = await loaded();
+    const REFUSAL =
+      "Delegation is not available on this network yet: your wallet can still vote";
+    // the delegation stays as it is: the carried voice's relay is all the save would sign
+    await expect(
+      result.current.save({
+        total: parseEther("3"),
+        rows: [
+          {
+            delegate: DELEGATE.address,
+            percent: 100,
+            domainId: config.collectionId,
+            current: own.hash,
+          },
+        ],
+      }),
+    ).rejects.toThrow(REFUSAL);
+    await expect(result.current.passOn(carried.hash)).rejects.toThrow(REFUSAL);
+    expect(net.sent).toEqual([]);
+    expect(pinnedRelays()).toEqual([]);
   });
 
   it("a voice received later is passed on at the current shares, one key signature per delegate", async () => {

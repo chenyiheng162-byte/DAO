@@ -9,6 +9,7 @@ import {
   createWalletClient,
   custom,
   encodeAbiParameters,
+  encodeErrorResult,
   hashTypedData,
   hexToBigInt,
   keccak256,
@@ -16,6 +17,7 @@ import {
   parseEther,
   recoverTypedDataAddress,
   size,
+  slice,
   toHex,
   zeroHash,
   type Address,
@@ -25,6 +27,8 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 
+import { failedRead } from "../test/failed-read";
+import { fakeClient } from "../test/fake-network";
 import { deriveDelegationAccount } from "./delegation-account";
 import { expiryCaveat } from "./delegations";
 import { FRAMEWORK } from "./framework";
@@ -34,6 +38,7 @@ import {
   frameworkCaveats,
   isManagerLinkLive,
   managerLinkHash,
+  requireReadableTerms,
   signManagerLink,
 } from "./manager-link";
 import {
@@ -42,6 +47,7 @@ import {
   encodeManagerLinkTerms,
   encodeQuestVoteTerms,
   encodeTreeTerms,
+  questVoteEnforcerErrorsAbi,
   type QuestVoteEnforcerConfig,
 } from "./quest-vote-enforcer";
 import { delegationTypedData } from "./signing";
@@ -730,6 +736,117 @@ describe("isManagerLinkLive", () => {
   it("is dead once disabled", async () => {
     const { client } = reads(true);
     expect(await isManagerLinkLive(client, REFERENCE.hash)).toBe(false);
+  });
+});
+
+describe("requireReadableTerms: the enforcer reads a link’s terms before anything is signed (ADR 0195)", () => {
+  const REFUSAL =
+    "Delegation is not available on this network yet: your wallet can still vote";
+  /** A client whose read of the enforcer answers, or fails, as `answer` does. */
+  const reads = (answer: () => Promise<unknown>) => {
+    const readContract = vi.fn<() => Promise<unknown>>(answer);
+    return {
+      client: { readContract } as unknown as Pick<PublicClient, "readContract">,
+      readContract,
+    }; // only `readContract` is reached
+  };
+  const failing = (failure: Error) =>
+    reads(async () => {
+      throw failure;
+    }).client;
+
+  it("asks the manifest’s enforcer to read the exact terms the link signs", async () => {
+    const link = await ownerLink();
+    const { client, readContract } = reads(async () => ({}));
+    await expect(
+      requireReadableTerms(client, CONFIG, link),
+    ).resolves.toBeUndefined();
+    expect(readContract).toHaveBeenCalledWith(
+      expect.objectContaining({
+        address: CONFIG.enforcer,
+        functionName: "getTermsInfo",
+        args: [link.caveats[0].terms],
+      }),
+    );
+  });
+
+  it("refuses when the enforcer reverts on the terms: one of another version", async () => {
+    const link = await ownerLink();
+    const reverted = await failedRead({
+      reverts: encodeErrorResult({
+        abi: questVoteEnforcerErrorsAbi,
+        errorName: "InvalidTermsLength",
+        args: [BigInt(TREE_TERMS_LENGTH)],
+      }),
+    });
+    const refusal = requireReadableTerms(failing(reverted), CONFIG, link);
+    await expect(refusal).rejects.toThrow(REFUSAL);
+    await expect(refusal).rejects.toMatchObject({ cause: reverted });
+  });
+
+  it("refuses when the manifest’s address holds no contract", async () => {
+    const link = await ownerLink();
+    const noCode = await failedRead({ returns: "0x" });
+    await expect(
+      requireReadableTerms(failing(noCode), CONFIG, link),
+    ).rejects.toThrow(REFUSAL);
+  });
+
+  it("keeps a node’s own failure: it says nothing of the enforcer", async () => {
+    const link = await ownerLink();
+    const failure = await failedRead({
+      error: { code: -32603, message: "Internal error" },
+    });
+    await expect(
+      requireReadableTerms(failing(failure), CONFIG, link),
+    ).rejects.toBe(failure);
+  });
+
+  describe("on the tests’ network, whose enforcer reads terms as `getTermsInfo` does (ADR 0186)", () => {
+    /** `link` with other terms in its `QuestVoteEnforcer` caveat. */
+    const withTerms = (link: Delegation, terms: Hex): Delegation => ({
+      ...link,
+      caveats: [{ ...link.caveats[0], terms }, ...link.caveats.slice(1)],
+    });
+
+    it("reads the manager link the app builds", async () => {
+      await expect(
+        requireReadableTerms(fakeClient, CONFIG, await ownerLink()),
+      ).resolves.toBeUndefined();
+    });
+
+    it.each<[string, (terms: Hex) => Hex]>([
+      [
+        "terms of another length, as the 160 bytes an older enforcer read",
+        (terms) => slice(terms, 0, 160),
+      ],
+      [
+        "a depth past the 8 hops a path may have",
+        (terms) =>
+          concat([
+            slice(terms, 0, 160),
+            toHex(9n, { size: 32 }),
+            slice(terms, 192),
+          ]),
+      ],
+      [
+        "a wallet word with stray upper bytes",
+        (terms) => concat(["0xff", slice(terms, 1)]),
+      ],
+      [
+        "a manager word with stray upper bytes",
+        (terms) => concat([slice(terms, 0, 96), "0xff", slice(terms, 97)]),
+      ],
+    ])("refuses %s", async (_what, change) => {
+      const link = await ownerLink();
+      await expect(
+        requireReadableTerms(
+          fakeClient,
+          CONFIG,
+          withTerms(link, change(link.caveats[0].terms)),
+        ),
+      ).rejects.toThrow(REFUSAL);
+    });
   });
 });
 

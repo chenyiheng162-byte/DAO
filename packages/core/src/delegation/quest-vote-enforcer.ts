@@ -547,6 +547,7 @@ export const questVoteEnforcerAbi = parseAbi([
   "function isUsed(address delegationManager, bytes32 delegationHash, bytes32 questId) view returns (bool)",
   "function votingAccountOf(address wallet) pure returns (address)",
   "function votingAccountInitCode(address wallet) pure returns (bytes)",
+  "function getTermsInfo(bytes terms) pure returns ((address wallet, bytes32 domainId, uint256 capPerSession, address manager, bytes32 delegateLink, uint256 maxDepth, bytes32 snapshotRoot))",
   "event DelegationUsed(address indexed delegationManager, bytes32 indexed delegationHash, bytes32 indexed questId, address wallet, address redeemer)",
   "event AdminSet(address indexed admin, bool listed)",
 ]);

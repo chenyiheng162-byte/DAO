@@ -8,6 +8,7 @@ import {
 } from "@intuition-box/core/delegation/quest-vote-enforcer";
 import { deriveVotingAccount } from "@intuition-box/core/delegation/voting-account";
 import { INTUITION } from "@intuition-box/core/intuition/network";
+import { failedRead } from "@intuition-box/core/test/failed-read";
 import {
   CHAIN,
   memoryKeyStorage,
@@ -267,6 +268,39 @@ describe("useAccountSetup: the one-time setup in one guided sequence (ADRs 0042,
       maxDepth: 8n,
       snapshotRoot: zeroHash,
     });
+  });
+
+  it("asks the enforcer to read the terms first, and moves and signs nothing when it can’t (ADR 0195)", async () => {
+    const reverted = await failedRead({ reverts: "0x" });
+    net.reads.getTermsInfo = () => {
+      throw reverted;
+    };
+    const { result } = await loaded();
+    await expect(result.current.run({ amounts: AMOUNTS })).rejects.toThrow(
+      "Delegation is not available on this network yet: your wallet can still vote",
+    );
+    expect(net.sent).toEqual([]);
+    expect(
+      await loadKeptManagerLink(CHAIN, OWNER.address, memoryKeyStorage()),
+    ).toBeNull();
+  });
+
+  it("asks before a run that signs no link too: a member whose budget is gone sends nothing (ADR 0195)", async () => {
+    const reverted = await failedRead({ reverts: "0x" });
+    const { result } = await loaded();
+    await act(() => result.current.run({ amounts: AMOUNTS }));
+    // the link is signed and shared: all that is left is to fund the voting account again
+    net.balances[va] = 0n;
+    const sent = net.sent.length;
+    net.reads.getTermsInfo = () => {
+      throw reverted;
+    };
+    await act(async () => {
+      await expect(result.current.run({ amounts: AMOUNTS })).rejects.toThrow(
+        "Delegation is not available on this network yet: your wallet can still vote",
+      );
+    });
+    expect(net.sent).toHaveLength(sent);
   });
 
   it("tops up the key from the wallet: one transfer", async () => {

@@ -30,10 +30,12 @@ import { FRAMEWORK } from "./framework";
 import {
   decodeEnforcerTerms,
   encodeTreeTerms,
+  questVoteEnforcerAbi,
   TREE_TERMS_LENGTH,
   type ManagerLinkTerms,
   type QuestVoteEnforcerConfig,
 } from "./quest-vote-enforcer";
+import { isTheContractsAnswer } from "./read-failure";
 import { freshSalt, signDelegation, type SignedDelegation } from "./signing";
 import { deriveVotingAccount } from "./voting-account";
 
@@ -41,7 +43,7 @@ import { deriveVotingAccount } from "./voting-account";
  * The manager link (spec/plan/delegation-account.md "Chains", ADR 0033): the
  * wallet's voting account to its delegation account, signed once by the wallet
  * through the voting account (ERC-1271). Its first caveat is
- * `QuestVoteEnforcer` with 128-byte terms naming the wallet, the domain, the
+ * `QuestVoteEnforcer`, whose terms (ADR 0168) name the wallet, the domain, the
  * owner's total per quest and the DA, which is also the link's delegate. Three
  * of the Delegation Framework's follow (`frameworkCaveats`, ADR 0130). This
  * module is the only place a manager link is built; its hash is the
@@ -216,6 +218,35 @@ export async function buildManagerLink({
     salt,
     signature: "0x",
   };
+}
+
+/** What a member reads when the manifest's enforcer cannot read the app's terms (ADR 0195). */
+const TERMS_NOT_READ =
+  "Delegation is not available on this network yet: your wallet can still vote";
+
+/**
+ * Refuses when the enforcer the manifest names cannot read the terms `link`
+ * signs: an enforcer of another version, or an address with no contract (ADR
+ * 0195). The wallet would otherwise sign, and pay to share, a link no vote
+ * can use. Asked before anything is sent or signed. A node that fails says
+ * nothing of the enforcer, so its error stands (`isTheContractsAnswer`).
+ */
+export async function requireReadableTerms(
+  client: Pick<PublicClient, "readContract">,
+  config: Pick<QuestVoteEnforcerConfig, "enforcer">,
+  link: Delegation,
+): Promise<void> {
+  try {
+    await client.readContract({
+      address: config.enforcer,
+      abi: questVoteEnforcerAbi,
+      functionName: "getTermsInfo",
+      args: [link.caveats[0].terms],
+    });
+  } catch (error) {
+    if (!isTheContractsAnswer(error)) throw error;
+    throw new Error(TERMS_NOT_READ, { cause: error });
+  }
 }
 
 /** The link's EIP-712 hash on the DelegationAccount; the signature is not part of it. */

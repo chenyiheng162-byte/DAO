@@ -2,13 +2,19 @@ import {
   concat,
   createWalletClient,
   custom,
+  decodeAbiParameters,
   decodeFunctionData,
   encodeAbiParameters,
+  encodeErrorResult,
   encodeEventTopics,
+  getAbiItem,
   getAddress,
+  hexToBigInt,
   isAddressEqual,
   keccak256,
   recoverAddress,
+  size,
+  slice,
   stringToHex,
   verifyTypedData,
   zeroAddress,
@@ -41,7 +47,13 @@ import {
   encodeManagerPublication,
   type PublicationKind,
 } from "../delegation/publication";
-import type { QuestVoteEnforcerConfig } from "../delegation/quest-vote-enforcer";
+import {
+  MAX_PATH_HOPS,
+  questVoteEnforcerAbi,
+  questVoteEnforcerErrorsAbi,
+  TREE_TERMS_LENGTH,
+  type QuestVoteEnforcerConfig,
+} from "../delegation/quest-vote-enforcer";
 import { REDEEMED_DELEGATION } from "../delegation/redeemed-votes";
 import type { SignedDelegation } from "../delegation/signing";
 import { userOpHash } from "../delegation/user-operation";
@@ -289,6 +301,75 @@ const ownerOf = (account: Address) =>
     isAddressEqual(va as Address, account),
   )?.[1]; // keys are addresses
 
+/** The fields of `QuestVoteEnforcer.Terms`, as the app's ABI lists them. */
+const TERMS_FIELDS = getAbiItem({
+  abi: questVoteEnforcerAbi,
+  name: "getTermsInfo",
+}).outputs[0].components;
+
+/**
+ * The enforcer's revert of a read, as viem reports one. The helper that builds
+ * it is loaded here and not with this file: it imports the delegation client's
+ * module, which the hook tests replace with a mock that is built on this file.
+ */
+async function revertOf(data: Hex): Promise<Error> {
+  const { failedRead } = await import("./failed-read");
+  return failedRead({ reverts: data });
+}
+
+/** The words of `Terms` that hold an address: the wallet and the manager. */
+const ADDRESS_WORDS = [0, 3];
+
+/**
+ * `getTermsInfo` as the enforcer v3 answers it (ADR 0186): the 224-byte terms
+ * decoded, and the contract's own revert on any other length, on an address
+ * word whose upper bytes are not zero (Solidity's `abi.decode` reverts there
+ * with no data, where viem reads the address) and on a depth past
+ * `MAX_PATH_HOPS`.
+ */
+async function termsInfo(terms: Hex) {
+  if (size(terms) !== TREE_TERMS_LENGTH)
+    throw await revertOf(
+      encodeErrorResult({
+        abi: questVoteEnforcerErrorsAbi,
+        errorName: "InvalidTermsLength",
+        args: [BigInt(size(terms))],
+      }),
+    );
+  if (
+    ADDRESS_WORDS.some(
+      (word) => hexToBigInt(slice(terms, word * 32, word * 32 + 12)) !== 0n,
+    )
+  )
+    throw await revertOf("0x");
+  const [
+    wallet,
+    domainId,
+    capPerSession,
+    manager,
+    delegateLink,
+    maxDepth,
+    snapshotRoot,
+  ] = decodeAbiParameters(TERMS_FIELDS, terms);
+  if (maxDepth > BigInt(MAX_PATH_HOPS))
+    throw await revertOf(
+      encodeErrorResult({
+        abi: questVoteEnforcerErrorsAbi,
+        errorName: "InvalidMaxDepth",
+        args: [maxDepth, BigInt(MAX_PATH_HOPS)],
+      }),
+    );
+  return {
+    wallet,
+    domainId,
+    capPerSession,
+    manager,
+    delegateLink,
+    maxDepth,
+    snapshotRoot,
+  };
+}
+
 /** The chain: answers the reads the delegation services make, by function name. */
 export const fakeClient = {
   getCode: async ({ address }: { address: Address }) =>
@@ -400,6 +481,8 @@ export const fakeClient = {
         return DAO;
       case "SUBDOMAIN_OF_ID":
         return SUBDOMAIN_OF;
+      case "getTermsInfo":
+        return termsInfo(args[0] as Hex); // the terms argument
       case "getAtomCost":
       case "getTripleCost":
         return 10n ** 15n;
