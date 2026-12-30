@@ -188,8 +188,10 @@ export function ControlDashboard({
     : needsRecovery(security)
       ? "attention"
       : "live";
+  // a live link the app reads no delegation account for: one signed for an earlier version of the app, or two at once (ADR 0197)
+  const hasStrayLink = !manager && !!security.data?.revocable;
   const managerState: CardState =
-    recovery?.kind === "taken-over"
+    recovery?.kind === "taken-over" || hasStrayLink
       ? "attention"
       : manager
         ? "live"
@@ -607,9 +609,11 @@ export function ControlDashboard({
             state={managerState}
             loading={loading}
             note={
-              managerState === "attention"
-                ? "Your wallet no longer signs for this delegation account: a browser key removed it. Revoke everything, then set up again."
-                : "Signs your delegations and relays, and casts your own votes, under the link from your voting account."
+              hasStrayLink
+                ? "A manager link of your wallet is still live. Revoke everything, then set up again."
+                : managerState === "attention"
+                  ? "Your wallet no longer signs for this delegation account: a browser key removed it. Revoke everything, then set up again."
+                  : "Signs your delegations and relays, and casts your own votes, under the link from your voting account."
             }
             {...managerUnread}
             figures={
@@ -648,7 +652,7 @@ export function ControlDashboard({
             open={open === "manager"}
             onToggle={toggle("manager")}
           >
-            {manager && (
+            {manager ? (
               <>
                 <ModalSection title="Details">
                   <DetailList>
@@ -718,6 +722,8 @@ export function ControlDashboard({
                 </ModalSection>
                 <RevokeEverything security={security} />
               </>
+            ) : (
+              hasStrayLink && <RevokeEverything security={security} />
             )}
           </AccountCard>
 

@@ -25,6 +25,7 @@ import {
   decodeManagerPublication,
   encodeManagerPublication,
 } from "@intuition-box/core/delegation/publication";
+import { disableCalldata } from "@intuition-box/core/delegation/revocation";
 import type { SignedDelegation } from "@intuition-box/core/delegation/signing";
 import { deriveVotingAccount } from "@intuition-box/core/delegation/voting-account";
 import { INTUITION } from "@intuition-box/core/intuition/network";
@@ -38,6 +39,7 @@ import {
   walletClientFor,
   type Sent,
 } from "@intuition-box/core/test/fake-network";
+import { olderManagerLink } from "@intuition-box/core/test/older-terms";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import {
   decodeFunctionData,
@@ -244,6 +246,7 @@ describe("useManagerSecurity: keys, revoke everything, recovery (ADRs 0051, 0055
     const { result } = await loaded();
     expect(result.current.data?.recovery.kind).toBe("healthy");
     expect(result.current.data?.revocable).toBe(true);
+    expect(result.current.data?.hasEarlierLink).toBe(false);
     expect(
       result.current.data?.keys.map((k) => [k.address, k.thisDevice]),
     ).toEqual([
@@ -541,5 +544,99 @@ describe("useManagerSecurity: declare another device’s key lost (ADR 0081)", (
     expect(
       (await loadManagerKey(CHAIN, OWNER.address, memoryKeyStorage()))?.address,
     ).toBe(THIS.address);
+  });
+});
+
+describe("useManagerSecurity: a manager link signed for an earlier version of the app (ADR 0197)", () => {
+  let earlier: SignedDelegation;
+
+  /** What the voting account's operations sent so far call, in order. */
+  const sentCalls = () =>
+    net.sent.flatMap((tx) => {
+      if (!tx.data || !isAddressEqual(tx.to, FRAMEWORK.entryPoint)) return [];
+      const decoded = decodeFunctionData({
+        abi: entryPoint07Abi,
+        data: tx.data,
+      });
+      return decoded.functionName === "handleOps"
+        ? decoded.args[0].map((op) => op.callData)
+        : [];
+    });
+
+  /** The chain: a link is disabled once the operation that disables it is sent. */
+  const disableOnSend = (links: SignedDelegation[]) => {
+    net.onSend = () => {
+      for (const sent of links)
+        if (sentCalls().includes(disableCalldata(sent)))
+          net.disabled.add(sent.hash.toLowerCase());
+    };
+  };
+
+  beforeEach(async () => {
+    earlier = await olderManagerLink(config, OWNER, manager.address);
+    net.managerLinkRows.push({
+      creator: OWNER.address,
+      description: encodeManagerPublication({
+        chainId: CHAIN,
+        kind: "manager-link",
+        from: OWNER.address,
+        to: OWNER.address,
+        delegation: earlier,
+      }).description,
+    });
+  });
+
+  it("offers “revoke everything” to a wallet the app reads as not set up, and says its earlier link is live", async () => {
+    net.stored.clear();
+    const { result } = await loaded();
+    expect(result.current.data?.recovery.kind).toBe("not-set-up");
+    expect(result.current.data?.revocable).toBe(true);
+    expect(result.current.data?.hasEarlierLink).toBe(true);
+  });
+
+  it("revokes the earlier link of a wallet the app reads as not set up", async () => {
+    net.stored.clear();
+    const { result } = await loaded();
+    disableOnSend([earlier]);
+    await act(() => result.current.revokeEverything());
+    expect(net.senders).toEqual(["wallet"]);
+    expect(sentCalls()).toEqual([disableCalldata(earlier)]);
+    await waitFor(() => expect(result.current.data?.revocable).toBe(false));
+    expect(result.current.data?.hasEarlierLink).toBe(false);
+  });
+
+  it("revokes the earlier link with the link the app accepts: one operation each", async () => {
+    const { result } = await loaded();
+    expect(result.current.data?.recovery.kind).toBe("healthy");
+    expect(result.current.data?.hasEarlierLink).toBe(true);
+    disableOnSend([link, earlier]);
+    await act(() => result.current.revokeEverything());
+    expect(net.senders).toEqual(["wallet", "wallet"]);
+    expect(sentCalls().sort()).toEqual(
+      [disableCalldata(link), disableCalldata(earlier)].sort(),
+    );
+    expect(
+      await loadKeptManagerLink(CHAIN, OWNER.address, memoryKeyStorage()),
+    ).toBeNull();
+    await waitFor(() => expect(result.current.data?.revocable).toBe(false));
+  });
+
+  it("leaves a disabled earlier link alone", async () => {
+    net.disabled.add(earlier.hash.toLowerCase());
+    const { result } = await loaded();
+    expect(result.current.data?.hasEarlierLink).toBe(false);
+    await act(() => result.current.revokeEverything());
+    expect(sentCalls()).toEqual([disableCalldata(link)]);
+  });
+
+  it("refuses to revoke when no link of the wallet is live", async () => {
+    net.stored.clear();
+    net.disabled.add(earlier.hash.toLowerCase());
+    const { result } = await loaded();
+    expect(result.current.data?.revocable).toBe(false);
+    await expect(result.current.revokeEverything()).rejects.toThrow(
+      "No live manager link to revoke",
+    );
+    expect(net.sent).toEqual([]);
   });
 });

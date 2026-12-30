@@ -60,15 +60,21 @@ const setupHook = (ready: boolean, approved = true, deployed = true) =>
 const addAgent = vi.fn<(agent: Address) => Promise<void>>(async () => {});
 const declareLost = vi.fn<(remove: Address[]) => Promise<void>>(async () => {});
 
-const securityHook = (kind: string, agentSigns = false) =>
+const securityHook = (
+  kind: string,
+  agentSigns = false,
+  revocable = kind !== "not-set-up",
+) =>
   ({
     data: {
       recovery:
-        kind === "not-set-up"
-          ? { kind, manager: { address: DA } }
-          : { kind, manager: { address: DA, wallet: WALLET }, key: KEY },
+        kind === "ambiguous-manager-link"
+          ? { kind }
+          : kind === "not-set-up"
+            ? { kind, manager: { address: DA } }
+            : { kind, manager: { address: DA, wallet: WALLET }, key: KEY },
       keys:
-        kind === "not-set-up"
+        kind === "not-set-up" || kind === "ambiguous-manager-link"
           ? []
           : [
               {
@@ -89,7 +95,7 @@ const securityHook = (kind: string, agentSigns = false) =>
                   ]
                 : []),
             ],
-      revocable: kind !== "not-set-up",
+      revocable,
     },
     isLoading: false,
     error: null,
@@ -182,6 +188,7 @@ const tree = ({
   deployed = true,
   agent = "none" as "none" | "set-up" | "active",
   agentSigns = false,
+  revocable = undefined as boolean | undefined,
 } = {}) => (
   <MemoryRouter initialEntries={["/profile"]}>
     <ControlDashboard
@@ -206,7 +213,7 @@ const tree = ({
               data: undefined,
               isLoading: loading,
             } as unknown as Props["security"])
-          : securityHook(recovery, agentSigns)
+          : securityHook(recovery, agentSigns, revocable)
       }
       agent={
         failed
@@ -661,6 +668,42 @@ describe("ControlDashboard: every modal reads the same way (ADR 0087)", () => {
         name: "Revoke everything",
       }),
     ).toBeTruthy();
+  });
+
+  it("offers “Revoke everything” while a manager link is live, though the app reads no delegation account (ADR 0197)", () => {
+    render_({ ready: false, recovery: "not-set-up", revocable: true });
+    expect(
+      within(card("Delegation account")).getByText(
+        "A manager link of your wallet is still live. Revoke everything, then set up again.",
+      ),
+    ).toBeTruthy();
+    const dialog = manage("Delegation account");
+    expect(
+      section(dialog, "Danger zone").getByRole("button", {
+        name: "Revoke everything",
+      }),
+    ).toBeTruthy();
+    // no delegation account to detail, and none to go to
+    expect(dialog.queryByRole("region", { name: "Details" })).toBeNull();
+    expect(dialog.queryByRole("region", { name: "Go to" })).toBeNull();
+  });
+
+  it("offers “Revoke everything” when two live manager links name the wallet, as the setup asks", () => {
+    render_({ ready: false, recovery: "ambiguous-manager-link" });
+    expect(
+      section(manage("Delegation account"), "Danger zone").getByRole("button", {
+        name: "Revoke everything",
+      }),
+    ).toBeTruthy();
+  });
+
+  it("offers no settings on a delegation account not set up, with no live link", () => {
+    render_({ ready: false, recovery: "not-set-up" });
+    expect(
+      within(card("Delegation account")).queryByRole("button", {
+        name: "Manage Delegation account",
+      }),
+    ).toBeNull();
   });
 
   it("links to “My delegates” and “Voices I carry” under Go to, closing the modal", () => {

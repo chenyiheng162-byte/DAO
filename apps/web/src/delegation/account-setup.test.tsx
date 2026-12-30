@@ -68,6 +68,30 @@ describe("AccountSetup", () => {
     );
   });
 
+  it("says why it asks again when an earlier manager link is still live, and still offers the setup (ADR 0197)", () => {
+    render(
+      <AccountSetup
+        hook={hook()}
+        security={security({
+          data: {
+            recovery: { kind: "not-set-up" },
+            keys: [],
+            hasEarlierLink: true,
+          },
+        })}
+      />,
+    );
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Your earlier manager link was signed for a previous version of the app and no longer counts here. It stays valid until you revoke everything: do that first, then set up again.",
+    );
+    expect(setUp()).toBeTruthy();
+  });
+
+  it("says nothing of an earlier link to a wallet that has none", () => {
+    render(<AccountSetup hook={hook()} security={NEW} />);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("says why the voting account couldn’t be read", () => {
     render(
       <AccountSetup

@@ -50,6 +50,9 @@ be undone.
 - "Revoke everything" sits on the delegation account card: it cuts the manager link, the
   "delegate" arrow. Its copy says when to use it (the wallet no longer knows who controls the
   delegation account); a stolen browser key is answered by "Declare lost".
+- The card offers it whenever a manager link of the wallet is live, also when the app reads no
+  delegation account for the wallet: a link signed for an earlier version of the app, or two live
+  links. The card then asks for attention and says that a manager link is still live (ADR 0197).
 
 ## A wallet not set up
 
@@ -63,6 +66,10 @@ the accounts not yet created drawn dashed, "Not set up"; each card fills as its 
   "Withdraw": its wallet alone does both.
 - An account that couldn't be read says "Couldn't be read". Nor is the setup offered then, since a
   wallet already set up would be asked to set up again.
+
+A wallet whose manager link was signed for an earlier version of the app reads as not set up. The
+setup then says that the earlier link no longer counts in the app and stays valid until the member
+revokes everything, and it stays open (ADR 0197).
 
 ## Done when
 
