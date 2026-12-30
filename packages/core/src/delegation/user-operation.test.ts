@@ -7,6 +7,7 @@ import {
   encodeErrorResult,
   encodeEventTopics,
   hashTypedData,
+  isAddressEqual,
   keccak256,
   parseAbi,
   parseEther,
@@ -43,6 +44,7 @@ import {
   HANDLE_OPS_OVERHEAD,
   intrinsicGas,
   keySubmitter,
+  postingGas,
   runUserOp,
   signUserOpWithKey,
   signUserOpWithWallet,
@@ -68,6 +70,19 @@ function failedOp(reason: string): Hex {
     args: [0n, reason],
   });
 }
+
+/** Arbitrum's NodeInterface, which the node itself answers: no contract lives there. */
+const NODE_INTERFACE: Address = "0x00000000000000000000000000000000000000C8";
+const nodeInterfaceAbi = parseAbi([
+  "function gasEstimateL1Component(address to, bool contractCreation, bytes data) payable returns (uint64 gasEstimateForL1, uint256 baseFee, uint256 l1BaseFeeEstimate)",
+]);
+
+/** The node's answer for a transaction: the gas of posting its data, its base fee and the parent chain's (1155, 2026-12-30). */
+const postingAnswer = (gas: bigint): Hex =>
+  encodeAbiParameters(
+    [{ type: "uint64" }, { type: "uint256" }, { type: "uint256" }],
+    [gas, 10_000_000n, 4_869_931n],
+  );
 
 function readClient(values: { nonce?: bigint; digest?: Hex } = {}) {
   const readContract = vi.fn<
@@ -640,6 +655,90 @@ describe("runUserOp", () => {
   );
 });
 
+describe("postingGas: what the node takes for posting a transaction's data (ADR 0202)", () => {
+  const TX = {
+    from: SUBMITTER,
+    to: FRAMEWORK.entryPoint,
+    data: "0x1234",
+  } as const;
+
+  function nodeThat(answer: () => Promise<{ data?: Hex }>) {
+    const call =
+      vi.fn<
+        (asked: {
+          account?: Address;
+          to?: Address;
+          data?: Hex;
+        }) => Promise<{ data?: Hex }>
+      >(answer);
+    // the read reaches the node through call alone
+    return { client: { call } as unknown as Pick<PublicClient, "call">, call };
+  }
+
+  it("asks the node's own interface for the transaction, from its sender", async () => {
+    const { client, call } = nodeThat(async () => ({
+      data: postingAnswer(9_625n),
+    }));
+
+    // 9,625 and a tenth, rounded up
+    expect(await postingGas(client, TX)).toBe(10_588n);
+
+    const [asked] = call.mock.calls[0];
+    expect(asked.account).toBe(SUBMITTER);
+    expect(asked.to).toBe(NODE_INTERFACE);
+    expect(
+      decodeFunctionData({ abi: nodeInterfaceAbi, data: asked.data ?? "0x" }),
+    ).toEqual({
+      functionName: "gasEstimateL1Component",
+      args: [FRAMEWORK.entryPoint, false, "0x1234"],
+    });
+  });
+
+  it.each([
+    ["no data", {}],
+    ["empty data", { data: "0x" as Hex }],
+  ])(
+    "is 0 where the node has no such interface: the call comes back with %s",
+    async (_case, answer) => {
+      const { client } = nodeThat(async () => answer);
+
+      expect(await postingGas(client, TX)).toBe(0n);
+    },
+  );
+
+  it.each([
+    ["1", 1n, 2n],
+    ["10", 10n, 11n],
+    ["11", 11n, 13n],
+    ["2,077", 2_077n, 2_285n],
+  ])(
+    "adds a tenth, rounded up, to an estimate of %s: the interface does not pad it",
+    async (_estimate, estimate, padded) => {
+      const { client } = nodeThat(async () => ({
+        data: postingAnswer(estimate),
+      }));
+
+      expect(await postingGas(client, TX)).toBe(padded);
+    },
+  );
+
+  it("is 0 where the node estimates nothing, as 13579's does", async () => {
+    const { client } = nodeThat(async () => ({ data: postingAnswer(0n) }));
+
+    expect(await postingGas(client, TX)).toBe(0n);
+  });
+
+  it("fails when the node fails: a limit sent without that gas could run short", async () => {
+    const { client } = nodeThat(async () => {
+      throw new Error("429 Too Many Requests");
+    });
+
+    await expect(postingGas(client, TX)).rejects.toThrow(
+      "429 Too Many Requests",
+    );
+  });
+});
+
 describe("keySubmitter", () => {
   const TX: Hex = `0x${"aa".repeat(32)}`;
   const CALL = {
@@ -649,8 +748,16 @@ describe("keySubmitter", () => {
     gas: 1_010_000n,
   } as const;
 
-  /** A node that mines what the key sends with `status`, and answers `eth_call` by `replay`. */
-  function node(status: "0x1" | "0x0", replay?: () => Promise<Hex>) {
+  /**
+   * A node that mines what the key sends with `status`, answers an `eth_call`
+   * of the transaction by `replay`, and one to its own interface by `posting`:
+   * nothing by default, as a chain that posts no data.
+   */
+  function node(
+    status: "0x1" | "0x0",
+    replay?: () => Promise<Hex>,
+    posting: () => Promise<Hex> = async () => "0x",
+  ) {
     const key = privateKeyToAccount(generatePrivateKey());
     const sent: Hex[] = [];
     const request = vi.fn<
@@ -692,9 +799,14 @@ describe("keySubmitter", () => {
             type: "0x2",
             logsBloom: `0x${"00".repeat(256)}`,
           };
-        case "eth_call":
+        case "eth_call": {
+          // eth_call carries the call first, then its block
+          const [asked] = params as [{ to?: Address }];
+          if (asked.to && isAddressEqual(asked.to, NODE_INTERFACE))
+            return posting();
           if (replay) return replay();
           throw new Error(`unexpected ${method}`);
+        }
         default:
           throw new Error(`unexpected ${method}`);
       }
@@ -702,6 +814,14 @@ describe("keySubmitter", () => {
     const submitter = keySubmitter(key, intuitionTestnet, custom({ request }));
     return { key, sent, request, submitter };
   }
+
+  /** The calls the node got that were not to its own interface. */
+  const callsOfTheTransaction = (request: ReturnType<typeof node>["request"]) =>
+    request.mock.calls.filter(([call]) => {
+      if (call.method !== "eth_call") return false;
+      const [asked] = call.params as [{ to?: Address }]; // the call, then its block
+      return !asked.to || !isAddressEqual(asked.to, NODE_INTERFACE);
+    });
 
   it("sends the call from the key and waits for its receipt", async () => {
     const { key, sent, request, submitter } = node("0x1");
@@ -719,9 +839,38 @@ describe("keySubmitter", () => {
       gas: 1_010_000n,
       chainId: intuitionTestnet.id,
     });
-    expect(request.mock.calls.map(([call]) => call.method)).not.toContain(
-      "eth_call",
+    expect(callsOfTheTransaction(request)).toEqual([]);
+  });
+
+  it("adds what the node takes for posting the data to the gas it sends (ADR 0202)", async () => {
+    const { key, sent, request, submitter } = node("0x1", undefined, async () =>
+      postingAnswer(9_625n),
     );
+
+    await submitter.send(CALL);
+
+    expect(parseTransaction(sent[0]).gas).toBe(1_010_000n + 10_588n);
+    const [asked] = request.mock.calls.find(
+      ([call]) => call.method === "eth_call",
+    )!;
+    // the call, then its block
+    const [call] = asked.params as [{ from: Address; to: Address; data: Hex }];
+    expect(isAddressEqual(call.from, key.address)).toBe(true);
+    expect(
+      decodeFunctionData({ abi: nodeInterfaceAbi, data: call.data }),
+    ).toEqual({
+      functionName: "gasEstimateL1Component",
+      args: [FRAMEWORK.entryPoint, false, "0x1234"],
+    });
+  });
+
+  it("sends nothing when the node cannot say what posting takes", async () => {
+    const { sent, submitter } = node("0x1", undefined, async () => {
+      throw new Error("429 Too Many Requests");
+    });
+
+    await expect(submitter.send(CALL)).rejects.toThrow("429 Too Many Requests");
+    expect(sent).toEqual([]);
   });
 
   it("reads why a reverted transaction reverted, by calling it again at its block", async () => {
@@ -734,9 +883,7 @@ describe("keySubmitter", () => {
     const result = await submitter.send(CALL);
 
     expect(result.revert).toBe(data);
-    const replayed = request.mock.calls.find(
-      ([call]) => call.method === "eth_call",
-    );
+    const [replayed] = callsOfTheTransaction(request);
     expect(replayed?.[0].params).toEqual([
       expect.objectContaining({
         from: key.address,
@@ -744,6 +891,23 @@ describe("keySubmitter", () => {
         data: "0x1234",
         gas: toHex(1_010_000n),
       }),
+      "0x11",
+    ]);
+  });
+
+  it("calls a reverted transaction again under the gas it was sent with", async () => {
+    const { request, submitter } = node(
+      "0x0",
+      async () => "0x",
+      async () => postingAnswer(9_625n),
+    );
+
+    await submitter.send(CALL);
+
+    const [replayed] = callsOfTheTransaction(request);
+    expect(replayed?.[0].params).toEqual([
+      // the gas it was sent with: the run's, then 9,625 and a tenth for posting
+      expect.objectContaining({ gas: toHex(1_010_000n + 10_588n) }),
       "0x11",
     ]);
   });
@@ -774,6 +938,8 @@ describe("keySubmitter", () => {
       eth_getTransactionCount: "0x3",
       eth_getBlockByNumber: { baseFeePerGas: "0x1", transactions: [] },
       eth_maxPriorityFeePerGas: "0x1",
+      // asked before the send, for the gas of posting the data: none here
+      eth_call: "0x",
       eth_sendRawTransaction: TX,
       eth_blockNumber: "0x11",
     };

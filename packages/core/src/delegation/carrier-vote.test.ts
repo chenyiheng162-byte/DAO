@@ -9,6 +9,7 @@ import {
   encodeEventTopics,
   getAddress,
   hexToBigInt,
+  isAddressEqual,
   parseAbi,
   parseEther,
   sliceHex,
@@ -366,6 +367,9 @@ const redeemAbi = parseAbi([
   "function redeemDelegations(bytes[] permissionContexts, bytes32[] modes, bytes[] executionCallDatas)",
 ]);
 
+/** Arbitrum's NodeInterface, which the node itself answers. */
+const NODE_INTERFACE: Address = "0x00000000000000000000000000000000000000C8";
+
 /** Each execution of a call: its chain, the wallet credited, and the lines with their floors. */
 function executionsOf(data: Hex) {
   const { args } = decodeFunctionData({ abi: redeemAbi, data });
@@ -476,8 +480,12 @@ describe("planCarrierVote: the carrier’s own voice and the voices it carries i
   it("simulates the carried voices with the path up to the DAO, so a refusal is the vault’s, not the enforcer’s (ADR 0154)", async () => {
     const { ctx, carried, call } = await world();
     await plan(ctx, carried);
-    expect(call).toHaveBeenCalled();
-    for (const [simulated] of call.mock.calls)
+    // the plan also asks the node's own interface what posting the transaction takes (ADR 0202): not a simulation
+    const simulations = call.mock.calls.filter(
+      ([asked]) => !isAddressEqual(asked.to, NODE_INTERFACE),
+    );
+    expect(simulations.length).toBeGreaterThan(0);
+    for (const [simulated] of simulations)
       expect(executionsOf(simulated.data).map((e) => e.votePath)).toEqual(
         executionsOf(simulated.data).map(() => VOTE_PATH),
       );

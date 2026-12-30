@@ -2,7 +2,11 @@ import { decodeFunctionData, stringToHex, type Address, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
 
 import { multivaultV2Abi } from "../intuition/abi";
-import { safeScheduleCalls, type SafeScheduleInput } from "./safe-schedule";
+import {
+  foreignApprovals,
+  safeScheduleCalls,
+  type SafeScheduleInput,
+} from "./safe-schedule";
 import type { DateSchedulePlan } from "./schedule";
 
 const MULTIVAULT: Address = "0x6E35cF57A41fA15eA0EaE9C33e751b01A784Fe7e";
@@ -222,5 +226,69 @@ describe("safeScheduleCalls", () => {
     expect(() => safeScheduleCalls(input({ atomIds: {} }))).toThrow(
       'No atom id for the timestamp "1766448000"',
     );
+  });
+});
+
+describe("foreignApprovals", () => {
+  const VOTING_ACCOUNT: Address = "0x3333333333333333333333333333333333333333";
+  const SERVICE: Address = "0x4444444444444444444444444444444444444444";
+
+  it("is empty for an admin that approved nobody, or only its own voting account for deposits", () => {
+    expect(foreignApprovals([], VOTING_ACCOUNT)).toEqual([]);
+    expect(
+      foreignApprovals(
+        [{ sender: VOTING_ACCOUNT, approvalType: 1 }],
+        VOTING_ACCOUNT,
+      ),
+    ).toEqual([]);
+  });
+
+  // The vault takes types 0 to 7: every one but 0 lets the account act.
+  it.each([1, 2, 3, 4, 5, 6, 7])(
+    "names any other account approved with type %i",
+    (approvalType) => {
+      expect(
+        foreignApprovals(
+          [
+            { sender: VOTING_ACCOUNT, approvalType: 1 },
+            { sender: SERVICE, approvalType },
+          ],
+          VOTING_ACCOUNT,
+        ),
+      ).toEqual([{ sender: SERVICE, approvalType }]);
+    },
+  );
+
+  it.each([2, 3, 4, 5, 6, 7])(
+    "names the voting account itself once its type is %i, more than deposits",
+    (approvalType) => {
+      expect(
+        foreignApprovals(
+          [{ sender: VOTING_ACCOUNT, approvalType }],
+          VOTING_ACCOUNT,
+        ),
+      ).toEqual([{ sender: VOTING_ACCOUNT, approvalType }]);
+    },
+  );
+
+  it("leaves out an account whose approval was taken back, type 0", () => {
+    expect(
+      foreignApprovals([{ sender: SERVICE, approvalType: 0 }], VOTING_ACCOUNT),
+    ).toEqual([]);
+  });
+
+  it("knows the voting account whatever the case of its address", () => {
+    const mixed: Address = "0xb6387Fa120e00122ae0A861D85bdfcE8FF933f96";
+    expect(
+      foreignApprovals(
+        [
+          {
+            sender: mixed.toLowerCase() as Address, // a lower-case copy of the address above
+            approvalType: 1,
+          },
+        ],
+        mixed,
+      ),
+    ).toEqual([]);
   });
 });

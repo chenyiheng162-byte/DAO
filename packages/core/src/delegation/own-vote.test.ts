@@ -12,6 +12,7 @@ import {
   encodeErrorResult,
   hexToBigInt,
   hexToBytes,
+  isAddressEqual,
   parseAbi,
   parseEther,
   sliceHex,
@@ -164,7 +165,15 @@ type World = {
   held?: Hex[];
   revert?: Hex;
   keyKept?: boolean;
+  /** What the node estimates for posting a transaction's data; unset: its chain posts none. */
+  posting?: bigint;
 };
+
+/** Arbitrum's NodeInterface, which the node itself answers. */
+const NODE_INTERFACE: Address = "0x00000000000000000000000000000000000000C8";
+const nodeInterfaceAbi = parseAbi([
+  "function gasEstimateL1Component(address to, bool contractCreation, bytes data) payable returns (uint64 gasEstimateForL1, uint256 baseFee, uint256 l1BaseFeeEstimate)",
+]);
 
 /** The chain at the network boundary, as the planner and the cast read it. */
 async function world(w: World = {}) {
@@ -236,7 +245,17 @@ async function world(w: World = {}) {
       data: Hex;
       value: bigint;
     }) => Promise<{ data: Hex }>
-  >(async (_call) => {
+  >(async (asked) => {
+    if (isAddressEqual(asked.to, NODE_INTERFACE))
+      return {
+        data:
+          w.posting === undefined
+            ? ("0x" as Hex)
+            : encodeAbiParameters(
+                [{ type: "uint64" }, { type: "uint256" }, { type: "uint256" }],
+                [w.posting, 10_000_000n, 4_869_931n],
+              ),
+      };
     if (w.revert)
       throw new BaseError("call reverted", {
         cause: Object.assign(new Error("raw"), { data: w.revert }),
@@ -470,6 +489,39 @@ describe("planOwnVote: the wallet votes, and the plan says why", () => {
         : 0n;
     // never less than the transaction carries: a zero byte of its signature costs 12 gas less
     expect(counted - sent).toBe(12n * BigInt(zeroBytes));
+  });
+
+  it("float-low counts what the node takes for posting the transaction's data (ADR 0202)", async () => {
+    // the same vote from a key that holds 1 wei, at 10 wei, on a chain that posts its data and on one that does not
+    const counted = async (posting?: bigint) => {
+      const { ctx, call } = await world({ float: 1n, posting });
+      const result = await plan(ctx);
+      return {
+        gas:
+          result.kind === "wallet" && result.reason === "float-low"
+            ? result.need / 10n
+            : 0n,
+        call,
+      };
+    };
+    const posts = await counted(9_625n);
+    const postsNothing = await counted();
+
+    // 9,625 and a tenth, rounded up
+    expect(posts.gas - postsNothing.gas).toBe(10_588n);
+    // the node is asked about the key's own transaction: handleOps on the EntryPoint
+    const asked = posts.call.mock.calls
+      .map(([c]) => c)
+      .find((c) => isAddressEqual(c.to, NODE_INTERFACE));
+    expect(asked?.account).toBe(BROWSER);
+    const { args } = decodeFunctionData({
+      abi: nodeInterfaceAbi,
+      data: asked?.data ?? "0x",
+    });
+    expect(args.slice(0, 2)).toEqual([FRAMEWORK.entryPoint, false]);
+    expect(
+      decodeFunctionData({ abi: entryPoint07Abi, data: args[2] }).functionName,
+    ).toBe("handleOps");
   });
 });
 

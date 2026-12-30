@@ -6007,6 +6007,885 @@ is this section. That list is not edited: this one follows it.
 - [ ] N-8 and N-9, optional.
 - [ ] Before the Safe signs, the conditions of the passes above stand.
 
+## Reviewer pass of the whole enforcer v3 before its deployment on 1155 (2026-12-30, commit `8d9b2bcd`, spec ADRs 0150 to 0169 and 0186 to 0188)
+
+**Reviewed:** 2026-12-30, every run below on that day
+**Commit:** `8d9b2bcd` on `feat/graph-domains` (pull request #110); this section is uncommitted
+**Reviewer:** the `contract-reviewer` agent, a session that wrote none of the sections above
+**Scope:** the contract as it stands, not a diff: `src/QuestVoteEnforcer.sol` and
+`src/interfaces/IMultiVault.sol` read whole, with `script/DeployQuestVoteEnforcer.s.sol`,
+`script/RaiseUpgradeDelay.s.sol`, the framework's `redeemDelegations`, the plan and ADRs 0130,
+0167, 0169 and 0186 to 0188. The source and the tests were read, and my findings formed, before I
+read the pass of `36d0f751` and the section after it. The section just above this one, the pass of
+`36d0f751..8d9b2bcd`, was written into the worktree by another reviewer session while this pass
+ran: I read it after my own read and changed none of it. The build, the unit suites, the coverage,
+the gas report, the layout check, Slither, the upgradeability check and the six Solidity fork
+suites ran in the worktree. The mutants and a probe of the vault ran on copies outside it. Each
+fork suite ran on a fresh anvil that `packages/core/scripts/fork-suites.ts` started and stopped;
+the two anvils another session keeps on this machine were not used and not stopped. Read-only
+calls went to the public nodes of 1155 and 13579. No transaction went to a chain, and no file
+under `src/`, `script/` or `test/` was edited
+**Toolchain:** forge and anvil 1.7.1, solc 0.8.23, Slither 0.11.5, node 26.7.0
+
+The contract is sound to deploy as it stands. I found no path by which a vote through it moves
+TRUST anywhere but into a deposit for the owner's wallet, on the vault's default curve, on an entry
+of a session that hangs from the DAO by links a listed admin holds, and no path by which a
+delegation votes twice in a session, outside its window, above its cap or outside its domain.
+Every run is green: 359 unit tests, 100% coverage of the source, both storage baselines, 163 tests
+in the six fork suites on fresh forks of 13579 and 1155, and 65 of the 65 mutants that compile are
+killed by the main unit suite alone. Two findings, both informational, neither a reason to change
+the source: `initialize` accepts two settings with the same id (P-1), and an admin's approval on
+the MultiVault hands its authority over the tree and the schedules to the account it approves
+(P-2). My read agrees with the earlier passes on every point they recorded. What still stands
+between this source and members' votes is outside the contract: this branch's app signs only the
+terms v3 refuses (N-6) and sends too little gas from five voices in one operation (N-1).
+
+### Runs
+
+```sh
+forge build --force
+forge build --sizes
+forge test
+forge coverage --report summary --report lcov
+forge test --no-match-path 'test/fork/*' --gas-report
+storage-layout/check.sh
+forge build --force --build-info && slither . --ignore-compile --filter-paths "dependencies|test|script"
+slither . --ignore-compile --filter-paths "dependencies|test|script" --print vars-and-auth,inheritance
+slither-check-upgradeability . QuestVoteEnforcer --proxy-name ERC1967Proxy --foundry-compile-all
+slither-check-upgradeability . QuestVoteEnforcer --proxy-name ERC1967Proxy \
+  --new-contract-name QuestVoteEnforcerV3Mock --foundry-compile-all
+node scripts/fork-suites.ts <one suite>        # from packages/core, the six Solidity suites, one at a time
+forge test --match-path test/QuestVoteEnforcer.t.sol   # on a copy, under each of 66 mutants
+PROBE_RPC=https://rpc.intuition.systems/http forge test -vv   # the vault probe, a project of its own outside the worktree
+```
+
+| Check | Result |
+| --- | --- |
+| `git diff 36d0f751 HEAD -- contracts/src contracts/script` | Empty: the source and the scripts are those the pass of `36d0f751` read |
+| `forge build --force` | 124 files, solc 0.8.23, no warning. The artifact's metadata gives `evmVersion` shanghai, the optimizer on at 200 runs and no `viaIR` |
+| `forge build --sizes` | `QuestVoteEnforcer`: runtime 17,531 bytes, 7,045 under EIP-170; init code 17,787 |
+| The worktree's build | Runtime `keccak256` `0x8e6331a4ded24b5ed020927562dbe4a9fca682c12489fc4f8fddb882a4625f50`, init code `0xa29038952b460fc7157606c4b49cd441c5054b10f58969ceafa4c33ffa49ae14`. Both hold the metadata hash, which changes with the paths of the build |
+| `forge test`, no RPC | 13 suites: 359 pass, 0 fail, 6 skipped (the fork suites). 259 in the main suite, 25 upgrade, 20 faults, 18 deploy script, 14 raise script, 12 invariant, 11 layout |
+| `forge coverage` | `src/QuestVoteEnforcer.sol` 100%: lines 246/246, statements 321/321, branches 54/54, functions 46/46 |
+| `storage-layout/check.sh` | Both baselines match |
+| Slither | 47 results, none high or medium: 35 `naming-convention`, 6 `calls-loop`, 2 `unused-return`, 2 `assembly`, 1 `uninitialized-local`, 1 `timestamp`. The count and the detectors of the pass of `36d0f751` |
+| `slither-check-upgradeability`, behind `ERC1967Proxy`, then against `QuestVoteEnforcerV3Mock` | 1 finding of 12 detectors, then 2 of 26: each "needs to be initialized by `initialize`", expected since `initialize` runs in the proxy's constructor. None on the storage |
+| `MultiVault.fork.t.sol`, a fresh fork of 13579 at block 10,581,062 | 8 pass |
+| `DeployQuestVoteEnforcer.fork.t.sol`, block 10,581,413 | 20 pass, and 20 again at block 10,581,436, since the next suite's name also matches it |
+| `QuestVoteEnforcer.fork.t.sol`, block 10,581,449 | 51 pass |
+| `DelegationManager.fork.t.sol`, block 10,581,508 | 38 pass, 1 skipped: `test_Fork_OpenFinding_L3_NoDelegatedVoteBetweenTwoSchedulesOfOneAdmin` (L-3) |
+| `RaiseUpgradeDelay.fork.t.sol`, a fresh fork of 1155 at block 13,186,938 | 4 pass |
+| `MainnetLaunch.fork.t.sol`, a fresh fork of 1155 at block 13,186,950 | 42 pass, 2 skipped: `test_Deployed_TheCodeIsTheBuildsAndTheSettingsThePins` (`LAUNCH_ENFORCER` is not set) and `test_RevertWhen_TheGraphIsNotCreatedYet` (the graph exists) |
+| The public nodes during the fork suites | The runner reported no request refused or unanswered, and no suite needed a second try |
+| 66 mutants of the source, on a copy, `test/QuestVoteEnforcer.t.sol` alone | 65 compile and each is killed; 1 does not compile ("Mutants") |
+| The vault probe, a fork of 1155 at the public node's head, near block 13,186,400 | 2 tests pass ("The vault facts under the admins' authority") |
+| Read on 1155 at block 13,186,365 | The seven pins exist: `MAINNET_DAO_ID` is a triple (`getVaultType` 1), the six others are atoms, and the seven ids differ. `getBondingCurveConfig` gives curve 1, which the registry names "Linear Curve"; curve 2 is "Offset Progressive Curve". The DelegationManager holds code. The Safe answers a threshold of 1, the three pinned signers, and nonce 1 |
+
+### The contract, read whole
+
+- **`initialize` (`:395-451`)** runs once, in the proxy's constructor, and the implementation's
+  constructor disables it. It refuses a zero vault, DelegationManager, Timelock or pauser, a
+  DelegationManager with no code, a zero id among its seven, more than 16 admins and an id the
+  vault did not create, all before its first write. A zero owner reverts in OpenZeppelin's
+  `__Ownable_init`, and a vault with no code reverts on the first `isTermCreated`. It does not
+  check the offsets, the code at the Timelock or the pauser, or that the seven ids differ (P-1):
+  the deploy script sets the offsets to constants, deploys the Timelock itself and pins the ids on
+  1155.
+- **`beforeHook` (`:658-702`)** stops on the pause, then on any caller but the DelegationManager of
+  the settings, before it reads anything it was given. Every external call it makes is to a `view`
+  function of the vault or of the DelegationManager, so each is a `STATICCALL`, and its two writes
+  come after all of them. A redemption that fails later reverts whole, since only the default
+  execution type passes, so no failed vote leaves a use flag behind.
+- **The terms and the args.** `getTermsInfo` (`:721-725`) reads 224 bytes and no other length, and
+  the decoder refuses a `wallet` or `manager` word that is no address. The args are the
+  redeemer's, and nothing in them is trusted: the session is tied to the execution, since each term
+  id must be `(entry, best of, session)` or its counter-triple (`:878-892`), and every witness is
+  read on the vault.
+- **The execution (`:835-862`).** The target is the vault, the selector one of four, the receiver
+  the wallet of the terms, 1 to 32 term ids. `redeem` and `redeemBatch` are refused for every
+  redeemer (`:684`). The hook and the vault decode the same words of the same calldata, so the
+  term ids the hook checks are the ones the vault deposits on.
+- **The path (`:903-958`).** At most 8 hops, the last one the DAO, one admin per hop. Each hop must
+  be a created positive triple with the predicate its parent calls for, held by a listed admin on
+  the default curve. The link's domain is found at its first place on the path, and the depth
+  counted from there. Under a snapshot root the hops below the domain are proven, with a leaf
+  hashed twice, and the others stay live. A cycle only lengthens a path, and only admins can make
+  one.
+- **The window (`:965-998`).** Both witnesses name one admin, compared before any read. The sum is
+  written without a subtraction, a timestamp has at most 12 digits and the offsets are `uint64`, so
+  nothing overflows.
+- **The use flag and the record (`:769-805`).** A delegated link is flagged once per delegation
+  hash and session, under the DelegationManager, and never cleared. The manager link, redeemed by
+  anyone but the account it names, votes only on the record a link of that account left for the
+  same redeemer and execution, and uses it up. I walked the framework's order of hooks
+  (`DelegationManager.sol`, `redeemDelegations`): the record lives from the hook of the account's
+  link to the manager link's hook, and the only hooks that run in between are the other caveats of
+  those two links, which the owner's own keys signed. That is J-1's premise, and I found no way
+  around it for a key the owner does not hold.
+- **`afterHook` (`:710-715`)** takes any caller and deletes one slot under that caller's own key:
+  a stranger clears nothing the DelegationManager wrote.
+- **The pause, the admin list and the upgrade.** `pause` and `unpause` are the pauser's,
+  `setAdmin` the owner's, `renounceOwnership` reverts, and `_authorizeUpgrade` (`:752-754`) passes
+  for the Timelock alone, through the proxy alone. No function changes the Timelock, the pauser or
+  a setting.
+- **The scripts.** The deploy script creates the Timelock with the Safe as its only proposer,
+  canceller and executor and no admin, and initializes the proxy in its constructor. On 1155 it
+  takes every setting from its constants and refuses a Safe whose signers are not the three pinned
+  or that has a module. `RaiseUpgradeDelay` sends nothing.
+
+### Threat model (security.md), for the contract at this commit
+
+- **Reentrancy:** structurally closed. `beforeHook` and `initialize` make `view` calls only, and
+  write after them. `afterHook` makes no call. The contract holds and sends no value.
+- **Access control:** each of the five roles is enforced by a modifier or a custom error, and
+  each refusal has a test a mutant fails: the caller of the hook (A2), the pause (A1, A5, A6), the
+  owner (A4), the Timelock (A3), the initializer (A7). Ownership moves in two steps and cannot be
+  renounced. On 1155 the Safe holds all of them but the upgrade, which it reaches through the
+  Timelock at delay 0.
+- **Integer arithmetic:** no `unchecked`, no division, no subtraction in the window. Both edges of
+  the window and the cap's edge are pinned (W1, W2, M13).
+- **Input validation:** every word of the terms, the args and the execution is bounded or checked
+  against the vault. Not validated, by decision or by omission: the offsets' range, an id's kind
+  (ADR 0187) and that the ids differ (P-1). None is reachable through the script on 1155.
+- **Front-running / MEV:** the only race is the first use of a delegation between a delegate and
+  the accounts it relayed to (ADR 0004). A third party cannot set another account's flag: a chain
+  needs the signatures of its links. The default curve is the linear one today, so an earlier
+  holder of an entry gains the vault's entry fees and no price move; the curve is read live, and
+  Intuition's governance can change it.
+- **Signature replay:** the contract verifies no signature. The terms sit inside the delegation
+  the framework's EIP-712 domain binds to the chain and the DelegationManager, and the caveat
+  names the proxy's address, so a link signed for the retired proxy never reaches this one.
+- **Oracles:** the listed admins' positions are the only authority, read on the vault. It rests
+  on three facts about the vault, probed below, and on the admins' own conduct (P-2, and L-3 for
+  two schedules of one quest). A compromised admin opens sessions and windows and moves no TRUST
+  out of a wallet's reach ("What a compromised admin can do with the tree" above). On 1155 the
+  only admin is the Safe.
+- **DoS:** every loop has a constant bound: 32 term ids, 8 hops, 12 digits, 16 admins. A proof's
+  length, the args' size and a chain's length are the redeemer's, who pays for them alone. A change
+  of the vault's default curve stops every vote through the enforcer until the admins hold the
+  links and the schedules on the new curve (plan, "Limits").
+- **Upgradeability:** UUPS behind ERC-1967, the Timelock alone authorized, `initialize` once on
+  the proxy and never on the implementation, all state in ERC-7201 namespaces, both baselines
+  matching, no finding of `slither-check-upgradeability` on the storage, and a link signed before
+  an upgrade votes after it (`test_Upgrade_KeepsTheUseFlagsAndEveryDelegationSignedBefore`). The
+  Safe needs one signature of three today and the Timelock's delay is 0, so one stolen signer key
+  upgrades at once (ADRs 0131, 0132). The manager link's three framework caveats bound what any
+  version can do to a deposit or a batch of deposits for the owner's wallet (ADR 0130), on any
+  term, curve or amount: with a delegate's help that is the owner's budget placed where an
+  accomplice holds first. Members' defense is to revoke the manager link; the app shows them no
+  queued operation (R-8).
+- **Events:** `AdminSet`, `SettingsInitialized`, `DelegationUsed`, OpenZeppelin's `Paused`,
+  `Unpaused`, `OwnershipTransferStarted`, `OwnershipTransferred`, `Initialized` and `Upgraded`
+  cover every write but the record's deletions, the exception both rule files name (ADR 0188).
+
+### The vault facts under the admins' authority
+
+The enforcer reads "a listed admin holds shares on this triple" as that admin's decision. That
+holds only if nobody else can make the admin hold them. Two tests on a fork of 1155, in a project
+outside the worktree, kept nowhere:
+
+- **Nobody deposits for an account that approved nobody.** `deposit` and `depositBatch` for another
+  receiver revert on the vault of 1155. The first section left this to check on 1155 ("Info:
+  mainnet receiver approval").
+- **A deposit on an entry credits nothing on what the entry names.** A stranger created a link
+  `(child, is subdomain of, Intuition.box Quest)` and a schedule triple `(child, starts_on, date)`.
+  A second account created `(link, best of, child)` and `(schedule, best of, child)` and deposited
+  5 TRUST on the first and on the counter-triple of the second. It then held 4.9375 shares on the
+  entry and none, on curves 1 to 4, on the link, the schedule triple, the child, the date or
+  `best of`. So a delegate of an admin who is also a member cannot make that admin hold a link by
+  voting on an entry that names it.
+- **A triple created at the bare cost leaves its creator no shares,** as the first section says of
+  schedules: the creator of the probe's link held none.
+
+On 1155, from block 0 to 13,186,954, the vault emitted no `ApprovalTypeUpdated` that names the
+Safe as the receiver or as the sender (`eth_getLogs`; the same query with the topic alone returns
+1,509 logs). These facts are the vault's at those blocks. The vault is a proxy whose admin slot
+holds `0x1999faD6477e4fa9aA0FF20DaafC32F7B90005C8`: a new implementation can change them, and I did
+not read the vault's source.
+
+### Mutants
+
+66 mutants of `src/QuestVoteEnforcer.sol`, one change each, on a copy, against
+`test/QuestVoteEnforcer.t.sol` alone (259 tests). 65 compile and each fails at least one test. The
+66th, `renounceOwnership` made to give the role up, does not compile: the function is `pure`.
+
+| Mutants | What they change | Killed |
+| --- | --- | --- |
+| S1 to S6 | Two neighbouring reads of `initialize` swapped | Each by `test_RevertWhen_InitializeTwoTermsAreNotCreated_NamesTheFirstItReads` and no other test |
+| A1 to A7 | No pause on the hook, no caller check, no Timelock check, `setAdmin`, `pause` or `unpause` open to anyone, initializers left enabled | 7 of 7, by 1 to 5 tests |
+| M1 to M15 | The manager link's delegator unchecked, every manager link an own vote, the record not required, not deleted, not cleared, read at other calldata positions or kept under another key, the path skipped on an own vote, redemptions let through, the cap's edge and side, the delegate link unread | 15 of 15, by 1 to 14 tests |
+| U1 to U3 | The flag not set, not read, keyed by the session alone | 3 of 3 |
+| E1 to E7, C1 to C3, N1 to N3 | The target, the receiver, the term count's two bounds, each half of the mode check, the count of entries; the first or the last curve unread, no count of curves; the entries unchecked, the last one unread, every one read as the first | 13 of 13 |
+| P1 to P17 | Nine hops, any end, a depth more, a depth less, the wrong predicate either way, the admin unlisted or holding nothing, a counter-triple, the walk not advancing, a hop less proven, fewer proofs, a leaf hashed once, the root unread, a depth of 9 signed, more admins than hops | 17 of 17 |
+| W1 to W8, I1 to I3 | Each edge of the window, two admins' dates, `ends_on` read as `starts_on`, the witness unlisted, holding nothing or on a counter-triple, an empty timestamp; a manager with no code, 17 admins, a zero admin | 11 of 11 |
+
+The fork suites and the two invariant campaigns did not run under the mutants: the main suite
+alone killed each one.
+
+### The test added after the pass of `36d0f751`
+
+`test_RevertWhen_InitializeTwoTermsAreNotCreated_NamesTheFirstItReads` asserts what its name
+says. It gives `vm.expectRevert` the whole revert data, `TermNotCreated` with the first id of each
+pair, so the id is checked and not the error alone, and it restores the vault before the next
+pair. Six pairs of neighbours fix the order of seven reads. S1 to S6 each fail it and pass the 258
+other tests, so it does not pass for another reason. The section above reaches the same result
+with nine mutants. The sentence of `ZeroTermId` and its test are the app's, read and not run here.
+
+### The secure workflow's five steps
+
+- **Known issues:** Slither's 47 results are triaged above and in the earlier passes: the six
+  calls in a loop are `view` calls under a constant bound, the two unused returns are a registry
+  address and two mode fields the hook has no use for, the timestamp comparison is the window, and
+  the two assembly blocks are the ERC-7201 slot and `_checkedVote`.
+- **Special features:** upgradeability checked. The contract holds, moves and approves no token,
+  so the ERC and token checks do not apply.
+- **Inspection:** five direct parents, of which OpenZeppelin's four keep their state in their own
+  namespaces and `CaveatEnforcer` has none. No function is shadowed but `renounceOwnership`, on
+  purpose.
+- **Properties:** 21 invariants in two Foundry campaigns, 128 runs of 256 calls each, both of
+  which require accepted votes on every path. Echidna and Medusa are not set up.
+- **Manual review:** the sections above.
+
+### Gas
+
+`forge test --gas-report`, the unit suites: the implementation's deployment costs 3,870,474 gas for
+17,787 bytes of init code, and `initialize` at most 403,121. `beforeHook` runs from 1,502 to
+219,533, median 42,502 over 190,214 calls; `afterHook` from 1,603 to 6,503, median 3,703;
+`setAdmin` at most 26,793; `pause` at most 25,858. The deployment's figure and the four bounds are
+those of the pass of `36d0f751`; the medians move with the campaigns' draws. A vote's gas on a
+fork of 1155 was not measured again: the launch suite's two gas tests pass, and they bound the
+call of a vote, not the app's transaction (N-1, N-2).
+
+### Code maturity
+
+| Category | Rating | Evidence |
+| --- | --- | --- |
+| Arithmetic | Satisfactory (3) | No `unchecked`, no division, a 12-digit parser, a window without subtraction, both edges fuzzed and mutated |
+| Auditing | Moderate (2) | An event for every write but the record's deletions. Nothing built shows members a queued Timelock operation, a change of the admin list or a new link of the tree (R-8), and no incident plan is written outside this file |
+| Authentication / access controls | Satisfactory (3) | Five roles, each refusal fuzzed and mutated. No test of `transferOwnership` or `acceptOwnership` by another account (F-5) |
+| Complexity management | Satisfactory (3) | 999 lines, one check per private function, one layout of terms. `beforeHook` carries three kinds of vote, and `_checkedVote` reads the calldata at fixed positions (N-5) |
+| Decentralization | Moderate (2) | One Safe is the owner, the pauser, the only admin and the Timelock's only proposer and executor, at one signature of three and a delay of 0. What keeps this from Weak: a member revokes at any time and votes from the wallet, and the framework's three caveats bound every version (ADR 0130) |
+| Documentation | Satisfactory (3) | The plan, the 35 ADRs numbered 0150 to 0188, NatSpec on every external function, error and event, the developer docs. The NatSpec says "delegation manager" where the glossary says "delegation account" |
+| Transaction ordering risks | Satisfactory (3) | One accepted race; witnesses read live; a linear default curve today |
+| Low-level manipulation | Satisfactory (3) | Two `memory-safe` assembly blocks, each pinned by a test from outside the contract; no low-level call; the only `delegatecall` is OpenZeppelin's upgrade |
+| Testing and verification | Satisfactory (3) | 359 unit tests, 100% coverage, 21 invariants, 163 fork tests, CI runs the build, the tests and the coverage. The layout check and the upgradeability check run by hand (U-5), the campaigns have no seed, and mutation testing is by hand |
+
+For an outside audit the package is ready on the code's side: one commit, a lock file with
+revisions and checksums, OpenZeppelin 5.0.2 on both sides of the build, a build with no warning,
+no dead code but the `COLLECTION_ID` setting, which ADR 0150 keeps for the callers' ABI.
+
+### Findings of this pass
+
+| ID | Severity | Where | Failure scenario | Fix |
+| --- | --- | --- | --- | --- |
+| P-1 | Info | The contract: `src/QuestVoteEnforcer.sol:408-426` (`initialize`) | `initialize` refuses a zero or uncreated id and accepts the same id twice. A deployment on another chain than 1155 reads `BEST_OF_TERM_ID` and `SUBDOMAIN_OF_TERM_ID` from the environment with the same value. Both are created atoms, so the script and `initialize` pass. Then `(X, best of, S)` and `(X, is subdomain of, S)` are one triple: when a listed admin who has a voting account is voted for by its delegate on the entry X of session S, the deposit lands on the admin's wallet and the admin holds a link that hangs X from S, which no admin filed. The same holds for `best of` and a schedule predicate. Not reachable on 1155: the script's seven pins differ, read on chain, and the Safe, the only admin, has no voting account | None for this deployment. If the source changes for another reason, or before a deployment by the environment: the script refuses two equal ids |
+| P-2 | Info | Operations; the reads are `src/QuestVoteEnforcer.sol:957` (`_validateLink`) and `:995` (`_scheduleDate`) | The enforcer cannot tell who deposited an admin's shares. An admin that calls `approve(X, 1)` on the MultiVault, for a script wallet or a service that stakes in its name, lets X deposit for it on any term. X then deposits the vault's minimum for the admin on `(X', is subdomain of, Intuition.box Quest)`, `(X', starts_on, t)` and `(X', ends_on, t')`: X' is a scheduled session of the tree, and every live-tree delegation within its depth gets one more use and one more cap there, as a compromised admin would give it. The admin's own voting account is no such door: the enforcer and the framework's caveats keep its delegated deposits on `best of` triples, and the probe above shows those credit nothing else. Today the Safe has approved nobody on 1155 | A line in the runbook: a listed admin approves no account on the MultiVault but its own voting account, and the Safe none. A read of `ApprovalTypeUpdated` for each listed admin belongs with the watch R-8 asks for |
+
+### The earlier findings and open items
+
+| Item | Status at `8d9b2bcd` | Evidence |
+| --- | --- | --- |
+| N-1 (Medium, the app) | Open on this branch | `a1b84111` and `a5191172` are in the repository and are not ancestors of `8d9b2bcd`; `packages/core/src/delegation/user-operation.ts:216` still sends `verification + call + preVerificationGas + HANDLE_OPS_OVERHEAD`. Read, not run |
+| N-2 (Low, the tests) | Open on this branch | `test/fork/MainnetLaunch.fork.t.sol` is unchanged since `36d0f751` |
+| N-3 (Info) | Closed | Corrected by the two sections above (N-9) |
+| N-4 (Info) | Closed | S1 to S6 each fail the new test and no other |
+| N-5 (Info) | Open | The source is unchanged, `:645-650` |
+| N-6 (Info) | Open, and it blocks the app, not the contract | `packages/core/src/delegation/quest-vote-enforcer.ts:220-224` encodes 96, 128 and 160 bytes, and no file under `packages/core/src` or `apps/web/src` names `maxDepth` or `snapshotRoot`: no link this branch's app signs votes on v3 |
+| N-7 (Info) | Closed for its two lines | `.env.example:22-23` and `revert-messages.ts:184-185` read as the section says; ADR 0187's line stays, as recorded |
+| N-8 (Info, the manifest tool) | Open, optional | `enforcer-manifest.ts:37-43` is as the row describes; I did not run its probe |
+| N-9 (Info) | Closed | It is a correction of two sections of this file |
+| The glossary's word in the NatSpec | Open | Lines 21, 27, 62, 71, 72 and 635 say "delegation manager" for the member's account |
+| J-1 (Info) | Open, accepted (ADR 0169) | My walk of the hooks' order reaches the same premise: a hook the owner's own keys signed |
+| I-1, H-1 | Closed | M3 fails 8 tests; M4 to M9 each fail 1 to 5; the fork suites' nested chains pass |
+| H-2 | Closed | Both rule files name the exception, with ADRs 0167 and 0188 |
+| L-3, A-5 (Low, Info) | Open, answered in the Safe's schedule script (ADR 0142) | The contract still accepts one admin's first start with its second end; the proof stays skipped in `DelegationManager.fork.t.sol` |
+| The offsets' range check | Open | `testFuzz_Initialize_KeepsAnyOffsets` pins that any pair is kept; the script sets 3 days and 1 day on every chain |
+| F-5 (Info) | Open | `test_OwnershipTransfersInTwoSteps` is still the only test of the two functions |
+| U-5 (Low) | Half met | `.github/workflows/ci.yml:55-57` runs the build, the tests and the coverage; the layout check and the upgradeability check are not in it |
+| R-8 (Info, the app), C-2 (Low, accepted by ADR 0146), C-3 (Info), F-4 (Info, the app) | Not looked at again | The scripts are unchanged since their passes |
+| "Info: mainnet receiver approval" of the first section | Closed | The probe above, on 1155 |
+| "Before the Safe signs, the conditions of the passes above stand" | Open | The deployment has not happened; see below |
+
+None is wrongly closed. Nothing the earlier passes recorded contradicts my read. What they did
+not record is P-1, P-2 and the second fact of the probe.
+
+### What this pass did not verify
+
+- The deployed mode of the launch suite: it needs the real deployment (`LAUNCH_ENFORCER`), so the
+  code of the deployed contracts and their settings are not compared with this build.
+- The Safe's `safeTxHash`: the runner does not print it. The Safe's nonce reads 1, the nonce of
+  the two hashes the earlier passes give.
+- The app's side on pull requests #111 and #112: not on this branch, not run.
+- The explorer's verification (ADR 0165), the L1 data part of a transaction's gas on 1155, and
+  the app's five checks.
+- The vault's own code, and any state of the vault or of the Safe after block 13,186,954.
+- Echidna, Medusa and a full mutation campaign over the invariant and fork suites.
+- The `ethskills` skill is not installed in this session; the Trail of Bits skills were.
+
+### Verdict
+
+**PASS** for deploying the source of `8d9b2bcd` on 1155. No critical, high or medium finding in
+the contract or its scripts, in this pass or left open by an earlier one. P-1 and P-2 are
+informational and ask for no change of the source. The verdict is the contract's and stops there:
+
+- Before the app casts a vote on v3, pull requests #112 (the 224-byte terms, N-6) and #111 (the
+  gas of a vote and of its transaction, N-1) are merged, or the app casts nothing through v3.
+- Before the Safe signs its batch, the deployed mode passes from this commit on a fork taken after
+  the deployment, the `safeTxHash` it prints matches Den's and the signing device's, and the user
+  confirms each mainnet write in the session.
+- While the Safe needs one signature and the Timelock's delay is 0, one signer key is the whole
+  of the enforcer's governance. That is decided (ADRs 0131, 0132) and bounded (ADR 0130), and it
+  is the main residual of this deployment.
+
+### Open
+
+- [ ] P-2: the runbook's line on approvals, and the read of `ApprovalTypeUpdated` for the admins.
+- [ ] P-1: the script refuses two equal ids, at the next change of the scripts.
+- [ ] The open items of the section above stand: N-5, the NatSpec's word, N-6, N-1 and N-2, N-8,
+      and the conditions before the Safe signs.
+
+## After the reviewer's pass of `8d9b2bcd`: the deploy script refuses two settings with one term id, and the scheduling script reads the Safe's approvals (2026-12-30, spec ADRs 0198 and 0199)
+
+**Commit:** on `feat/graph-domains` after `ddd21f54` (pull request #110)
+**Author:** Claude
+**Scope:** `script/DeployQuestVoteEnforcer.s.sol` (one error, one private pure check, one call),
+its unit suite and its fork suite of 13579, one sentence of `.env.example`; in `packages/core`,
+`readApprovals`, `foreignApprovals` and the stop of `scripts/schedule-quest-as-safe.ts`. Nothing
+under `contracts/src` changes: the enforcer's bytecode is the one the pass above reviewed.
+
+### What is done with the two findings
+
+| ID | What is done |
+| --- | --- |
+| P-1 | Fixed in the deploy script: `deploy` reverts `SameTermId(first, second, termId)` when two of the seven term ids are equal, after the pins of 1155 and before any read of the chain (ADR 0199). `initialize` still accepts one id twice: a check there waits for the next change of the source |
+| P-2 | The rule is in the plan's launch, step 7: a listed admin approves no account on the MultiVault but its own voting account, for deposits only, and the Safe none. `schedule-quest-as-safe.ts` reads the Safe's approvals from the vault's logs before it builds a batch and stops on one (ADR 0198). The other listed admins' approvals are not read |
+
+### The deploy script (P-1)
+
+`_checkDistinctTermIds` compares the seven ids two by two, 21 comparisons, in the order of
+`Config`, and names the first equal pair by its two variables. It is private and pure, reads no
+state and calls nothing. It runs on every chain: on 1155 after `_checkMainnetSettings`, so a pin
+still names a wrong setting first.
+
+One behavior changes on a chain other than 1155. A setting that carries another setting's id of
+the wrong kind, the DAO's triple for a predicate or the collection's atom for the DAO, was refused
+as `NotAnAtom` or `NotATriple` and is now refused as `SameTermId`. Two tests of
+`test/fork/DeployQuestVoteEnforcer.fork.t.sol` took such ids. They now take a term that is no
+setting (the DAO's counter-triple, the fixture's DAO atom), and
+`test_RevertWhen_ASettingCarriesAnothersTermId` keeps the two cases under the new error.
+
+### The Safe's approvals (P-2)
+
+The MultiVault keeps approvals in a mapping with no getter, so `readApprovals` reads every
+`ApprovalTypeUpdated` that names the receiver, from block 0, and keeps the last one of each
+sender by block and log index. `foreignApprovals` keeps the senders whose approval in force is
+not "none", except the voting account approved for deposits only. The script stops on any of
+them, and prints the senders whose approval was taken back.
+
+What the check does not cover: the other listed admins of an enforcer, a batch built by hand in
+the Safe's interface, and what an approved account deposited before the approval was taken back.
+
+### Threat model (security.md), for this change
+
+| Item | Result |
+| --- | --- |
+| Reentrancy | Clean. The new Solidity is pure and makes no call |
+| Access control | Unchanged. `deploy` stays callable by anyone, and broadcasts only for the account the command line names |
+| Integer arithmetic | Clean. Two loop counters bounded by 7, no `unchecked` |
+| Input validation | Stricter: seven ids that passed with a repeated value are refused |
+| Front-running / MEV | Unchanged on chain. Off chain, an approval given after the script's read and before the Safe signs is not seen: the read is the script's, not the batch's |
+| Signature replay | Not concerned |
+| Oracles / external data | P-2 is this item: what an admin holds is the enforcer's only authority, and an approved account can make the admin hold a term. The rule and the read answer it for the Safe |
+| DoS via unbounded loops | Clean on chain: 21 iterations. Off chain, the read of the logs from block 0 fails if a node refuses the range, and the script then builds no batch |
+| Upgradeability | Not concerned: no storage, no source |
+| Events | Not concerned: no state is written |
+
+### Runs
+
+| Check | Result |
+| --- | --- |
+| The new tests before the code | `SameTermId` not found at compile; `readApprovals` and `foreignApprovals` "is not a function", 8 tests fail |
+| `forge build --force --deny warnings` | No warning |
+| `forge test`, no RPC | 13 suites: 362 pass, 0 fail, 6 skipped (the fork suites); `test/DeployQuestVoteEnforcer.t.sol` 21 pass, of which the fuzz test over every pair, 512 runs |
+| `forge coverage --no-match-path 'test/fork/*' --report summary` | `src/QuestVoteEnforcer.sol` 100%: lines 246/246, statements 321/321, branches 54/54, functions 46/46 |
+| `bash storage-layout/check.sh` | Both baselines match |
+| `node scripts/fork-suites.ts DeployQuestVoteEnforcer.fork` | 21 pass. Before the two tests changed their ids: 18 pass, 2 fail |
+| `node scripts/fork-suites.ts MainnetLaunch.fork` | 42 pass, 2 skipped (`LAUNCH_ENFORCER` not set; the graph already exists) |
+| `forge fmt`, on copies of the three Solidity files | The formatter would change no line this change adds |
+| `bun run lint`, `format:check`, `typecheck`, `test`, `build` | Each exits 0: `packages/core` 1,220 pass and 67 skipped, `apps/web` 1,297 pass |
+| `readApprovals` on the public RPCs, 2026-12-30 | 1155, the Safe: none, to block 13,190,015. 13579, the admin `0x0478…0F74`: its voting account `0xb638…3f96` for deposits, which `foreignApprovals` leaves out |
+| `schedule-quest-as-safe.ts` on 1155, dry, the v2 proxy and quest 1 | Prints the batch of 3 calls, sends nothing |
+| The same on an anvil fork of 1155, the Safe impersonated | Stops when the Safe approves a third account for deposits; goes on with the note once it is taken back; goes on when the Safe approves the address `votingAccountOf` gives it, for deposits; stops when that approval becomes one for deposits and redemptions |
+
+### Open
+
+- [ ] A `contract-reviewer` pass of this change.
+- [ ] P-1 in `initialize`, at the next change of the source.
+- [ ] P-2 for the other listed admins of an enforcer that has some, with the watch R-8 asks for.
+- [ ] Pull request #113 changes `schedule-quest-as-safe.ts` and `safe-schedule.ts` too: the two
+      changes meet when it merges.
+
+## After the task-verifier's pass of the change above: the ADRs' numbers, and four corrections (2026-12-30, spec ADRs 0198 and 0199)
+
+**Commit:** on `feat/graph-domains` after `f2c5335d` (pull request #110)
+**Author:** Claude
+**Scope:** the stop message of `packages/core/scripts/schedule-quest-as-safe.ts`, one sentence of
+the plan's launch, the status line of ADR 0199 and a note of the index. No Solidity changes.
+
+### The ADRs' numbers
+
+The two ADRs of the change above were written as 0194 and 0195, numbers that commits of the same
+morning on `feat/v3-terms`, not pushed, had taken. Before anything was pushed, they were renumbered
+0198 and 0199 in the three commits, which changed 19 lines and the two file names, and nothing
+else. The section above reads with the new numbers.
+
+### Four corrections
+
+- **The plan's step 7 and the P-2 row above said the script "stops on one" approval.** It stops
+  while an account may deposit or redeem for the Safe, other than the address `votingAccountOf`
+  gives the Safe when it is approved for deposits only. It goes on, with a printed line, when an
+  approval was taken back. The plan's sentence is corrected; the row above stands as written.
+- **The stop message named one risk for every approval,** a schedule or a link that may not be the
+  Safe's own. That is the risk of an approval for deposits. An account approved for redemptions
+  may have withdrawn the Safe's schedule, and the message now says both.
+- **ADR 0199's status said the user asked for P-1 to be fixed.** The user asked whether it could
+  be. The decision to fix it in the script is Claude's, as the status already said.
+- **The dry run above gave no dates.** The batch of 3 calls is for `--start 2027-01-04 --end
+  2027-01-10`, dates nobody scheduled, so both timestamp atoms are to create. With dates whose
+  atoms exist the batch is shorter.
+
+### Runs
+
+| Check | Result |
+| --- | --- |
+| `schedule-quest-as-safe.ts` on an anvil fork of 1155, the Safe impersonated, a third account approved for redemptions only | Stops, with the new message |
+| `bun run lint`, `format:check`, `typecheck`, `test`, `build` | Each exits 0: `packages/core` 1,220 pass and 67 skipped, `apps/web` 1,297 pass |
+| `forge test`, no RPC | 13 suites: 362 pass, 0 fail, 6 skipped (the fork suites) |
+
+The fork suites did not run again: since their runs above, the Solidity changed by the number of
+an ADR in four comments.
+
+### Open
+
+- [ ] A `contract-reviewer` pass of the change above: one started on `e55e20f4` and stopped before
+      it wrote its section.
+- [ ] The script has not run on 13579: no enforcer there answers `SUBDOMAIN_OF_ID`, which the
+      script reads first (ADRs 0161, 0168). `readApprovals` was read there.
+- [ ] The script's stop has no test of its own, as its other stops: `readApprovals` and
+      `foreignApprovals` are tested.
+
+## Reviewer pass of the deploy script's check of distinct term ids and of the scheduling script's read of the Safe's approvals (2026-12-30, commit `b6822ef3`, spec ADRs 0198 and 0199)
+
+**Reviewed:** 2026-12-30, every run below on that day
+**Commit:** `b6822ef3` on `feat/graph-domains` (pull request #110), the range `ddd21f54..b6822ef3`;
+this section is uncommitted
+**Reviewer:** the `contract-reviewer` agent, a session that wrote none of the sections above
+**Scope:** `script/DeployQuestVoteEnforcer.s.sol` (`SameTermId`, `_checkDistinctTermIds`, its call),
+its unit suite and its fork suite of 13579; in `packages/core`, `readApprovals`, `foreignApprovals`
+and the stop of `scripts/schedule-quest-as-safe.ts`, with their tests; ADRs 0198 and 0199, step 7 of
+the plan's launch, and the two sections above. This pass started on `e55e20f4` and was stopped.
+The three commits were then rewritten for the ADRs' numbers and `b6822ef3` was added: I checked
+that `git diff refs/backup/graph-domains-before-renumber f2c5335d` is 19 lines that differ by
+0194 to 0198 and 0195 to 0199 and by nothing else, and every run below was made again on
+`b6822ef3`. The mutants ran on copies outside the worktree. The fork suites ran on fresh anvils
+the runner started and stopped; the scheduling script ran on anvil forks of 1155 I started, the
+Safe impersonated, and the fork mutants on an anvil fork of 13579 I started and stopped. Read-only
+calls went to the public nodes of 1155 and 13579. No
+transaction went to a chain, and no source, script, test, ADR or plan was edited
+**Toolchain:** forge and anvil 1.7.1, solc 0.8.23, Slither 0.11.5, node 26.7.0, bun, vitest 5.1.2
+
+The deploy script's half is sound: the check is correct and complete for P-1, every mutant that
+is not equivalent is killed, the two fork tests that changed their inputs still fail under the
+mutants their names call for, and the enforcer's bytecode is the one the pass of `8d9b2bcd`
+recorded. The scheduling script's half does not close P-2 as ADR 0198 says. The MultiVault takes
+eight approval types, 0 to 7, where the code names four. An account the Safe approved with type 5
+or 7 deposits for the Safe, one approved with type 6 or 7 redeems its shares, and for each of them
+the script prints that the Safe "took it back" and builds the batch (Q-1, medium). The fix is a
+few lines of `readApprovals` and its tests. Nothing here stands against deploying the contract:
+the finding is in the script that prepares the Safe's schedules.
+
+### Runs
+
+```sh
+forge build --force --deny warnings
+forge test
+forge coverage --no-match-path 'test/fork/*' --report summary
+forge test --no-match-path 'test/fork/*' --gas-report
+bash storage-layout/check.sh
+node scripts/fork-suites.ts DeployQuestVoteEnforcer.fork    # from packages/core
+node scripts/fork-suites.ts MainnetLaunch.fork
+npx vitest run src/delegation/voting-account.test.ts src/quests/safe-schedule.test.ts
+bun run lint && bun run format:check && bun run typecheck && bun run test && bun run build
+forge test --match-path test/DeployQuestVoteEnforcer.t.sol   # on a copy, under each of 41 mutants
+INTUITION_TESTNET_RPC=<my anvil fork of 13579> forge test --match-path test/fork/DeployQuestVoteEnforcer.fork.t.sol   # on the copy, 7 mutants
+bun scripts/schedule-quest-as-safe.ts --chain 1155 --enforcer 0x22AD…dDC6 --safe 0x73AA…9658 \
+  --quest 0xa933…dc6b --start 2027-01-04 --end 2027-01-10 --rpc <my anvil fork of 1155>
+slither . --ignore-compile --filter-paths "dependencies|test|script"   # on the copy
+```
+
+| Check | Result |
+| --- | --- |
+| `git diff ddd21f54 b6822ef3 -- contracts/src contracts/foundry.toml contracts/soldeer.lock contracts/remappings.txt contracts/storage-layout` | Empty |
+| `forge build --force --deny warnings` | 124 files, solc 0.8.23, no warning |
+| The worktree's build of `QuestVoteEnforcer` | Runtime `keccak256` `0x8e6331a4…4625f50`, init code `0xa2903895…49ae14`, 17,531 and 17,787 bytes: the four values of the pass of `8d9b2bcd` |
+| `forge test`, no RPC | 13 suites: 362 pass, 0 fail, 6 skipped (the fork suites). `test/DeployQuestVoteEnforcer.t.sol` 21 pass, its fuzz test 512 runs |
+| `forge coverage` | `src/QuestVoteEnforcer.sol` 100%: lines 246/246, statements 321/321, branches 54/54, functions 46/46. The deploy script reads 30% of its lines without a fork, as before: the rest is the vault's and the Safe's checks |
+| `forge test --gas-report`, the unit suites | The deployment 3,870,474 gas for 17,787 bytes; `initialize` at most 403,121; `beforeHook` 1,502 to 219,533; `afterHook` 1,603 to 6,503; `setAdmin` at most 26,793; `pause` at most 25,858. The figures of the pass of `8d9b2bcd`, as the same bytecode gives |
+| `bash storage-layout/check.sh` | Both baselines match |
+| `DeployQuestVoteEnforcer.fork`, a fresh fork of 13579 at block 10,591,253 | 21 pass, no request refused |
+| `MainnetLaunch.fork`, a fresh fork of 1155 at block 13,197,162 | 42 pass, 2 skipped: `test_Deployed_TheCodeIsTheBuildsAndTheSettingsThePins` (`LAUNCH_ENFORCER` is not set) and `test_RevertWhen_TheGraphIsNotCreatedYet` (the graph exists). No request refused |
+| The two vitest files | 30 pass |
+| `bun run lint`, `format:check`, `typecheck`, `build` | Each exits 0 |
+| `bun run test` | The first run exited 1: `apps/web` 1,294 pass and 3 fail, by a timeout or a `waitFor` that ran out, in `manager-security.test.tsx`, `choose-delegates.test.tsx` and `values.test.tsx`, while my mutants loaded the machine (load average 14 to 18). The second run, alone, exits 0: `packages/core` 1,220 pass and 67 skipped, `apps/web` 1,297 pass. None of the three files is in the change |
+| `forge fmt`, on copies of the three Solidity files | It would change `script/…s.sol:238-239` and the fork suite's lines 272 and 314, none of which the range adds |
+| Slither, on the copy, the source alone | 47 results in the six detectors of the pass of `8d9b2bcd`, none high or medium |
+| Slither, on the copy, the deploy script alone (`--filter-paths "dependencies\|test\|src\|RaiseUpgradeDelay"`) | 6 results, none on a line the range adds: `uninitialized-local` (`found`, `:386`), 2 `unused-return` (`:198`, `:376`), 2 `cyclomatic-complexity` (`deploy`, `_checkMainnetSettings`), 1 `low-level-calls` (`:372`) |
+| 41 mutants of `_checkDistinctTermIds` and of its call, on a copy | 39 killed, 2 equivalent ("The deploy script") |
+| 7 mutants on a fork of 13579 at block 10,591,328, on the copy | Each fails the tests it should ("The two fork tests") |
+| 13 mutants of `readApprovals` and `foreignApprovals`, on a copy | 9 killed, 4 survive, of which 1 equivalent (Q-1, Q-3) |
+| Read on 1155 at blocks 13,197,193 and 13,197,305 | No `ApprovalTypeUpdated` names the Safe as receiver or as sender (`eth_getLogs` from block 0; the topic alone returns 1,509 logs). `readApprovals` answers `[]` in 786 ms |
+| Read on 13579 at block 10,591,408 | `readApprovals` for the admin `0x0478…0F74`: its voting account `0xb638…3f96`, "deposit". The manifest's enforcer reverts on `SUBDOMAIN_OF_ID()`, as the section above says |
+
+### The deploy script (P-1)
+
+`_checkDistinctTermIds` (`:335-359`) fills two fixed arrays of seven, the variables' names and the
+ids, in the order of `Config` and of `run`'s reads of the environment, and compares each pair once,
+`j` from `i + 1`: 21 comparisons, no state, no call. It is called at `:209`, after the pins of
+1155 and before the first read of the vault. I checked the three orders against one another by
+hand: the names, the ids and the `vm.envBytes32` calls of `run` name the same setting at each
+place.
+
+**What 1155 deploys.** Nothing under `contracts/src` changed, nor the compiler's settings, the
+lock file or the remappings, and the build's hashes are those of the pass of `8d9b2bcd`. On 1155
+`_checkMainnetSettings` runs first and passes only for the seven pinned ids, which differ, so the
+new check can never revert there: the mutant that runs it on other chains only (D18) passes every
+test, which is that fact seen from the tests. The three transactions and their arguments are
+unchanged, and the launch suite passes as before, 42 and 2 skipped. v3 is not deployed on 1155 to
+this branch's knowledge, so there is no deployed code to compare: `0x22AD…dDC6` is the v2 proxy
+(it reverts on `IS_DOMAIN_OF_ID()`).
+
+**Mutants,** one change each, against `test/DeployQuestVoteEnforcer.t.sol` (21 tests):
+
+| Mutants | What they change | Killed by |
+| --- | --- | --- |
+| D1 | The call dropped | The fuzz test and `test_RevertWhen_BestOfAndSubdomainOfAreOneTerm` |
+| D2, D8 | `j` starts at `i`; `!=` for `==` | Those two, and the two tests that reach the vault's missing code |
+| D3 to D6 | `j` from `i + 2`; `ENDS_ON` never second; the DAO never first; neighbours only | The fuzz test; D3 also the `best of` test |
+| D7 | The names compared, not the ids | Both |
+| D9 to D11 | The two names swapped in the error; the first name twice; a zero id in the error | Both |
+| D12 to D15 | Two names swapped in the array; two ids swapped; an id left out; an id replaced | The fuzz test; D15 also the `best of` test |
+| D16 | The check before the pins | `test_RevertWhen_TwoTermIdsAreTheSameOnMainnet_NamesThePin` and three tests of the pins |
+| D17 | The check after the vault's code check | Both |
+| D19 | The check on 1155 only | Both |
+| S01 to S56 | One of the 21 pairs skipped, a mutant for each pair | The fuzz test, 21 of 21; S23 also the `best of` test |
+| D18, D20 | The check off 1155 only; the outer loop one short | Not killed: both equivalent, the first by the pins, the second since the last id has no later one |
+
+The fuzz test draws its pair at random, with no seed in `foundry.toml`. Each of the 21 pairs was
+drawn in every run I made, twice for each single-pair mutant. A loop over the 21 pairs would make
+that certain; I do not count it as a finding.
+
+**The two fork tests** whose inputs changed still prove what their names say:
+
+| Mutant, on the copy, the fork suite of 13579 | Result |
+| --- | --- |
+| F1: no `isAtom` check of `is domain of`. F2: any created term passes there | 20 pass, `test_RevertWhen_IsDomainOfIsNotAnAtom` fails: the call did not revert |
+| F3: any created term passes as the DAO | 19 pass, `test_RevertWhen_DaoIsAnAtom` and `test_RevertWhen_DaoIsACounterTriple` fail |
+| F4: a created atom passes as the DAO | 20 pass, `test_RevertWhen_DaoIsAnAtom` fails |
+| F5: `_checkDistinctTermIds` not called | 20 pass, `test_RevertWhen_ASettingCarriesAnothersTermId` fails with `NotAnAtom` for `SameTermId` |
+| F6: the two tests with their inputs of `ddd21f54` | 19 pass, the two fail with `SameTermId`: the section above counts 18 and 2, before the third test |
+| F7: F5 and F6 together, the script and the two tests of `ddd21f54` | 20 pass, the new test alone fails |
+
+Each test asserts that its term is created, so neither passes on an id nobody created. One nuance:
+`is domain of` is now tested with a counter-triple where it was with a positive triple. Both are
+created terms that are not atoms, the six atom checks are the same `isAtom` call, and
+`test_RevertWhen_StartsOnIsATriple` keeps a positive triple.
+
+The rules of `solidity.md`: the error has its NatSpec and its place among the errors, the function
+is private and pure among the private ones, the loop is bounded by 7, each revert has a test that
+gives `vm.expectRevert` the whole revert data.
+
+### The Safe's approvals (P-2)
+
+**The vault's approval is three bits, not four names.** On a fork of 1155 at block 13,197,671,
+with the Safe impersonated, `approve(X, t)` passes for `t` from 0 to 7 and reverts from 8, and the
+event carries `t` as given. The vault of 13579 answers `eth_call` the same way for the types I
+tried there: 3, 4, 5 and 7 pass, 8 reverts. With each type in force, X tried a deposit for the Safe
+on `(Quest #2, is subdomain of, Intuition.box Quest)` (`0xded1…a263`) and a redemption of the
+Safe's shares there. The script's column is a run of the script with that type in force, for 1 to
+3 on the fork of the cases below:
+
+| Type | X deposits for the Safe | X redeems the Safe's shares | `readApprovals` names it | The script |
+| --- | --- | --- | --- | --- |
+| 0 | Refused, `MultiVault_SenderNotApproved` | Refused, `MultiVault_RedeemerNotApproved` | "none" | Goes on, with the line "took it back" once X was named |
+| 1 | Passes | Refused | "deposit" | Stops |
+| 2 | Refused | Passes | "redemption" | Stops |
+| 3 | Passes | Passes | "both" | Stops |
+| 4 | Refused | Refused | "none" | Goes on, "took it back" |
+| 5 | **Passes** | Refused | "none" | **Goes on, "took it back"** |
+| 6 | Refused | **Passes** | "none" | **Goes on, "took it back"** |
+| 7 | **Passes** | **Passes** | "none" | **Goes on, "took it back"** |
+
+`approvalNamed` (`voting-account.ts:229-230`) reads `APPROVAL_NAMES[type] ?? "none"` over four
+names (`:42`). I do not know what the third bit allows: I did not read the vault's source, and
+type 4 alone allowed neither of the two calls I tried. This is Q-1.
+
+**The cases the brief asks about,** on a fork of 1155 at block 13,197,129:
+
+- **Types 1, 2 and 3** of a third account stop the script, with the message of `b6822ef3`. With no
+  approval, X's deposit for the Safe reverts `MultiVault_SenderNotApproved`.
+- **The voting account.** `votingAccountOf(Safe)` is `0xc1D2…b340`, which holds no code. Approved
+  for deposits, the script goes on and prints nothing about it; for redemptions or both, it stops.
+- **The order of the logs.** Six approvals of two accounts in one block, log indexes 0 to 5, the
+  last of each deciding: the script reads Y "none" and Z "deposit" and stops on Z. Through a local
+  proxy that reverses the node's answer, the result is the same.
+- **The case of an address.** Through a proxy that lower-cases the topics, the result is the same.
+  viem writes each decoded address with its checksum, and `foreignApprovals` compares with
+  `isAddressEqual`.
+- **A node that refuses.** A JSON-RPC error for the range, or HTTP 429: the script stops with
+  "could not read the Safe's approvals on the MultiVault" after viem's four tries, exit 1, no
+  batch. It fails closed.
+- **A node that answers less.** An empty answer, or the answer without its last log: the script
+  goes on, since nothing tells it a log is missing. Through an anvil fork the logs before the
+  fork's block come from the public node, complete (1,509 against 1,509); a fork taken before an
+  approval does not show it.
+- **After the approval is taken back.** While approved, X deposited for the Safe on the link above:
+  the Safe held 0.01975 shares of a link no signer filed. Once the Safe called `approve(X, 0)`, the
+  script printed its line and built the batch, and the Safe still held the shares. That is what ADR
+  0198 decides and says.
+
+**What the check does not cover.** ADR 0198 and the section above state: the other listed admins,
+a batch built by hand, what was deposited before an approval was taken back, a node that refuses
+the range, and (the section only) an approval given between the read and the signature. They do
+not state:
+
+- that types 5, 6 and 7 pass (Q-1);
+- that the read is a detection at the next batch and not a prevention: a session forged through an
+  approval counts on chain from its deposit, whether or not the script later stops, and no tool
+  lists the links and schedule triples the Safe holds for the "checks what it holds" of the stop
+  message (Q-2);
+- that an empty or shortened answer passes, and that with `--rpc` on a local fork the read is the
+  fork's block (Q-2);
+- that the read rests on the vault writing an approval only with this event: the vault is a proxy,
+  and I did not read its source (Q-2).
+
+### Threat model (security.md), for this change
+
+- **Reentrancy:** clean. The new Solidity is pure and calls nothing.
+- **Access control:** unchanged on chain. Off chain the read is the access-control check of P-2,
+  and it misses three of the seven approvals an account can hold (Q-1).
+- **Integer arithmetic:** clean. Two counters bounded by 7, no `unchecked`.
+- **Input validation:** stricter in the deploy script. In `readApprovals` an approval type the code
+  does not name, a log whose data does not decode and a log with no sender are read as no approval
+  instead of being refused (Q-1).
+- **Front-running / MEV:** nothing on chain. Off chain, the window between the read and the Safe's
+  signature, stated above.
+- **Signature replay:** not concerned.
+- **Oracles:** the admins' positions stay the enforcer's only authority. The rule of ADR 0198 is
+  right. The read that enforces it for the Safe is incomplete until Q-1 is fixed.
+- **DoS:** 21 iterations on chain. Off chain one `eth_getLogs` from block 0, which fails closed
+  when refused.
+- **Upgradeability:** not concerned: no source, no storage, both baselines match.
+- **Events:** not concerned: no state is written.
+
+### The two sections above and the two ADRs, against the code
+
+| Statement | Result |
+| --- | --- |
+| The enforcer's bytecode is the one the pass of `8d9b2bcd` reviewed | Confirmed by the build's hashes |
+| 21 comparisons in the order of `Config`, the first equal pair named | Confirmed by the 21 single-pair mutants |
+| The two fork tests take a term that is no setting; before the change 18 pass and 2 fail | Confirmed (F6, F7) |
+| Every run of the two sections | Each one I made again gives the same figures. The tests "before the code" are a past run I did not make again: 8 is the number of tests the two `describe` blocks add |
+| The public node of 1155 answers the logs in under a second | 786 ms |
+| The four cases of the fork run, and the stop on an approval for redemptions with the new message | Confirmed |
+| ADR 0198, the context: "deposit for it (type 1), redeem its shares (type 2) or both (type 3)", and `voting-account.ts:34-35` | Incomplete: the vault takes 0 to 7 (Q-1) |
+| ADR 0198, the decision: the script "stops and names each account that may deposit or redeem for the Safe" | Wrong for types 5, 6 and 7 (Q-1) |
+| The script's line "approved … earlier and took it back" (`:203-210`) | False when the approval in force is 4 to 7 (Q-1) |
+| The section above, the oracles' row: "The rule and the read answer it for the Safe" | Overstated: the read detects, at the next batch, an approval still in force of types 1 to 3 (Q-1, Q-2) |
+| `safe-schedule.ts:172-173` and ADR 0198: the voting account "deposits only where the enforcer and the manager link's caveats let a delegated vote land" | True of every key but the owner's. The wallet that owns a `HybridDeleGator` signs any user operation of it, so an admin's voting account deposits wherever the admin's own key says. That key is the admin, so the exception is sound; the sentence is wider than the fact. The Safe's own has no code, and `HybridDeleGator._isValidSignature` (`:369-373`) recovers an ECDSA signer, which a Safe is not (Q-4) |
+| The plan's step 7, as corrected: the script "stops while an account other than that voting account may deposit or redeem" | Close: it also stops when the voting account itself may redeem. ADR 0198 has it right (Q-4) |
+| The rule: "the Safe approves none" | The script lets the Safe approve `votingAccountOf(Safe)` for deposits and prints nothing. Harmless, by the row above (Q-4) |
+| The renumbering changed 19 lines and two file names; the Solidity changed by an ADR's number in four comments | Confirmed |
+
+### The secure workflow's steps, for this change
+
+- **Known issues:** Slither's 47 results on the source are those of the pass of `8d9b2bcd`. Its 6
+  on the deploy script are in code the range does not touch: a `bool` left at its default in
+  `_sameSigners`, two return values the script has no use for, the two long functions, and the
+  low-level read of the Safe's threshold, which is there on purpose.
+- **Special features:** the upgradeability checks do not apply to a change with no source; the
+  layout check passes. No token is held or moved.
+- **Inspection:** no new contract, state variable or external function. `SameTermId` is the one
+  addition to the script's ABI.
+- **Properties:** "no two of the seven settings carry one id" holds for every deployment through
+  `deploy`, and is not a property of `initialize` (ADR 0199 says so).
+- **Manual review:** the sections above. The off-chain read is where this change is weak.
+
+### Findings of this pass
+
+| ID | Severity | Where | Failure scenario | Fix |
+| --- | --- | --- | --- | --- |
+| Q-1 | Medium | `packages/core/src/delegation/voting-account.ts:42` and `:229-230` (`APPROVAL_NAMES`, `approvalNamed`), `:261-264` (`readApprovals`); `scripts/schedule-quest-as-safe.ts:193-210`; ADR 0198 | The vault accepts `approve(X, t)` for `t` from 0 to 7. The Safe signs `approve(X, 7)` for a script wallet or a service, which asks for every permission. X deposits the vault's minimum for the Safe on `(X', is subdomain of, Intuition.box Quest)`, `(X', starts_on, t)` and `(X', ends_on, t')`: the forged session of P-2. Before the next batch the script reads type 7 as "none", prints that the Safe approved X "earlier and took it back", and builds the batch, exit 0. The same for type 5, and for type 6 with a redemption of the Safe's schedule. Run on a fork of 1155 with the vault as it is: X's deposit and redemption pass under 5, 6 and 7 as the table says, and the script goes on each time. A log whose data does not decode is read the same way (through a proxy: exit 0), and one with no decoded sender is skipped (`:261`, read and not run). The app's `readVotingAccountState` shares the table and shows such an approval as "none", then asks for `approve(account, 1)`, which replaces it: no harm there | `readApprovals` reads the type as the vault does: deposits when bit 0 is set, redemptions when bit 1 is set, and it throws on a type above 7, on a log without a sender and on data that does not decode, so the script stops. `foreignApprovals` keeps every type but 0, except the voting account at exactly 1. A test for each type from 0 to 7, the comment of `:34-35` corrected, and the decision written where ADR 0198's sentence is read |
+| Q-2 | Info | ADR 0198, "Consequences"; the stop message, `schedule-quest-as-safe.ts:194-201` | Three limits are not written. The read is a detection at the next batch: a forged session counts from its deposit until someone redeems it, and nothing lists what the Safe holds on links and schedule triples. A node that answers an empty or shortened list passes (through a proxy: exit 0), and with `--rpc` on a fork the read is as old as the fork. The read rests on the vault's event, and the vault is a proxy | The limits written in the plan's step 7 or the runbook. Optional: the script requires that the same query with the topic alone returns logs, and prints the block it read at. A read of the Safe's positions on the tree's links and on schedule triples belongs with the watch R-8 asks for |
+| Q-3 | Info | `packages/core/src/delegation/voting-account.test.ts:289-356` | The order of the logs is half pinned: sorting by log index alone (T6) or by block alone (T7) passes the 30 tests, and so does an unknown type read as "deposit" (T12). On the fork the real order is right. The script's stop has no test, as the section above lists | One case where the block order and the log-index order disagree, one with two logs of one block answered out of order, and the tests of Q-1 |
+| Q-4 | Info | `packages/core/src/quests/safe-schedule.ts:172-173`; `spec/plan/graph-domains.md`, step 7; ADR 0198, "Context" | Three sentences wider or narrower than the code, in the table above: where a voting account deposits, when the script stops for the voting account, and the Safe's own voting account against "the Safe approves none" | The comment and the plan's sentence at the next change of either |
+
+### What this pass did not verify
+
+- The vault's source: the explorer answered a redirect. What the third approval bit allows, and
+  that no other function writes an approval, are not known. The table of types is the vault's
+  behavior on a fork at block 13,197,671.
+- The deployed mode of the launch suite: v3 is not deployed, and `LAUNCH_ENFORCER` is not set.
+- The script on 13579, and on an enforcer v3: no such enforcer exists on a chain. Every run of the
+  script here is against the v2 proxy of 1155 on a fork.
+- `--simulate` and `--out`, which the change does not touch.
+- The red phase of the tests, a past run.
+- The `ethskills` skill is not installed in this session; `secure-workflow-guide` and
+  `guidelines-advisor` were loaded. The milestone skills were not: the pass of `8d9b2bcd` holds the
+  maturity table, and no source changed since.
+- The public node of 1155 answered 429 ("Bandwidth limit exceeded") to my last read-only calls,
+  after both fork suites had passed with no request refused. One side question is left unread
+  because of it: who the v2 proxy lists as admin beside the Safe.
+
+### Verdict
+
+**FAIL** for the change as a whole, on Q-1 alone.
+
+- **The deploy script (ADR 0199): pass.** No finding. It deploys the bytecode the pass of
+  `8d9b2bcd` reviewed, and that pass's verdict for the deployment on 1155 stands.
+- **The scheduling script (ADR 0198): not yet.** The rule is right and the read catches types 1
+  to 3 in every case I tried. It reports an account approved with 5, 6 or 7 as taken back.
+
+Required before a pass:
+
+1. `readApprovals` and `foreignApprovals` treat every approval type the vault accepts, and stop on
+   one they cannot read, with a test for each type from 0 to 7 (Q-1).
+2. ADR 0198's sentence on the three types is corrected by the decision's own record, since an
+   accepted ADR is not edited.
+
+Until then the runbook's line holds by hand: before a scheduling batch, the Safe's
+`ApprovalTypeUpdated` logs are read and any type but 0 stops the batch. On 1155 at block
+13,197,193 there is none.
+
+### Open
+
+- [ ] Q-1: the eight approval types in `readApprovals`, `foreignApprovals` and their tests, then a
+      reviewer pass of that change.
+- [ ] Q-2: the three limits written; the optional control of the node's answer.
+- [ ] Q-3: the two cases of the logs' order.
+- [ ] Q-4: the three sentences.
+- [ ] The open items of the two sections above stand.
+
+## After the reviewer's pass of `b6822ef3`: every approval type but 0 stops the scheduling script (2026-12-30, spec ADR 0201)
+
+**Commit:** on `feat/graph-domains` after `497672fd` (pull request #110)
+**Author:** Claude
+**Scope:** in `packages/core`, `readApprovals`, `VaultApproval` and `approvalLabel`
+(`src/delegation/voting-account.ts`), `foreignApprovals` (`src/quests/safe-schedule.ts`), the
+stop of `scripts/schedule-quest-as-safe.ts`, and their tests; one sentence of the plan's launch.
+No Solidity changes.
+
+### What is done with the four findings
+
+| ID | What is done |
+| --- | --- |
+| Q-1 | Fixed here (ADR 0201). `readApprovals` keeps the type as the vault recorded it, a number, and `foreignApprovals` keeps every account whose type in force is not 0, except the voting account at exactly 1. A log that does not decode is refused with an error. Reproduced before the fix on a fork of 1155: `approve(X, 4)`, `(X, 5)` and `(X, 7)` pass on the vault, `(X, 8)` reverts, and the script printed X as taken back and built its batch |
+| Q-2 | Written, in ADR 0201's consequences: the read finds an approval at the next batch and prevents nothing; it trusts the node it asks, so an empty or shortened answer passes; it rests on the vault's event, and the vault is a proxy. Nothing in the code answers them |
+| Q-3 | Fixed by two tests: one takes the later block over the higher log index, one the higher log index within a block, each with the node's answer in the other order. A sort by log index alone fails the first, a sort by block alone the second |
+| Q-4 | The comment of `foreignApprovals` says a delegate's vote lands only on an entry's claim and that the account's only other key is the admin's own. The plan's step 7 says the script stops while the Safe approves an account with any type but 0, other than its voting account for deposits only. That the script lets the Safe approve the address `votingAccountOf` gives it, for deposits, stays as ADR 0198 decides it |
+
+The app's reading of a voting account's own approval is not changed: a type above 3 still reads
+as "none" there, and the app then asks for `approve(account, 1)`, which replaces it.
+
+### Runs
+
+| Check | Result |
+| --- | --- |
+| The new tests before the code | 23 of 52 fail: every type from 0 to 7, the two orders, the log that does not decode, the label |
+| The two vitest files | 52 pass |
+| `bun run lint`, `format:check`, `typecheck`, `test`, `build` | Each exits 0: `packages/core` 1,242 pass and 67 skipped, `apps/web` 1,297 pass |
+| `forge test`, no RPC | 13 suites: 362 pass, 0 fail, 6 skipped (the fork suites) |
+| `schedule-quest-as-safe.ts` on an anvil fork of 1155 at block 13,198,016, the Safe impersonated, a third account | Stops for each type from 1 to 7, naming it "deposit", "redemption", "both", "type 4" to "type 7"; goes on with its printed line at type 0 |
+| The same, the address `votingAccountOf` gives the Safe | Goes on at type 1; stops at types 5 and 3; goes on at type 0 |
+
+### Open
+
+- [ ] A `contract-reviewer` read of this fix of Q-1.
+- [ ] What the third bit of an approval type allows: the vault's source was not read.
+- [ ] A tool that lists what the Safe holds on links and schedule triples (Q-2).
+
+## Reviewer pass of the fix of Q-1 (2026-12-30, commit `e56f8b25`, spec ADR 0201)
+
+**Reviewed:** 2026-12-30, every run below on that day
+**Commit:** `e56f8b25` on `feat/graph-domains` (pull request #110), the range `497672fd..e56f8b25`;
+this section is uncommitted
+**Reviewer:** the `contract-reviewer` agent, the session that wrote the pass of `b6822ef3`
+**Scope:** `readApprovals`, `VaultApproval` and `approvalLabel`, `foreignApprovals`, the stop of
+`scripts/schedule-quest-as-safe.ts`, their tests, ADR 0201, the plan's step 7 and the section
+above. No Solidity changed, so forge and the fork suites did not run again. The script ran on an
+anvil fork of 1155 at block 13,198,177 I started and stopped, the Safe impersonated, against the v2
+proxy. The mutants ran on a copy outside the worktree. No transaction went to a chain, and no
+source, script, test, ADR or plan was edited
+
+Q-1 is closed. On the vault as it is, every type from 1 to 7 of a third account stops the script,
+and so does every type from 2 to 7 of the address `votingAccountOf` gives the Safe. I found no
+answer of the real vault that still reads an approval in force as none. What still passes needs a
+node that answers what the vault never emitted (R-1, info), which ADR 0201 covers in kind.
+
+### Runs
+
+| Check | Result |
+| --- | --- |
+| The two vitest files | 52 pass. With the two source files of `497672fd` on the copy: 23 fail, 29 pass, as the section above says |
+| `bun run typecheck`, `lint`, `format:check` | Each exits 0 |
+| `bun run --cwd packages/core test` | 1,242 pass, 67 skipped, exit 0 |
+| 21 mutants of `readApprovals`, `approvalLabel` and `foreignApprovals`, on a copy | 20 killed, 1 survives: the senders keyed by their text and not lower-cased, equivalent in practice since viem writes every decoded address with its checksum |
+| The script on the fork, a third account X | Stops at types 1 to 7, naming X "deposit", "redemption", "both", "type 4" to "type 7"; goes on at type 0 with its line. The vault's answers under each type are those of my table above |
+| The same, `votingAccountOf(Safe)` (`0xc1D2…b340`) | Goes on at type 1 and prints nothing about it; stops at types 2 to 7; goes on at type 0 with its line |
+| Two accounts in one block, five blocks | In force after each block: Y 0 and Z 4, Y 6 and Z 0, Y 7 and Z 5, Z 5 with a later log of Y, Z 0 then Z 5. The script stops each time and names exactly the accounts in force with their types |
+| Through a local proxy, Z at type 5 in force | The node's answer reversed, or its topics lower-cased: stops on Z. The last log's data empty or one byte: "The approval log 1 of block 13198206 could not be read", exit 1. Its type 255 or 256: stops, "type 255", "type 256". A range error or HTTP 429: stops. An empty list, or the list without its last log: goes on, as ADR 0201 says |
+
+### The four findings
+
+| ID | Status | Evidence |
+| --- | --- | --- |
+| Q-1 | Closed | The replay above. The type is kept as a number (`voting-account.ts:275-279`), `foreignApprovals` keeps every type but 0 except the voting account at exactly 1 (`safe-schedule.ts:179-191`), and five mutants that bring back a reading by names or by bits each fail a test (T12, T16 to T19) |
+| Q-2 | Closed as written | ADR 0201's consequences state the limits I listed: a detection and no prevention, no tool for what the Safe holds, a node that answers less, a fork's age, the vault's event behind a proxy, and the window before the signature. Nothing in the code answers them, as the section above says |
+| Q-3 | Closed | A sort by log index alone fails "takes the later block over the higher log index", a sort by block alone fails "takes the higher log index within one block" (T6, T7). The script's stop still has no test of its own |
+| Q-4 | Closed | The comment of `foreignApprovals` (`safe-schedule.ts:175-177`) and the plan's step 7 are true of the code, and so is the comment at `voting-account.ts:34-38`: `buildApproveCall` takes 0 or 1. The Safe's own voting account at type 1 still passes without a line, as ADR 0198 decides |
+
+**The app's own reading is unchanged.** `readVotingAccountState`, `setupStep`, `approvalNamed`,
+`APPROVAL_NAMES` and the `Approval` type are not in the diff, their tests are not changed and pass,
+and only the script and `safe-schedule.ts` use the three exports that changed.
+
+### One finding of this pass
+
+| ID | Severity | Where | Failure scenario | Fix |
+| --- | --- | --- | --- | --- |
+| R-1 | Info | `packages/core/src/delegation/voting-account.ts:261-281` (`readApprovals`) and `:226` (`inChainOrder`); ADR 0201, "`readApprovals` refuses a log it cannot decode" | The sentence is true of a log's data and not of its topics. Through a proxy, with Z at type 5 in force: the last log returned without its sender topic, or without its receiver topic, is dropped by viem's own `args` filter in `getLogs` before `readApprovals` sees it, and the script prints Z as taken back, exit 0. So the `sender === undefined` branch is reached by the unit test's mock only. The same result with 64 bytes of data, read by their first word, and with every log index null, which loses the order inside a block (`?? 0`). None can come from the vault: each needs a node that answers a log the vault never emitted, the case of ADR 0201's "the read trusts the node it asks" | None required. If wanted: the logs fetched without `args`, each decoded with `strict: true` and refused on an error or on a null block or log index |
+
+Nothing else in ADR 0201 or in the section above is wrong against the code. Its fork block
+(13,198,016) is not mine, and my replay gives the same answers.
+
+### What this pass did not verify
+
+- `bun run test` for `apps/web`, `bun run build` and `forge test`, which the section above lists:
+  not asked for and not run again.
+- What the third approval bit allows, and the vault's source.
+- That 0200 is taken on another branch, as the index says.
+- The script against an enforcer v3: none is deployed.
+
+### Verdict
+
+**PASS** for the range `ddd21f54..e56f8b25` as a whole. No critical, high, medium or low finding
+is open in it. The deploy script's half passed on `b6822ef3` and no Solidity changed since. The
+scheduling script now stops on every approval in force the vault can record.
+
+### Open
+
+- [ ] R-1: optional, a strict decoding of each log.
+- [ ] The script's stop has no test of its own.
+- [ ] The open items of the section above stand.
+
 ## A vote's gas in the launch's fork suite: the grid of ADR 0190, and each vote cast as the app sends it (2026-12-29, spec ADR 0190)
 
 **Commit:** on `feat/vote-args-path` after `a8fc71de` (pull request #111)
@@ -6587,3 +7466,687 @@ test is in the log of pull request #110's branch. That list is not edited: this 
 - [ ] The app's five checks on this branch, which this pass did not run.
 - [ ] N-5, at the next change of the source, and N-6, on pull request #112.
 - [ ] Before the Safe signs, the conditions of the passes above stand.
+
+## A third term in a vote's call gas, and the states the suite had not measured (2026-12-30, spec ADRs 0200 and 0202)
+
+**Commit:** on `feat/vote-args-path` after `d7ee91ea` (pull request #111)
+**Author:** Claude
+**Scope:** `test/fork/MainnetLaunch.fork.t.sol`. No source, script or deploy path changes: the
+bytecode is the one the pass of `36d0f751` reviewed. In the app, the formula the suite copies
+changes with it (`buildVotesCall` in `packages/core/src/delegation/vote.ts`, ADR 0200). The senders
+of ADR 0202 are the app's alone and no test of this folder runs them.
+
+### What is done with the pass's findings
+
+| The pass finds | What is done |
+| --- | --- |
+| N-10: no link of the suite carries an expiry, a state the app accepts and casts | Measured, then decided in ADR 0200. The suite's links carry an expiry when `linksExpireAt` is set, built as the app builds it (`_caveatsOnTree`: the `TimestampEnforcer` as a second caveat, no start, that second as its end). Two tests cast voices through such links. The formula gets no term for an expiry: the margin of a voice's first 1,000,000 pays for it |
+| N-11: the costlier stake is the wallet's first on an entry, not the entry's first | The new tests' comments, ADR 0200 and this section say "the wallet's first stake". ADR 0190 is accepted and is not edited |
+| N-12: on 1155 an `eth_call` is given its gas less about ten elevenths of the posting gas | Recorded in ADR 0202. The run of a vote under its call gas does not change, so on 1155 it still refuses a little before the chain would. The 10,000 of `_assertTheAppsRunNeedsALittleMore` is the fork's figure: a fork's node takes nothing for posting |
+| The Open list: one voice does not fit the call gas of ADR 0190 | It fits: the third term of ADR 0200. The test that pinned it as not cast is replaced |
+| The Open list: the app's sum does not count the gas of posting the data on 1155 | The sender adds it (ADR 0202). The sum, and the suite's copy of it, do not change |
+| N-8, of the pass of `36d0f751..8d9b2bcd`: the manifest tool takes a node's internal error for the contract's answer | Answered on this branch by `5b31697b`, which had no line here: the tool asks the rule of `read-failure.ts`, and its tests build each failed read with viem itself |
+
+### The tests
+
+Thirteen tests now sit under "A vote's gas on a quest and on the deepest path". Two are new and
+three change.
+
+- **`test_Launch_AVoiceOnMoreEntriesFitsTheGasTheAppGivesIt`** gains the largest voice staked
+  AGAINST, eight links on 32 entries, which did not fit under two terms.
+- **`test_Launch_LinksThatExpireFitTheGasTheAppGivesThem`** (new) casts a voice through three
+  links, then through eight, on one entry, each link below the manager link carrying an expiry a
+  year past the session's end. It first asserts that the `TimestampEnforcer` has code at its
+  canonical address on the fork.
+- **`test_Launch_TheCostliestVoiceFitsAndALargerVoiceKeepsNoLessGasToSpare`** (new) puts the
+  suite in its costliest state, then casts eight links on one entry, three links on 32 entries and
+  eight links on 32 entries. It asserts that each fits and that the last keeps at least the gas to
+  spare of each of the other two. That comparison is what holds the third term's value.
+- **`test_Launch_TheVaultsFirstDepositOfAnEpochFitsTheGasTheAppGivesIt`** takes its state from a
+  helper the new test shares (`_theFirstDepositOfAnEpochOnQuest1`). What it asserts is unchanged.
+- **`test_Launch_AVoiceGivenLessCallGasThanItNeedsLandsAndCastsNothing`** replaces
+  `test_Launch_TheLargestVoiceAgainstIsNotCastUnderTheGasTheAppGivesIt`. The largest voice
+  AGAINST is sent as the app sends an operation, with one step of the search less call gas than
+  its least. The transaction lands, the EntryPoint reports the operation as failed, no entry gets
+  a stake and the leaf stays unused. The test no longer depends on the formula: it shows what the
+  app's run under the limit spares a member.
+
+`_assertVoicesFitTheAppsGas` and `_assertFitsTheAppsGas` return the gas to spare, what the app
+gives past the least call gas. `_appCallGas` copies the app's sum with its third term
+(`APP_CALL_GAS_PER_LINK_AND_ENTRY`).
+
+### The state measured
+
+As in the section "A vote's gas in the launch's fork suite", with three differences.
+
+- **The wallet's first stake.** Every voice is the owner's first stake on each of its entries. The
+  suite's wallets hold no position on them (N-11).
+- **An expiry.** When set, every delegation and relay signed from there on carries one. The
+  manager link carries none, as in the app.
+- **The costliest state** is the three together with the stakes AGAINST: the owner votes, the
+  Safe schedules quest 1 again for 60 days later, the entries are created, and the days pass. The
+  voice is then the vault's first deposit of an epoch, from a wallet that deposited in an earlier
+  one, through links that expire.
+
+Not measured: a chain a member's agent redeems (ADR 0102), a path deeper than a quest for these
+states, and a link that carries more caveats than the app's two.
+
+### Measures
+
+On the fork of 1155 at block 13,158,143, one voice on quest 1. "Least" is the least call gas limit
+under which the operation casts the vote, to 1,000.
+
+| State | Links | Entries | Stakes | Least | The app gives | To spare |
+| --- | --- | --- | --- | --- | --- | --- |
+| The wallet's first stake | 8 | 32 | FOR | 5,646,484 | 6,685,000 | 1,038,516 |
+| The wallet's first stake | 8 | 32 | AGAINST | 6,027,343 | 6,685,000 | 657,657 |
+| Links that expire | 3 | 1 | FOR | 988,281 | 1,500,000 | 511,719 |
+| Links that expire | 8 | 1 | FOR | 2,051,757 | 2,500,000 | 448,243 |
+| The first deposit of an epoch | 3 | 1 | FOR | 1,019,531 | 1,500,000 | 480,469 |
+| The first deposit of an epoch | 8 | 32 | FOR | 5,718,750 | 6,685,000 | 966,250 |
+| Costliest | 8 | 1 | AGAINST | 2,135,741 | 2,500,000 | 364,259 |
+| Costliest | 3 | 32 | AGAINST | 4,515,625 | 4,910,000 | 394,375 |
+| Costliest | 8 | 32 | AGAINST | 6,247,069 | 6,685,000 | 437,931 |
+
+Several voices in one operation, staked FOR: two of six links on 10 entries need 4,650,390 of
+5,950,000, two of eight links on 32 entries 10,274,413 of 12,870,000, and three of those
+14,911,132 of 19,055,000. Their least call gas is the one of the earlier section; what the app
+gives them grew with the third term.
+
+A probe, a test file written beside the suite, run once and removed, gave 22 more points with the
+suite's own helpers. In the costliest state: 1,065,429 for three links on one entry, 2,267,578 for
+eight links on 2 entries, 4,124,023 on 16, and 4,825,194 for four links on 32. With no expiry the
+largest voice AGAINST, as the first deposit of an epoch, needs 6,099,609.
+
+- An entry past the first costs about 132,600 on eight links and 111,300 on three, in the costliest
+  state. A link past the third costs about 346,300 on 32 entries and 214,100 on one.
+- The app adds 135,000 and 355,000 for them. Both are above the cost, so the gas to spare grows
+  with the voice.
+- An expiry adds 19,700 to 22,500 to a link, as the reviewer's pass found. The longest chain on
+  one entry is the voice nearest to its limit, with 364,259 to spare.
+
+### What the cases pin
+
+Each change below was made on a copy of `contracts/`, outside the worktree, and the gas tests run
+against the same fork.
+
+| The change, in the suite's copy of the app's sum | The tests that fail |
+| --- | --- |
+| No third term (`APP_CALL_GAS_PER_LINK_AND_ENTRY` is 0) | `AVoiceOnMoreEntriesFits…`: 6,027,343 for 5,910,000. `TheCostliestVoiceFits…`: 6,247,069 for 5,910,000 |
+| The term is 4,000 | `TheCostliestVoiceFits…`: the largest voice keeps 282,931, less than the 364,259 of one entry |
+| The term is 4,500 | The same test: 360,431, less than 364,259 |
+
+Eight of the thirteen gas tests ran against each change. Those the table does not name pass under
+each: `ALongerChain…` and `LinksThatExpire…` cast voices on one entry, for which the term is 0,
+`TheVaultsFirstDeposit…`, `TwoLargerVoices…` and `ThreeOfTheLargest…` cast voices staked FOR, which
+fit under two terms, and `test_Launch_AVoiceGivenLessCallGasThanItNeedsLandsAndCastsNothing` does
+not read the formula. `AVoiceOnMoreEntriesFits…` passes at 4,000 and at 4,500, which still give
+its largest voice more than the 6,027,343 it needs. The five other gas tests did not run against
+the changes: four give the term to no voice, theirs being of three links at most on one entry, and
+`test_Launch_AVoteThatPassesTheAppsRunUnderItsLimitIsCast` compares two searched limits and does
+not read the formula.
+
+What no case pins:
+
+- **The formula from above.** No test fails when the app gives a voice too much gas.
+- **That an expiry costs gas.** The two tests with expiries assert that the voices fit. A helper
+  that dropped the expiry would pass them. The figures above differ from the earlier section's by
+  what the expiries cost, which is the only sign that they are signed and checked.
+- **The suite's copy against the app's.** `_appCallGas` and `buildVotesCall` are two texts. The
+  app's tests pin the app's constants (`vote.test.ts`), and nothing fails when only one changes.
+- **The 150,000, the 60,000 and the 10,000 of the transaction's sum,** as the pass says.
+
+### Runs
+
+| Check | Result |
+| --- | --- |
+| `forge build --force --deny warnings` | 124 files, no warning |
+| `forge test`, with no node given | 13 suites: 362 pass, 0 fail, 6 skipped. Each of the six fork suites skips itself without its node |
+| The launch's fork suite, on the local fork of 1155 at block 13,158,143 | 53 pass, 0 fail, 2 skipped: `test_Deployed_TheCodeIsTheBuildsAndTheSettingsThePins` (`LAUNCH_ENFORCER` is not set: v3 is not deployed) and `test_RevertWhen_TheGraphIsNotCreatedYet` (the graph exists at the fork's block) |
+| `RaiseUpgradeDelay.fork.t.sol`, the other suite that reads 1155, on the same fork | 4 pass |
+| The thirteen gas tests alone, with `-vv`, on the final file | 13 pass. Their 35 logged lines are equal to those of the run "Measures" is taken from |
+| `forge coverage --report summary`, with no node given | 362 pass, 6 skipped. `src/QuestVoteEnforcer.sol` 100%: lines 246/246, statements 321/321, branches 54/54, functions 46/46. The gas tests skip themselves in a coverage build |
+| Three mutants, on a copy | The table above |
+| `forge fmt --check`, on a copy of the file | No line this change adds would change. The two older lines of `MainnetLaunch.fork.t.sol` still would (`:1103`, `:1105`) |
+| `postingGas`, the app's own function, asked of the public nodes of 1155 at block 13,198,531 and of 13579 at block 10,592,586, and of the local fork | The table of ADR 0202: 1,228 to 174,390 on 1155 for data of 0 to 20,000 bytes, 0 on 13579 and on the fork |
+| `bun run typecheck`, `lint`, `format:check`, `test`, `build`, on the final files | Each exits 0: `packages/core` 1,313 pass and 67 skipped, `apps/web` 1,318 pass |
+
+Not run: `slither`, `storage-layout/check.sh` and the four fork suites of 13579, since no source
+changes and no test of theirs does. No transaction was sent to any chain. The reads of ADR 0202 on
+the public nodes of 1155 and 13579 are `eth_call`s.
+
+### Open
+
+- [ ] A `contract-reviewer` pass of this change.
+- [ ] On a path deeper than a quest the costliest state is not run. ADR 0190's run on the deepest
+      path leaves eight links 20,509 to spare on one entry, less than seven expiries cost. The app
+      votes on quests only, and ADR 0190 asks for new measures before a session is filed deeper.
+- [ ] The four items of "What no case pins".
+- [ ] N-5 and N-6 stay open, as the pass says.
+
+## Reviewer pass of the third term of a vote's call gas (2026-12-30, commit `e612f45a`, spec ADRs 0200 and 0202)
+
+**Reviewed:** 2026-12-30
+**Commit:** `e612f45a` on `feat/vote-args-path` (pull request #111); this section is uncommitted
+**Author of the range:** Claude, as the author's section says; the commits are Wieedze's, and
+`bb0c246a` is co-written with chenyiheng162-byte
+**Reviewer:** the `contract-reviewer` agent
+**Scope:** the `contracts/` changes of `d7ee91ea..e612f45a`, read whole:
+`test/fork/MainnetLaunch.fork.t.sol` (`bb0c246a`), the section "A third term in a vote's call gas,
+and the states the suite had not measured" (`bb0c246a`), and the three sections the merge
+`e612f45a` brings from `feat/graph-domains` at `3aab128e`, compared line by line with that
+branch's and not reviewed again. "The author's section" below is the first of those. No file under
+`contracts/src`, `contracts/script` or `contracts/storage-layout` differs from `d7ee91ea`'s, nor
+`foundry.toml`, `remappings.txt`, `soldeer.lock` or `.env.example`: the bytecode is the one the
+pass of `36d0f751` reviewed. Read through git, for what the suite copies or relies on: ADR 0200,
+`vote.ts` and `vote.test.ts` (`bb0c246a`), `expiryCaveat` and the caveats of a link in
+`delegations.ts`, and, for ADR 0202, `postingGas` and `keySubmitter` in `user-operation.ts`,
+`own-vote.ts` and the send of `use-delegation-env.ts` (`8e06263c`), which no test of this folder
+runs. The build, the suites, the coverage and the gas report ran in the worktree, the mutants and
+the probes on a copy of `contracts/` outside it. The fork suites ran against a local anvil the main
+session keeps, a fork of 1155 at block 13,158,143, with `--no-storage-caching`. Nothing was sent
+to a public node, no transaction was mined, no `bun` command ran, and the worktree's `contracts/`
+has no `.env`. The lines this section cites are numbered as at `e612f45a`
+**Toolchain:** forge 1.7.1, solc 0.8.23, node 26.7.0
+
+The thirteen gas tests assert what the author's section says, and every figure of that section I
+could run reproduces to the unit: the nine rows of "Measures", the several voices, the five points
+it gives of its probe, its three mutants with the messages they fail on, and its Runs table but for
+the app's checks and the reads of public nodes. The suite's copy of the formula is the app's, term
+by term, and gives what the app's own text gives for each of 768 shapes. In the costliest state
+every single voice the formula covers on a quest, 1 to 8 links on 1 to 32 entries, fits, the
+nearest with 364,259 to spare. Five findings, none on the contract. The two tests with expiries
+pass with the expiry dropped, as the author's section says (S-1, low). N-11's fix is half applied,
+where the section says it is whole (S-2, info). "A larger voice keeps no less gas to spare" holds
+for the two pairs the test compares, not as a rule (S-3, info). The change takes away the suite's
+only hold of the formula from above, as its section says (S-4, info). Two comments count an
+expiry's calls and links wrongly (S-5, info).
+
+### Runs
+
+```sh
+git diff --stat d7ee91ea..e612f45a -- contracts/
+forge build --force --deny warnings
+forge test
+export INTUITION_MAINNET_RPC=http://127.0.0.1:8611
+forge test --no-storage-caching --match-path test/fork/MainnetLaunch.fork.t.sol -vv
+forge test --no-storage-caching --match-path test/fork/RaiseUpgradeDelay.fork.t.sol
+GAS='TheGasTheAppGives|AreCastAsTheAppSendsThem|AVoteThatPassesTheAppsRun'
+GAS="$GAS|TheCostliestVoiceFits|AVoiceGivenLessCallGas"
+forge test --no-storage-caching --match-path test/fork/MainnetLaunch.fork.t.sol -vv \
+  --match-test "$GAS"
+unset INTUITION_MAINNET_RPC
+forge coverage --report summary
+forge test --gas-report
+```
+
+| Check | Result |
+| --- | --- |
+| `git diff d7ee91ea..e612f45a` under `contracts/` | `SECURITY_REVIEW.md` +569/-0 and `test/fork/MainnetLaunch.fork.t.sol` +110/-64, nothing else |
+| The log's 569 new lines, against each branch's | 412 are the three sections `feat/graph-domains` adds since `b6822ef3`, the same lines but for where one blank line falls, placed as that branch has them, before "A vote's gas in the launch's fork suite"; 157 are the author's section of `bb0c246a`, the same lines, at the end. No earlier line changes |
+| `forge build --force --deny warnings` | 124 files, no warning |
+| `forge test`, with no node given | 13 suites: 362 pass, 0 fail, 6 skipped, each fork suite skipping itself without its node; no warning |
+| The launch's fork suite, on the local fork of 1155 at block 13,158,143 | 53 pass, 0 fail, 2 skipped: the two the author's section names, for its reasons |
+| `RaiseUpgradeDelay.fork.t.sol`, on the same fork | 4 pass |
+| The thirteen gas tests alone, with `-vv` | 13 pass. They log 68 lines, 35 of least call gas and 33 of transaction gas, the same in the worktree, on the copy and in the run of the whole suite |
+| `forge coverage --report summary`, with no node given | 362 pass, 6 skipped. `src/QuestVoteEnforcer.sol` 100%: lines 246/246, statements 321/321, branches 54/54, functions 46/46. The one warning is forge's notice that a coverage build turns the optimizer off |
+| `forge test --gas-report`, with no node given | "Gas" |
+| The app's own text of the sum of `buildVotesCall`, its six constants and the lines of its loop cut from `vote.ts` at `e612f45a` and run by node, against `_appCallGas` as a probe on a copy logged it | 768 shapes, 1 to 3 voices of 1 to 8 links on 1 to 32 entries: 0 differ |
+| The author's three mutants and ten more, on a copy, each against the thirteen gas tests | "The mutants" |
+| Probes on a copy, with the suite's own helpers | "The tests" and "The state measured" |
+| `forge fmt --check`, on a copy of the suite | No line of the range would change. The two older lines still would (`:1103`, `:1105`) |
+| `git status`, after the runs | Clean |
+
+Not run: the app's five checks and its vitest suites, the four fork suites of 13579, for which no
+local fork was given, and the reads of ADR 0202 on public nodes. Slither and the storage layout
+check did not run again: no source changes.
+
+### The tests
+
+The gas tests go from eleven to thirteen. Each new or changed one, against its name and comment:
+
+- **`test_Launch_AVoiceOnMoreEntriesFitsTheGasTheAppGivesIt`** gains the largest voice AGAINST,
+  and fails on it for the reason it names: with no third term, "needs more call gas than the app
+  gives: 6027343 > 5910000".
+- **`test_Launch_LinksThatExpireFitTheGasTheAppGivesThem`** measures links that expire. A probe
+  read the chains `_voicesOn` builds once `linksExpireAt` is set, of 2, 3 and 8 links: each link
+  below the manager link carries the enforcer's caveat, then the `TimestampEnforcer` at
+  `0x1046bb45C8d673d4ea75321280DB34899413c069` with the terms `(0, linksExpireAt)` and no args,
+  and the manager link carries none. Each vote is cast one second before the expiry and reverts
+  with `TimestampEnforcer:expired-delegation` at it. That address is the one
+  `@metamask/delegation-deployments` 0.15.0 gives for v1.3.0, and the app builds the same caveat
+  in the same place (`delegations.ts:66-74`, `:139-142`). The test checks none of this: its first
+  assertion reads that the address has code, not which code, and with the expiry dropped it
+  passes (S-1). Its comment miscounts the calls an expiry adds (S-5).
+- **`test_Launch_TheCostliestVoiceFitsAndALargerVoiceKeepsNoLessGasToSpare`** builds the state it
+  names: the expiry as above, the stakes AGAINST, and an epoch that is new, which its helper
+  asserts, and on which the vault's books hold nothing yet, which a probe read
+  (`totalUtilization` of the epoch is 0). Its two comparisons hold the third term from below at
+  4,719: at 4,718 it fails on "the most entries keep less gas to spare through a longer chain:
+  394221 < 394375", and at 4,719 it passes. The comparison that binds is the one with three links
+  on 32 entries, not the one with one entry that the author's two mutants fail. Its name says more
+  than its comparisons (S-3), and it shares S-1.
+- **`test_Launch_TheVaultsFirstDepositOfAnEpochFitsTheGasTheAppGivesIt`** takes its state from
+  `_theFirstDepositOfAnEpochOnQuest1` (`:1708-1719`), which does what the test did before, and
+  logs the same figures, 1,019,531 and 5,718,750.
+- **`test_Launch_AVoiceGivenLessCallGasThanItNeedsLandsAndCastsNothing`** cannot pass vacuously:
+  the search's result is at most one step above a limit it saw fail, so one step less fails too.
+  Sent with the least call gas itself, the test fails on "a voice was cast under less call gas
+  than it needs"; sent 600,000 under the app's sum, on "handleOps reverts under the gas the app
+  sends". It does not read the formula (S-4).
+- **`test_Launch_ALongerChainFitsTheGasTheAppGivesIt`** does not change, and its comment still
+  says "the first stake on its entries, the costlier one" (`:1518-1519`, S-2).
+
+`_assertVoicesFitTheAppsGas` and `_assertFitsTheAppsGas` return `given - least` after
+`assertLe(least, given)`, and `_appCallGas` (`:2109-2115`) adds the third term as the app does.
+With `_assertFitsTheAppsGas` returning 0 the thirteen pass: nothing but the two comparisons reads
+the figure.
+
+### The app's sum
+
+| The suite (`:168-173`, `:2109-2115`) | The app, `vote.ts` at `e612f45a` | Equal |
+| --- | --- | --- |
+| `APP_CALL_GAS_BASE`, 500,000 | `REDEEM_BASE_GAS` (`:263`) | Yes |
+| `APP_CALL_GAS_PER_CHAIN`, 1,000,000 | `REDEEM_GAS_PER_CHAIN` (`:264`) | Yes |
+| `APP_CALL_GAS_PER_LINK`, 200,000 | `REDEEM_GAS_PER_LINK` (`:273`) | Yes |
+| `APP_CALL_GAS_PER_ENTRY`, 110,000 | `REDEEM_GAS_PER_ENTRY` (`:274`) | Yes |
+| `APP_CALL_GAS_PER_LINK_AND_ENTRY`, 5,000 | `REDEEM_GAS_PER_LINK_AND_ENTRY` (`:284`) | Yes |
+| `APP_LINKS_IN_CHAIN_GAS`, 3 | `LINKS_IN_CHAIN_GAS` (`:289`) | Yes |
+| `linksPastTheThird`: the links past the third, or 0 | `Math.max(0, voice.chain.length - LINKS_IN_CHAIN_GAS)` (`:331-333`) | Yes |
+| `entries - 1` | `voice.deposits.length - 1` (`:334`), after a voice with no deposit is skipped (`:325`) | Yes: every voice of the suite has deposits |
+| `voices` times the sum of one voice | The sum of each voice's own shape (`:335-339`) | Yes for voices of one shape, which is all the suite sends |
+
+Checked by a run as well as by reading: the 768 shapes of "Runs". The copies stay two texts kept
+by hand, as the author's section says: `vote.test.ts` pins the app's term, and a change of one
+side alone fails nothing on the other.
+
+### The section's figures
+
+- **"Measures".** The nine rows reproduce to the unit in "Least", "The app gives" and "To
+  spare", in the worktree and on the copy.
+- **The several voices** reproduce: 4,650,390 of 5,950,000, 10,274,413 of 12,870,000 and
+  14,911,132 of 19,055,000.
+- **The probe.** The five points the section gives reproduce: 1,065,429, 2,267,578, 4,124,023
+  and 4,825,194 in the costliest state, and 6,099,609 with no expiry. It gives five of its 22.
+- **The bullets under them.** The four costs are means: to the unit, an entry past the first
+  costs 132,638 on eight links and 111,297 on three, and a link past the third 346,397 on 32
+  entries and 214,086 on one. "Both are above the cost, so the gas to spare grows with the voice"
+  does not follow for a link (S-3). "The longest chain on one entry is the voice nearest to its
+  limit, with 364,259 to spare" holds over the whole grid.
+- **"What the cases pin".** The three mutants fail the tests the table names, on the messages it
+  gives. The paragraph under it says eight of the thirteen ran; I ran the thirteen against each,
+  and the five others pass, as it says they would.
+- **"What no case pins".** Each of its four items holds ("The mutants").
+- **Runs.** Each row I ran reproduces. "Their 35 logged lines" counts the lines of least call gas:
+  the thirteen log 33 more, of transaction gas, which are the same too.
+
+### The grid
+
+On a copy, every shape the formula covers on a quest, one voice of 1 to 8 links on 1 to 32
+entries, in the costliest state, searched as the suite searches. Every one fits. The gas to spare:
+
+| Links | On 1 entry | On 16 | On 24 | On 32 | The least |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 929,688 | 1,011,329 | 1,030,977 | 1,050,625 | 929,688, on 1 entry |
+| 2 | 648,438 | 713,477 | 700,899 | 688,321 | 648,438, on 1 entry |
+| 3 | 434,571 | 438,087 | 439,181 | 394,375 | 394,375, on 32 entries |
+| 4 | 420,704 | 430,860 | 435,821 | 439,806 | 420,704, on 1 entry |
+| 5 | 406,837 | 423,634 | 431,485 | 439,337 | 406,837, on 1 entry |
+| 6 | 392,969 | 416,407 | 428,125 | 438,868 | 392,969, on 1 entry |
+| 7 | 379,102 | 409,181 | 423,790 | 438,399 | 379,102, on 1 entry |
+| 8 | 364,259 | 400,977 | 419,454 | 437,931 | 364,259, on 1 entry |
+
+To the unit, in the same state, with the suite's search followed by halving down to one gas:
+
+| Links | Least on 1 entry | To spare | Least on 32 entries | To spare |
+| --- | --- | --- | --- | --- |
+| 3 | 1,064,564 | 435,436 | 4,514,783 | 395,217 |
+| 4 | 1,278,547 | 421,453 | 4,824,818 | 440,182 |
+| 5 | 1,492,582 | 407,418 | 5,180,140 | 439,860 |
+| 6 | 1,706,669 | 393,331 | 5,535,573 | 439,427 |
+| 7 | 1,920,806 | 379,194 | 5,891,115 | 438,885 |
+| 8 | 2,134,995 | 365,005 | 6,246,769 | 438,231 |
+
+On 32 entries the fourth link costs 310,035 and each link past it 355,322 to 355,654, where the
+app adds 355,000. On three links each entry past the 24th costs about 115,600, where the app adds
+110,000, and on two links each past the 15th about 111,600. Eight links cost 132,465 for their
+second entry and 132,784 for their 32nd.
+
+### The mutants
+
+Each on a copy of the suite, against the thirteen. The first three rows are the author's, and
+reproduce:
+
+| Mutant | Tests that fail |
+| --- | --- |
+| The third term 0 | 2: `test_Launch_AVoiceOnMoreEntriesFitsTheGasTheAppGivesIt`, 6,027,343 for 5,910,000, and `test_Launch_TheCostliestVoiceFitsAndALargerVoiceKeepsNoLessGasToSpare`, 6,247,069 for 5,910,000 |
+| The third term 4,000 | 1: the costliest voice's test, "the longest chain keeps less gas to spare on more entries: 282931 < 364259" |
+| The third term 4,500 | 1: the same test, 360,431 for 364,259 |
+| The third term 4,718 | 1: the same test, on its other comparison, "the most entries keep less gas to spare through a longer chain: 394221 < 394375" |
+| The third term 4,719 | None |
+| The third term 50,000 | None |
+| The third term counted on every link of a voice, not only past the third | None |
+| The third term counted on every entry, not only past the first | None |
+| No expiry: `_caveatsOnTree` returns the enforcer's caveat alone | None |
+| The less-call-gas test sends the least call gas | 1: "a voice was cast under less call gas than it needs" |
+| That test's transaction 600,000 under the app's sum | 1: "handleOps reverts under the gas the app sends" |
+| That test's transaction 400,000 under the app's sum | None: it still lands, as the last pass found of the sum less 300,000 |
+| `_assertFitsTheAppsGas` returns 0 | None: the two comparisons compare 0 with 0 |
+
+Six of the thirteen mutants are killed. Of the seven that survive, four are the gaps the author's
+section names (the formula from above, three ways, S-4, and the expiry, S-1), one is inside the
+bound, one inside the transaction's margin, and one leaves the comparisons nothing to compare.
+
+### The state measured
+
+The author's "The state measured" is right in what it says. On a copy, three states it does not
+measure:
+
+**The vault's epochs.** "The costliest state" is the costliest the suite found, not the costliest
+the vault's books allow. With the owner's own vote in each of one, two or three epochs in a row,
+then the measured voice as the first deposit of the next, at the four corners (3 or 8 links on 1
+or 32 entries): one epoch gives the suite's figures to the unit, two cost 2,930 more at each
+corner, and three about 15,000 less. With two, the voice nearest its limit is still eight links on
+one entry, 2,138,671 for 2,500,000, and the comparisons hold, 435,000 against 361,329 and 391,446.
+
+**The deepest path.** The author's Open list says the costliest state is not run deeper than a
+quest. With expiries alone, on the deepest path the suite builds, three links on one entry need
+1,231,444 of 1,500,000, and eight links on one entry 2,617,187 of 2,500,000, 117,187 short;
+without the expiries the second needs 2,479,491, ADR 0190's figure. The third term adds nothing on
+one entry, so this change neither causes nor cures it. The app votes on quests only, and ADR 0190
+asks for new measures before a session is filed deeper.
+
+**Several voices in the costliest state,** with the two other owners' own votes in the earlier
+epoch too, each fit: of 8 links on 32 entries, two need 11,411,132 of 12,870,000 and three
+16,585,693 of 19,055,000; of 8 links on one entry, two 3,937,682 of 4,500,000 and three 5,743,102
+of 6,500,000; of 3 links on 32 entries, two 7,914,733 of 9,320,000 and three 11,360,777 of
+13,730,000. Three of the largest need more than `CALL_GAS_CEILING`, 16,000,000, so the probe
+searched from a higher ceiling: a test of them in this state would stop on "the vote fails under
+the search's ceiling".
+
+Not looked at, as the author's section says: a chain a member's agent redeems (ADR 0102), and a
+link with more caveats than the app's two.
+
+### What the change makes worse
+
+- The suite no longer holds the formula from above (S-4).
+- A voice of more than three links on more than one entry gets more call gas, up to 775,000 more
+  for the largest, and its transaction a higher gas limit, which the browser key's float has to
+  cover at the node's price, as ADR 0200 says. The operation pays no fee, so the gas it leaves
+  unused costs nothing.
+
+### Threat model (security.md), for this change
+
+- **Reentrancy, access control, front-running and MEV, events, upgradeability:** unchanged. No
+  file under `src/`, `script/` or `storage-layout/` differs from `d7ee91ea`'s, so the bytecode,
+  the storage and the deploy path are those the pass of `36d0f751` reviewed, and each of these
+  items stands.
+- **Integer arithmetic:** in the suite, `given - least` follows `assertLe(least, given)`, and
+  every caller gives `_appCallGas` one entry or more, without which its `entries - 1` would
+  revert. In the app the sum is in `bigint`, `linksPastTheThird` is at least 0 by `Math.max`, and
+  `deposits.length - 1` runs after a voice with no deposit is skipped.
+- **Input validation:** unchanged on the contract. The app's sum reads the chain and the deposits
+  of each voice, which the app's own plan of the vote gives `buildVotesCall`.
+- **Signature replay:** the expiry is a caveat of the signed delegation, its terms signed and its
+  args empty, as the app builds it, and each delegation of the suite keeps its own salt. No new
+  signed payload.
+- **Oracles and external data:** the suite reads nothing new. ADR 0202's senders ask the node they
+  already use for the posting gas: an empty answer is 0, a read that fails throws and sends
+  nothing, and a wrong answer changes only the gas limit of the sender's own transaction. Read,
+  not run.
+- **DoS and unbounded loops:** the contract's two bounds, 32 entries a call and 8 hops a path, are
+  unchanged, and the gas tests measure at them. The suite's searches stop at `CALL_GAS_STEP` under
+  `CALL_GAS_CEILING`.
+- **Operational security:** the range adds no variable to `.env.example`, and commits no key and
+  no RPC URL. The suite reads its node from the environment.
+
+### Gas
+
+`forge test --gas-report`, the unit suites: the implementation's deployment costs 3,870,474 gas
+for 17,787 bytes, and `initialize` at most 403,121. `beforeHook` runs from 1,502 to 219,533,
+median 43,345 over 187,703 calls; `afterHook` from 1,603 to 6,503, median 3,703; `setAdmin` at
+most 26,793; `pause` at most 25,858. The deployment's figure and the bounds are those of the pass
+of `36d0f751`; the medians and the counts move with the campaigns' draws. A vote's gas: "The
+section's figures", "The grid" and "The state measured".
+
+### Code maturity
+
+Not scored again. Testing: the formula's third term is held from below by a comparison, at 4,719
+where 5,000 is set, and of the thirteen mutants of this pass six are killed ("The mutants").
+
+### Findings of this pass
+
+| ID | Severity | Location | Failure scenario | Fix |
+| --- | --- | --- | --- | --- |
+| S-1 | Low | `test/fork/MainnetLaunch.fork.t.sol:1594-1602` and `:1612-1625`, through `_caveatsOnTree` (`:564-572`); the author's section, "What no case pins" | The two tests with expiries pass with the expiry dropped: with `_caveatsOnTree` returning the enforcer's caveat alone, the thirteen pass. Today the links do carry a checked expiry (a probe read them and saw each vote refused at the expiry), so the figures stand. But a later change of the helper or of `linksExpireAt` would take the costliest state out of the suite without a failure, and the third term would then be held on a state cheaper than the one ADR 0200 sizes it on. The author's section names the gap | In `test_Launch_LinksThatExpireFitTheGasTheAppGivesThem`, after the fits, warp to `linksExpireAt` and expect `TimestampEnforcer:expired-delegation` from the longest chain; or assert in both tests that each link below the manager link carries the `TimestampEnforcer` with the terms `(0, linksExpireAt)`. Optionally compare the enforcer's code hash, not only its length |
+| S-2 | Info | `test/fork/MainnetLaunch.fork.t.sol:1518-1519`; `contracts/SECURITY_REVIEW.md:7484` | N-11 asked that the test's comment say "the wallet's first stake on each entry". The comment it named still says "the first stake on its entries, the costlier one", and no comment of the suite says "the wallet's first stake", where the author's row says the new tests' comments do. ADR 0200 and the author's section do say it | Reword that comment. The author's row is not edited: this row records it |
+| S-3 | Info | `test/fork/MainnetLaunch.fork.t.sol:1606-1612` (the costliest voice's test, its comment and its name); `contracts/SECURITY_REVIEW.md:7563-7564`; ADR 0200, its Decision and "Measures" | "A larger voice keeps no less gas to spare" and "the gas to spare grows with the voice" hold for the two pairs the test compares, not as a rule ("The grid"). On one entry each link lowers the spare, by about 14,000 a link past the third. On 32 entries each link past the fourth lowers it by 322 to 654, since such a link costs 355,322 to 355,654 where the app adds 355,000: the "about 346,300" is a mean that the fourth link's 310,035 pulls down. On three links each entry past the 24th lowers it by about 5,600, and on two links each past the 15th by about 1,600. Every shape fits, the nearest with 364,259 to spare. A reader who trusts the sentence when a term changes expects a margin the grid does not keep | The test's comment and the next section say what is measured: the largest voice keeps at least what the two voices it is compared with keep, and the voice nearest its limit is the longest chain on one entry. Renaming the test is optional. ADR 0200 is accepted and is not edited |
+| S-4 | Info | `test/fork/MainnetLaunch.fork.t.sol:1663-1680` and `_appCallGas` (`:2109-2115`); ADR 0200, "Consequences" | The test the change replaces held the formula from above: the last pass found it held the link's term under 223,469 and the entry's under 113,786. Nothing does now: the third term at 50,000, or counted on every link or on every entry, passes the thirteen. The author's section and ADR 0200 say so. Too much gas costs no fee, since the operation pays none, but raises the gas limit of the transaction that the browser key's float has to cover | None required. A bound from above on the largest voice's gas to spare, in the costliest state, would hold the formula from both sides |
+| S-5 | Info | `test/fork/MainnetLaunch.fork.t.sol:1589-1591`; `packages/core/src/delegation/vote.ts:280-281`; ADR 0200, its Decision | "A second caveat, the framework's `TimestampEnforcer`, which a redemption calls once more for that link": the `DelegationManager` calls four hooks of every caveat of every link (`dependencies/delegation-framework-1.3.0/src/DelegationManager.sol:215`, `:239`, `:261`, `:284`), so an expiry adds four calls a link. "Eight links that each carry an expiry": seven do, since the manager link carries none, as the suite builds it and as the author's section and ADR 0200's "Measures" say | Fix both comments at the next change of their lines. ADR 0200 is not edited |
+
+N-10 to N-12 are answered as the first table of the author's section says, but for the half of
+N-11 that S-2 records. The findings of earlier passes are untouched.
+
+### Verdict
+
+**PASS** for the `contracts/` changes of `d7ee91ea..e612f45a`. They change no source, no script
+and no deploy path: the bytecode, the storage and the Safe's batch are those of the pass of
+`36d0f751`. The thirteen gas tests assert what they name, the suite's copy of the formula is the
+app's, and every figure of the author's section that I ran is its own. S-1 should be fixed before
+the suite is relied on for the next change of the formula; S-2 to S-5 are optional. Before the
+Safe signs, the conditions of the passes above stand.
+
+### Open
+
+The first item of the author's Open list, a `contract-reviewer` pass of this change, is this
+section. That list is not edited: this one follows it.
+
+- [ ] S-1: make the two tests with expiries fail when a link carries none.
+- [ ] S-2 to S-5, optional.
+- [ ] Nothing holds the formula from above (S-4), and the 150,000, the 60,000 and the 10,000 of
+      the transaction's sum are still pinned by no case.
+- [ ] On a path deeper than a quest, eight links that expire need 117,187 more than the app gives
+      on one entry ("The state measured"). The app votes on quests only.
+- [ ] The suite's sum and the app's are still two texts kept by hand.
+- [ ] Not run in this pass: the app's five checks, the four fork suites of 13579 and the reads of
+      ADR 0202 on public nodes.
+- [ ] N-5 and N-6 stay open, as the passes above say.
+- [ ] Before the Safe signs, the conditions of the passes above stand.
+
+## After the reviewer's pass of the third term: the tests with expiries fail without them (2026-12-30, spec ADRs 0200 and 0202)
+
+**Commit:** on `feat/vote-args-path` after `62faac37` (pull request #111)
+**Author:** Claude
+**Scope:** `test/fork/MainnetLaunch.fork.t.sol`: a helper, a new test, two tests that call the
+helper, and three comments. No source, script or deploy path changes: the bytecode is the one the
+pass of `36d0f751` reviewed. In the app, a comment of `buildVotesCall`
+(`packages/core/src/delegation/vote.ts`), and the posting gas of ADR 0202, to which the senders
+now add a tenth (`postingGas` in `packages/core/src/delegation/user-operation.ts`).
+
+### What is done with the five findings
+
+| ID | What is done |
+| --- | --- |
+| S-1 | Fixed. `_assertEveryLinkBelowTheManagerLinkExpires` builds a voice as the gas tests do and fails unless every link below the manager link carries the `TimestampEnforcer` as its second caveat, with the terms `(0, linksExpireAt)` and no args, and the manager link none. The two tests with expiries call it on three links and on the longest chain, after their measures, so no figure changes. A new test, `test_Launch_EveryLinkBelowTheManagerLinkStopsAtItsExpiry`, casts a voice of two, three and eight links a second before the expiry, and expects `TimestampEnforcer:expired-delegation` at it. With the pass's mutant, `_caveatsOnTree` returning the enforcer's caveat alone, the three fail on "a link's caveats: 1 != 2" |
+| S-2 | Fixed: the comment at `:1518-1519` says "the wallet's first stake on each of its entries". The author's row of the section before is not edited |
+| S-3 | The costliest voice's test keeps its name. Its comment says what it compares: the largest voice keeps no less gas to spare than the longest chain on one entry and than three links on as many entries, and between other voices the spare need not grow. ADR 0200, not pushed yet, says it the same way in its Decision, its "Measures" and its alternatives, with the pass's figures from "The grid": on 32 entries the fourth link costs 310,035 and each past it 355,322 to 355,654, and the voice nearest its limit is the longest chain on one entry |
+| S-4 | Not changed, as the pass asks for nothing. No test holds the formula from above |
+| S-5 | Fixed in the suite's comment ("whose four hooks a redemption calls for that link as it calls every caveat's"), in the comment of `vote.ts` ("eight links, the seven below the manager link with an expiry") and in ADR 0200's Decision |
+
+### The posting gas
+
+`postingGas` returns the node's estimate and a tenth more, rounded up: `gas + (gas + 9) / 10`.
+`gasEstimateL1Component` does not pad its estimate, and the interface's documentation recommends a
+tenth before the value is used to submit a transaction (`src/node-interface/NodeInterface.sol` in
+`OffchainLabs/nitro-contracts`). Every sender of ADR 0202 adds the padded value. The figures of ADR
+0202's table are the estimates before the tenth. No test of this folder runs the senders.
+
+### Runs
+
+| Check | Result |
+| --- | --- |
+| `forge build --force --deny warnings` | 124 files, no warning |
+| `forge test`, with no node given | 13 suites: 362 pass, 0 fail, 6 skipped. Each of the six fork suites skips itself without its node |
+| The launch's fork suite, on the local fork of 1155 at block 13,158,143 | 54 pass, 0 fail, 2 skipped, the two the section before names |
+| `RaiseUpgradeDelay.fork.t.sol`, on the same fork | 4 pass |
+| The three tests with expiries, with the pass's "no expiry" mutant applied to the file, then taken out | 3 fail, on "a link's caveats: 1 != 2". The file's hash after is its hash before |
+| `forge coverage --report summary`, with no node given | 362 pass, 6 skipped. `src/QuestVoteEnforcer.sol` 100%: lines 246/246, statements 321/321, branches 54/54, functions 46/46 |
+| `forge fmt`, on a copy of the file before and after the change | No line this change adds would change. The two older lines (`:1103`, `:1105`) still would |
+| `bun run format:check`, `lint`, `typecheck`, `test`, `build` | Each exits 0: `packages/core` 1,339 pass and 67 skipped, `apps/web` 1,318 pass |
+
+Not run: `slither`, `storage-layout/check.sh` and the four fork suites of 13579, since no source
+changes. No transaction was sent to any chain.
+
+### Open
+
+- [ ] A `contract-reviewer` read of this fix of S-1.
+- [ ] Nothing holds the formula from above (S-4), and the 150,000, the 60,000 and the 10,000 of
+      the transaction's sum are still pinned by no case.
+- [ ] On a path deeper than a quest, eight links that expire need more than the app gives on one
+      entry, as the pass says. The app votes on quests only.
+- [ ] The suite's sum and the app's are still two texts kept by hand.
+- [ ] N-5 and N-6 stay open, as the passes above say.
+- [ ] Before the Safe signs, the conditions of the passes above stand.
+
+## Reviewer pass of the fixes of S-1 to S-5 (2026-12-30, commit `c3176683`, spec ADRs 0200 and 0202)
+
+**Reviewed:** 2026-12-30, every run below on that day
+**Commit:** `c3176683` on `feat/vote-args-path` (pull request #111), the range `62faac37..c3176683`;
+this section is uncommitted
+**Reviewer:** the `contract-reviewer` agent, the session that wrote the pass of the third term
+**Scope:** `test/fork/MainnetLaunch.fork.t.sol` and the comment of `vote.ts` (`c3176683`), ADR 0200
+as corrected, the section above, and `postingGas` (`478d905e`), read against the documentation it
+cites. Nothing under `contracts/src`, `contracts/script` or `contracts/storage-layout` changed in
+the range, nor `foundry.toml`, `remappings.txt`, `soldeer.lock` or `.env.example`, and the log
+gains the section above only. The suites ran in the worktree, the fork ones against the local
+anvil fork of 1155 at block 13,158,143 with `--no-storage-caching`, and the mutants on a copy of
+`contracts/` outside it. No transaction went to a chain, no node but the local fork was asked
+anything, and no `bun` command ran. One page was read on GitHub:
+`src/node-interface/NodeInterface.sol` of `OffchainLabs/nitro-contracts`, on its `main` branch
+**Toolchain:** forge 1.7.1, solc 0.8.23
+
+S-1, S-2, S-3 and S-5 are closed, and S-4 stays as the last pass accepted it. The three tests that
+sign expiries now fail without them and on a wrong one: with the last pass's mutant they fail on "a
+link's caveats: 1 != 2", with the expiry a second later on "its terms", and the new test fails
+when its cast is checked at the expiry rather than a second before it. The 68 lines the gas tests
+log are the last pass's to the unit, so no figure moved. The comments, `vote.ts` and ADR 0200 say
+what the grid measured. One finding, informational: the check reads a voice it builds after the
+measures, so a test that set `linksExpireAt` after its measures would still pass it (T-1). The
+tenth `postingGas` now adds is the one the interface's documentation recommends.
+
+### Runs
+
+| Check | Result |
+| --- | --- |
+| `git diff 62faac37..c3176683` under `contracts/` | `test/fork/MainnetLaunch.fork.t.sol` +67/-12 and `SECURITY_REVIEW.md` +55/-0, the section above |
+| `forge build --force --deny warnings` | 124 files, no warning |
+| `forge test`, with no node given | 13 suites: 362 pass, 0 fail, 6 skipped; no warning |
+| The launch's fork suite, on the local fork | 54 pass, 0 fail, 2 skipped, the two of the last pass |
+| Its 68 logged lines of gas, against the last pass's | The same lines, to the unit. The new test logs none |
+| `RaiseUpgradeDelay.fork.t.sol`, on the same fork | 4 pass |
+| `forge coverage --report summary`, with no node given | 362 pass, 6 skipped. `src/QuestVoteEnforcer.sol` 100%: lines 246/246, statements 321/321, branches 54/54, functions 46/46 |
+| The three tests with expiries under `forge coverage`, on the fork | The new test passes; the two gas tests skip themselves, as before |
+| Four mutants on a copy, each against the thirteen gas tests and the new one | "The mutants" |
+| `forge fmt --check`, on a copy of the suite | No line of the range would change. The two older lines still would (`:1103`, `:1105`) |
+| The documentation of `gasEstimateL1Component`, `NodeInterface.sol` of `OffchainLabs/nitro-contracts` (`main`) | "This method also doesn't pad the estimate as gas estimation normally does. If using this value to submit a transaction, we'd recommend first padding it by 10%." |
+
+### The mutants
+
+| Mutant | Tests that fail |
+| --- | --- |
+| No expiry: `_caveatsOnTree` returns the enforcer's caveat alone, the last pass's mutant | 3: the two tests with expiries and `test_Launch_EveryLinkBelowTheManagerLinkStopsAtItsExpiry`, on "a link's caveats: 1 != 2" |
+| The expiry a second later than `linksExpireAt` | The same 3, on "its terms" |
+| The new test's cast checked at the expiry, not a second before | 1: the new test, "a second before its expiry the voice is not cast" |
+| `linksExpireAt` set after the measures of `test_Launch_LinksThatExpireFitTheGasTheAppGivesThem` | None: the test logs 947,265 and 1,914,062, the figures without expiries, and passes (T-1) |
+
+### The five findings
+
+| ID | Status | Evidence |
+| --- | --- | --- |
+| S-1 | Closed | `_assertEveryLinkBelowTheManagerLinkExpires` (`:1929-1953`) asserts, on every link below the manager link, the enforcer's caveat then the `TimestampEnforcer` with the terms `(0, linksExpireAt)` and no args, and no `TimestampEnforcer` on the manager link. The two gas tests call it on 3 links and on the longest chain (`:1603-1604`, `:1653-1654`), and `test_Launch_EveryLinkBelowTheManagerLinkStopsAtItsExpiry` (`:1611-1629`) casts 2, 3 and 8 links a second before the expiry and expects the framework's refusal at it, as the probe of the last pass did. The first two mutants above fail the three. The new test also runs in a coverage build, where the gas tests skip |
+| S-2 | Closed | `:1518-1519` say "the wallet's first stake on each of its entries, the costlier one" |
+| S-3 | Closed | The test keeps its name, which the fix left optional. Its comment (`:1631-1638`) names the two voices the largest is compared with, and says the spare need not grow between other voices. ADR 0200's Decision, "Measures" and alternatives give the grid's figures: 310,035 for the fourth link on 32 entries and 355,322 to 355,654 for each past it, about 14,000 less a link on one entry, and the longest chain on one entry as the voice nearest its limit |
+| S-4 | Accepted, no change | The fix asked for nothing. No test holds the formula from above, as the Open lists say |
+| S-5 | Closed | `:1590-1592`: "whose four hooks a redemption calls for that link as it calls every caveat's". `vote.ts:280-281` and ADR 0200's Decision: eight links, the seven below the manager link with an expiry |
+
+ADR 0200 is corrected in place, where the fixes of S-3 and S-5 said it would not be edited: it is
+not pushed yet, and what it decides, 5,000 for each link past the third on each entry past the
+first, is unchanged. Whether an accepted ADR that is not pushed may be corrected so is for the
+task-verifier to read against `workflow.md`. ADR 0202 is corrected in place the same way.
+
+### The posting gas
+
+`postingGas` (`user-operation.ts:108-128`) returns `gas + (gas + 9) / 10`: the estimate and a
+tenth of it rounded up, and 0 where the node answers 0. Its three callers, `keySubmitter`
+(`user-operation.ts:436`), `handleOpsGas` (`own-vote.ts:438`) and the send of
+`use-delegation-env.ts` (`:182`), add that value, and nothing else reads the node interface. On the
+fork the estimate is 0, so no figure of the suite moves. Read, not run: the app's tests that pin
+the rounding.
+
+### One finding of this pass
+
+| ID | Severity | Location | Failure scenario | Fix |
+| --- | --- | --- | --- | --- |
+| T-1 | Info | `test/fork/MainnetLaunch.fork.t.sol:1929-1953` (`_assertEveryLinkBelowTheManagerLinkExpires`), called at `:1603-1604` and `:1653-1654` | The check builds a voice again after the measures and reads that one, not the voices measured. It holds while each test sets `linksExpireAt` before its measures, as both do. A test that set it after would measure links that do not expire and still pass: on a copy, `test_Launch_LinksThatExpireFitTheGasTheAppGivesThem` so changed logs 947,265 and 1,914,062 and passes. The helper's comment and the new test's ("so that they measure links that expire") say a little more than the check does | None required. If wanted: check the measured voices inside `_assertVoicesFitTheAppsGas` when `linksExpireAt` is set, or call the helper before the measures as well |
+
+### What this pass did not verify
+
+- The app's five checks and its vitest suites, which the section above lists.
+- The four fork suites of 13579, slither and the storage layout check: no source changes.
+- That 1155's node runs the version of the interface whose documentation I read, on `main`.
+
+### Verdict
+
+**PASS** for `62faac37..c3176683`. S-1, S-2, S-3 and S-5 are closed and S-4 stays as accepted. No
+source, script or deploy path changed, so the bytecode, the storage and the Safe's batch are those
+of the pass of `36d0f751`. T-1 is optional.
+
+### Open
+
+- [ ] T-1, optional.
+- [ ] Nothing holds the formula from above (S-4), and the 150,000, the 60,000 and the 10,000 of
+      the transaction's sum are still pinned by no case.
+- [ ] The other open items of the two sections above stand.
+
+## After the reviewer's pass of the fixes: the tests with expiries check their links before they measure (2026-12-30, spec ADRs 0200 and 0202)
+
+**Commit:** on `feat/vote-args-path` after `f829071d` (pull request #111)
+**Author:** Claude
+**Scope:** `test/fork/MainnetLaunch.fork.t.sol`: the order of two tests, and two comments. No
+source, script or deploy path changes. In the spec, the index's rows of ADRs 0200 and 0202 and two
+sentences of ADR 0202; in the app, one word of the comment of `postingGas`.
+
+### What is done with T-1
+
+Fixed, the second way the pass gives. The two tests with expiries call
+`_assertEveryLinkBelowTheManagerLinkExpires` right after they set `linksExpireAt` and before they
+measure, so the voices they then measure are built from the state the helper checks. With the
+pass's mutant, `linksExpireAt` set after the measures of
+`test_Launch_LinksThatExpireFitTheGasTheAppGivesThem`, that test now fails on
+"a link's caveats: 1 != 2". The helper's comment and the new test's say what is checked: the
+voices the tests build, before they measure.
+
+The task-verifier's last read of the range asked for three sentences, now written: the index's row
+of ADR 0200 says the largest voice keeps no less gas to spare than the longest chain on one entry
+and than three links on as many entries, and ADR 0202 says that the limit grows by the estimate
+and a tenth, and that the interface's documentation recommends the tenth.
+
+### Runs
+
+| Check | Result |
+| --- | --- |
+| The thirteen gas tests and the expiry test, on the local fork of 1155 at block 13,158,143 | 14 pass. Their 68 logged lines of gas are those of the pass, to the unit |
+| The pass's mutant, `linksExpireAt` set after the measures, applied to the file, then taken out | `test_Launch_LinksThatExpireFitTheGasTheAppGivesThem` fails on "a link's caveats: 1 != 2". The file's hash after is its hash before |
+| The launch's fork suite, on the same fork | 54 pass, 0 fail, 2 skipped |
+| `forge test`, with no node given | 13 suites: 362 pass, 0 fail, 6 skipped |
+| `forge fmt`, on a copy of the file | No line this change adds would change. The two older lines (`:1103`, `:1105`) still would |
+| `oxfmt --check` on `user-operation.ts` | Passes |
+
+Not run: coverage, slither, the storage layout check and the four fork suites of 13579, since no
+source changes. No transaction was sent to any chain.
+
+### Open
+
+- [ ] Nothing holds the formula from above (S-4), and the 150,000, the 60,000 and the 10,000 of
+      the transaction's sum are still pinned by no case.
+- [ ] The other open items of the sections above stand.

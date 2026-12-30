@@ -26,6 +26,7 @@ import {
   managerKeySubmitter,
 } from "@intuition-box/core/delegation/rpc-client";
 import {
+  postingGas,
   sentReceipt,
   type Submitter,
 } from "@intuition-box/core/delegation/user-operation";
@@ -182,7 +183,12 @@ export function useDelegationEnv() {
     return { wallet, client, walletClient };
   }, [wallet, client, wagmiConfig, requireAccount]);
 
-  /** Simulates the call from the wallet, sends it and waits; a revert carries its reason. */
+  /**
+   * Simulates the call from the wallet, sends it and waits; a revert carries
+   * its reason. A gas the app sets says what the call needs to run: what the
+   * node takes for posting its data is added to it (ADR 0202). With no gas
+   * given the wallet estimates it, and its estimate counts both.
+   */
   const send = useCallback(
     async (
       call: WalletCall & { gas?: bigint },
@@ -192,6 +198,15 @@ export function useDelegationEnv() {
       const { wallet: from, client: c, walletClient } = await ready();
       const check = await preflightCall(c, from, call);
       if (!check.ok) throw new Error(check.message);
+      const gas =
+        call.gas === undefined
+          ? undefined
+          : call.gas +
+            (await postingGas(c, {
+              from,
+              to: call.to,
+              data: call.data ?? "0x",
+            }));
       on?.prompt?.();
       const hash = await walletClient
         .sendTransaction({
@@ -200,7 +215,7 @@ export function useDelegationEnv() {
           to: call.to,
           data: call.data,
           value: call.value,
-          gas: call.gas,
+          gas,
         })
         .catch(named);
       on?.submitted?.(hash);

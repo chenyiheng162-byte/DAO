@@ -1,6 +1,16 @@
-import { encodeFunctionData, stringToHex, type Address, type Hex } from "viem";
+import {
+  encodeFunctionData,
+  isAddressEqual,
+  stringToHex,
+  type Address,
+  type Hex,
+} from "viem";
 
 import type { EnforcerGraphCall } from "../delegation/enforcer-graph";
+import {
+  APPROVAL_DEPOSIT,
+  type VaultApproval,
+} from "../delegation/voting-account";
 import { multivaultV2Abi } from "../intuition/abi";
 import type { DateSchedulePlan } from "./schedule";
 
@@ -153,4 +163,29 @@ export function safeScheduleCalls(
     });
   }
   return calls;
+}
+
+/**
+ * The approvals a listed admin may not have on the MultiVault (ADRs 0198,
+ * 0201): every account approved with any type but 0, except its own voting
+ * account approved for deposits only. The enforcer reads the shares an admin
+ * holds on a schedule triple or a link of the tree as the admin's decision and
+ * cannot tell who deposited them, so an account that deposits for the admin
+ * schedules and files in its name, and one that redeems for it withdraws its
+ * schedule. A delegate's vote through the voting account lands only on an
+ * entry's claim, by the enforcer and the manager link's caveats (ADRs 0012,
+ * 0130), and the account's only other key is the admin's own.
+ */
+export function foreignApprovals(
+  approvals: readonly VaultApproval[],
+  votingAccount: Address,
+): VaultApproval[] {
+  return approvals.filter(
+    ({ sender, approvalType }) =>
+      approvalType !== 0 &&
+      !(
+        approvalType === APPROVAL_DEPOSIT &&
+        isAddressEqual(sender, votingAccount)
+      ),
+  );
 }

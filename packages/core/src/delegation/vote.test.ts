@@ -877,7 +877,7 @@ describe('buildVotesCall: the delegation account redeems (spec/plan/delegation-a
     ]);
   });
 
-  describe("the call gas of a voice grows with its links and its entries (ADR 0190)", () => {
+  describe("the call gas of a voice grows with its links and its entries (ADRs 0190, 0200)", () => {
     // every term stands for its own entry: the gas counts entries, whatever they are
     const term = (n: number): Hex => pad(toHex(n + 1));
     const entries = (count: number) =>
@@ -925,6 +925,13 @@ describe('buildVotesCall: the delegation account redeems (spec/plan/delegation-a
       ).toBe(2_100_000n);
     });
 
+    it("5,000 more for each link past the third on each entry past the first: every link checks every entry (ADR 0200)", () => {
+      // six links on 7 entries: three links past the third, six entries past the first
+      expect(
+        votes([{ chain: sixLinks, deposits: entries(7) }]).callGasLimit,
+      ).toBe(500_000n + 1_000_000n + 600_000n + 660_000n + 3n * 6n * 5_000n);
+    });
+
     it("nothing more for a voice of three links or fewer on one entry", () => {
       expect(
         [[mlA], [aToC, mlA], [bToC, aToB, mlA]].map(
@@ -939,7 +946,9 @@ describe('buildVotesCall: the delegation account redeems (spec/plan/delegation-a
           { chain: [aToC, mlA], deposits: entries(7) },
           { chain: sixLinks, deposits: entries(2) },
         ]).callGasLimit,
-      ).toBe(500_000n + (1_000_000n + 660_000n) + (1_000_000n + 710_000n));
+      ).toBe(
+        500_000n + (1_000_000n + 660_000n) + (1_000_000n + 710_000n + 15_000n),
+      );
     });
 
     it("a voice that deposits nothing adds no gas: it is left out of the call", () => {

@@ -273,6 +273,17 @@ const REDEEM_GAS_PER_CHAIN = 1_000_000n;
 const REDEEM_GAS_PER_LINK = 200_000n;
 const REDEEM_GAS_PER_ENTRY = 110_000n;
 /**
+ * And for each link past the third on each entry past the first: a link checks
+ * every entry, so an entry costs more on a longer chain, up to 4,300 more for
+ * each such link when it is staked AGAINST. Without this term a voice of eight
+ * links, all AGAINST, did not fit on 27 entries or more. With it the costliest
+ * voice the launch's fork suite measures (eight links, the seven below the
+ * manager link with an expiry, AGAINST on 32 entries, the vault's first
+ * deposit of an epoch) keeps about 437,000 to spare, more than it keeps on one
+ * entry (ADR 0200).
+ */
+const REDEEM_GAS_PER_LINK_AND_ENTRY = 5_000n;
+/**
  * The links a chain's own gas covers: a relayed voice, the manager link
  * included.
  */
@@ -318,11 +329,15 @@ export function buildVotesCall(plan: VotesPlan): RedeemCall {
     const termIds = voice.deposits.map((d) => d.termId);
     contexts.push(withArgs(voice.chain, voice.wallet, termIds, quest));
     executions.push(depositExecution({ multivault, curveId }, voice));
+    const linksPastTheThird = BigInt(
+      Math.max(0, voice.chain.length - LINKS_IN_CHAIN_GAS),
+    );
+    const entriesPastTheFirst = BigInt(voice.deposits.length - 1);
     callGasLimit +=
       REDEEM_GAS_PER_CHAIN +
-      REDEEM_GAS_PER_LINK *
-        BigInt(Math.max(0, voice.chain.length - LINKS_IN_CHAIN_GAS)) +
-      REDEEM_GAS_PER_ENTRY * BigInt(voice.deposits.length - 1);
+      REDEEM_GAS_PER_LINK * linksPastTheThird +
+      REDEEM_GAS_PER_ENTRY * entriesPastTheFirst +
+      REDEEM_GAS_PER_LINK_AND_ENTRY * linksPastTheThird * entriesPastTheFirst;
   }
   if (executions.length === 0 || !redeemer) throw new Error("Nothing to vote");
 
