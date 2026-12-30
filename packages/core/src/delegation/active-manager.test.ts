@@ -13,7 +13,7 @@ import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { describe, expect, it, vi } from "vitest";
 
 import { MANAGER_VERSIONS } from "../quests/resolution";
-import { olderManagerLink } from "../test/older-terms";
+import { earlierManagerLink } from "../test/older-terms";
 import {
   activeManager,
   liveLinksOf,
@@ -290,7 +290,7 @@ describe("activeManager", () => {
 
 /** The owner's manager link of an earlier setup, to its DA v1: one the app no longer reads (ADRs 0130, 0168). */
 const earlierLink = async (salt: Hex = "0x0e") =>
-  olderManagerLink(
+  earlierManagerLink(
     CONFIG,
     OWNER_KEY,
     (await deriveDelegationAccount(CHAIN, OWNER, 1)).address,
@@ -383,7 +383,7 @@ describe("liveLinksOf: every live link the wallet signed from its voting account
     ).toEqual([]);
   });
 
-  it("leaves out a delegation that is not a root one: the voting account revokes only its own links", async () => {
+  it("leaves out a delegation with a parent: the voting account revokes only its own links", async () => {
     const relay = await signedBy(OWNER_KEY, {
       ...(await earlierLink()),
       authority: `0x${"a7".repeat(32)}`,

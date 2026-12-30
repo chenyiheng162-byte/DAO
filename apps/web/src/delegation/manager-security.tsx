@@ -53,7 +53,7 @@ const STEP_STATUS = {
   waiting: "to do",
 } as const;
 
-/** "Revoke everything" (ADR 0039), the delegation account's danger zone (ADR 0087): says what stops before the one wallet popup. */
+/** "Revoke everything" (ADR 0039), the delegation account's danger zone (ADR 0087): says what stops before the wallet signs and sends, once for each live link (ADR 0197). */
 function RevokeEverythingButton({
   security,
   onRevoked,
@@ -68,17 +68,31 @@ function RevokeEverythingButton({
   useEffect(() => {
     if (asking) confirm.current?.focus();
   }, [asking]);
+  // the app reads no delegation account: the text cannot speak of one (ADR 0197)
+  const kind = security.data?.recovery.kind;
+  const hasNoAccount =
+    kind === "not-set-up" || kind === "ambiguous-manager-link";
   return (
     <DangerZone
       explanation={
-        <>
-          Cuts the link from your voting account to this delegation account:
-          every delegation you gave and the voices entrusted to you stop, and
-          delegating again takes a new setup. Use it when you no longer know who
-          controls this delegation account; a lost or stolen browser key is
-          answered by “Declare lost”. Your wallet signs, then sends the
-          transaction.
-        </>
+        hasNoAccount ? (
+          <>
+            Revokes every live manager link your wallet signed: every delegation
+            you gave and the voices entrusted to you stop. Your wallet signs,
+            then sends a transaction, for each link.
+          </>
+        ) : (
+          <>
+            Cuts the link from your voting account to this delegation account:
+            every delegation you gave and the voices entrusted to you stop, and
+            delegating again takes a new setup. Use it when you no longer know
+            who controls this delegation account; a lost or stolen browser key
+            is answered by “Declare lost”. Your wallet signs, then sends the
+            transaction.
+            {security.data?.hasEarlierLink &&
+              " Any link signed for an earlier version of the app is revoked too: your wallet signs, then sends a transaction, for each one."}
+          </>
+        )
       }
     >
       {asking ? (
@@ -431,9 +445,20 @@ function Recovery({
 /** "Revoke everything" on the delegation account card (ADRs 0039, 0080); the confirmation outlives the link. */
 export function RevokeEverything({ security }: { security: SecurityHook }) {
   const [revoked, setRevoked] = useState(false);
-  if (revoked && !security.data?.revocable) {
+  const said = useRef<HTMLParagraphElement>(null);
+  const isSaid = revoked && !security.data?.revocable;
+  // the button clicked is gone: focus moves to the line that replaced it
+  useEffect(() => {
+    if (isSaid) said.current?.focus();
+  }, [isSaid]);
+  if (isSaid) {
     return (
-      <p role="status" className="text-sm text-contrast">
+      <p
+        ref={said}
+        tabIndex={-1}
+        role="status"
+        className="text-sm text-contrast focus-visible:ring-2 focus-visible:ring-focus/50 focus-visible:outline-hidden"
+      >
         Revoked: your delegations and the voices entrusted to you no longer
         count.
       </p>

@@ -48,7 +48,7 @@ export function olderTerms(
  * 128-byte terms. The app no longer reads it (ADRs 0130, 0168), and the
  * DelegationManager honors it until it is disabled (ADR 0197).
  */
-export async function olderManagerLink(
+export async function earlierManagerLink(
   config: Pick<
     QuestVoteEnforcerConfig,
     "chainId" | "enforcer" | "collectionId"

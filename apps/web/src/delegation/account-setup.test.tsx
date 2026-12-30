@@ -9,8 +9,8 @@ vi.mock("@/lib/use-auth", () => ({
 
 type Props = Parameters<typeof AccountSetup>[0];
 
-// a browser with one step left, its key's
-const hook = (status: object = {}) =>
+// a browser with one step left, its key's, for a wallet with no manager link the app accepts
+const hook = (status: object = {}, state: object = {}) =>
   ({
     status: {
       kind: "read",
@@ -18,7 +18,7 @@ const hook = (status: object = {}) =>
         ready: false,
         blocked: null,
         popups: 2,
-        state: { budget: 1n },
+        state: { budget: 1n, managerLink: "missing", ...state },
         steps: [{ id: "create-key", by: "key" }],
       },
       ...status,
@@ -68,7 +68,7 @@ describe("AccountSetup", () => {
     );
   });
 
-  it("says why it asks again when an earlier manager link is still live, and still offers the setup (ADR 0197)", () => {
+  it("says why it asks again when the wallet’s live manager link is one of an earlier version, and still offers the setup (ADR 0197)", () => {
     render(
       <AccountSetup
         hook={hook()}
@@ -82,8 +82,25 @@ describe("AccountSetup", () => {
       />,
     );
     expect(screen.getByRole("alert").textContent).toBe(
-      "Your earlier manager link was signed for a previous version of the app and no longer counts here. It stays valid until you revoke everything: do that first, then set up again.",
+      "Your manager link was signed for an earlier version of the app and no longer counts here. It stays live until you revoke everything: do that first, then set up again.",
     );
+    expect(setUp()).toBeTruthy();
+  });
+
+  it("does not say so to a wallet whose own manager link counts, though an earlier one is live too", () => {
+    render(
+      <AccountSetup
+        hook={hook({}, { managerLink: "live" })}
+        security={security({
+          data: {
+            recovery: { kind: "healthy" },
+            keys: [],
+            hasEarlierLink: true,
+          },
+        })}
+      />,
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(setUp()).toBeTruthy();
   });
 

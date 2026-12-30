@@ -39,7 +39,7 @@ import type { QuestVoteEnforcerConfig } from "../delegation/quest-vote-enforcer"
 import type { SignedDelegation } from "../delegation/signing";
 import { deriveVotingAccount } from "../delegation/voting-account";
 import type { GraphqlRequest } from "../quests/schedule";
-import { olderManagerLink } from "./older-terms";
+import { earlierManagerLink } from "./older-terms";
 
 /**
  * Fixed fixtures of the delegation-account model for the publication readers'
@@ -137,7 +137,7 @@ export async function member(index: number): Promise<Member> {
 export async function earlierLink(index: number): Promise<SignedDelegation> {
   const owner = privateKeyToAccount(KEYS[index]);
   const manager = await deriveDelegationAccount(CHAIN, owner.address, 1);
-  return olderManagerLink(CONFIG, owner, manager.address);
+  return earlierManagerLink(CONFIG, owner, manager.address);
 }
 
 /** `from`'s DA delegates to `to`'s DA, signed by `from`'s browser key. */

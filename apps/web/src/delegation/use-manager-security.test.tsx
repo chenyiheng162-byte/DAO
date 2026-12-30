@@ -32,6 +32,7 @@ import { INTUITION } from "@intuition-box/core/intuition/network";
 import {
   CHAIN,
   DELEGATE,
+  fakeClient,
   memoryKeyStorage,
   net,
   OWNER,
@@ -39,7 +40,7 @@ import {
   walletClientFor,
   type Sent,
 } from "@intuition-box/core/test/fake-network";
-import { olderManagerLink } from "@intuition-box/core/test/older-terms";
+import { earlierManagerLink } from "@intuition-box/core/test/older-terms";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import {
   decodeFunctionData,
@@ -53,7 +54,7 @@ import { entryPoint07Abi } from "viem/account-abstraction";
 import { privateKeyToAccount } from "viem/accounts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { newQueryClient, wrapper, wrapperFor } from "@/test/delegation-harness";
+import { wrapper } from "@/test/delegation-harness";
 
 import { useManagerSecurity } from "./use-manager-security";
 
@@ -573,7 +574,7 @@ describe("useManagerSecurity: a manager link signed for an earlier version of th
   };
 
   beforeEach(async () => {
-    earlier = await olderManagerLink(config, OWNER, manager.address);
+    earlier = await earlierManagerLink(config, OWNER, manager.address);
     net.managerLinkRows.push({
       creator: OWNER.address,
       description: encodeManagerPublication({
@@ -621,6 +622,29 @@ describe("useManagerSecurity: a manager link signed for an earlier version of th
     await waitFor(() => expect(result.current.data?.revocable).toBe(false));
   });
 
+  it("resolves once every link is revoked, though this browser fails to forget the link it kept", async () => {
+    const { result } = await loaded();
+    disableOnSend([link, earlier]);
+    const forget = vi.spyOn(net.stored, "delete").mockImplementationOnce(() => {
+      throw new Error("IndexedDB refused the write");
+    });
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    await act(() => result.current.revokeEverything());
+    expect(net.disabled.size).toBe(2);
+    // reported, not swallowed
+    expect(log).toHaveBeenCalledWith(
+      "Forgetting the revoked manager link failed",
+      expect.objectContaining({ message: "IndexedDB refused the write" }),
+    );
+    forget.mockRestore();
+    log.mockRestore();
+    // the kept link stays, disabled: no reader counts it any more
+    expect(
+      await loadKeptManagerLink(CHAIN, OWNER.address, memoryKeyStorage()),
+    ).not.toBeNull();
+    await waitFor(() => expect(result.current.data?.revocable).toBe(false));
+  });
+
   it("shows what was revoked when a later revocation fails", async () => {
     const { result } = await loaded();
     expect(result.current.data?.recovery.kind).toBe("healthy");
@@ -639,6 +663,10 @@ describe("useManagerSecurity: a manager link signed for an earlier version of th
       );
     });
     expect(net.disabled.size).toBe(1);
+    // the link this browser keeps is forgotten only once every link is revoked
+    expect(
+      await loadKeptManagerLink(CHAIN, OWNER.address, memoryKeyStorage()),
+    ).not.toBeNull();
     const acceptedLeft = !net.disabled.has(link.hash.toLowerCase());
     const earlierLeft = !net.disabled.has(earlier.hash.toLowerCase());
     // read again at once, not when the 30 s of the query are over
@@ -671,12 +699,9 @@ describe("useManagerSecurity: a manager link signed for an earlier version of th
   ])(
     "reads nothing again when the first revocation fails: $failure",
     async ({ fail, message }) => {
-      const queries = newQueryClient();
-      const invalidate = vi.spyOn(queries, "invalidateQueries");
-      const { result } = renderHook(() => useManagerSecurity(), {
-        wrapper: wrapperFor(queries),
-      });
-      await waitFor(() => expect(result.current.data).toBeDefined());
+      const { result } = await loaded();
+      // every read of the security view asks the node for each key's balance
+      const balances = vi.spyOn(fakeClient, "getBalance");
       fail();
       await act(async () => {
         await expect(result.current.revokeEverything()).rejects.toThrow(
@@ -684,7 +709,12 @@ describe("useManagerSecurity: a manager link signed for an earlier version of th
         );
       });
       expect(net.disabled.size).toBe(0);
-      expect(invalidate).not.toHaveBeenCalled();
+      expect(balances).not.toHaveBeenCalled();
+      balances.mockRestore();
+      // nor is the link this browser keeps forgotten
+      expect(
+        await loadKeptManagerLink(CHAIN, OWNER.address, memoryKeyStorage()),
+      ).not.toBeNull();
     },
   );
 

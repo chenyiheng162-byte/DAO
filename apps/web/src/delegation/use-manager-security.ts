@@ -37,6 +37,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { Address, Hex } from "viem";
 
 import { hashDataToIPFS } from "@/intuition/ipfs-utils";
+import logger from "@/lib/logger";
 
 import {
   DELEGATION_CHAIN_ID,
@@ -217,7 +218,11 @@ export function useManagerSecurity() {
         if (!result.ok) throw new Error(`Revoking failed: ${result.message}`);
         revoked += 1;
       }
-      await forgetKeptManagerLink(DELEGATION_CHAIN_ID, owner, keys);
+      // every link is disabled already, so the readers drop the kept one: failing to forget it changes nothing on chain
+      await forgetKeptManagerLink(DELEGATION_CHAIN_ID, owner, keys).catch(
+        (error: unknown) =>
+          logger("Forgetting the revoked manager link failed", error),
+      );
     } finally {
       // a link revoked before a later one failed shows as revoked at once
       if (revoked > 0) await refresh();

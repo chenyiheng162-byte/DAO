@@ -299,12 +299,12 @@ export function AccountSetup({
         wallet popup. The cards below fill as each step lands. Every vote lands
         on your wallet.
       </p>
-      {/* a link the app no longer reads still lets its delegates vote (ADR 0197) */}
-      {security.data?.hasEarlierLink && (
+      {/* a link the app no longer reads still lets its delegates vote (ADR 0197); a wallet whose own link counts is not told to set up again */}
+      {security.data?.hasEarlierLink && state.managerLink === "missing" && (
         <p role="alert" className="mt-4 max-w-prose text-sm text-warning">
-          Your earlier manager link was signed for a previous version of the app
-          and no longer counts here. It stays valid until you revoke everything:
-          do that first, then set up again.
+          Your manager link was signed for an earlier version of the app and no
+          longer counts here. It stays live until you revoke everything: do that
+          first, then set up again.
         </p>
       )}
       <SetupSequence

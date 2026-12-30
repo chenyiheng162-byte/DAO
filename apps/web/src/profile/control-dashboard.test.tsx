@@ -58,6 +58,7 @@ const setupHook = (ready: boolean, approved = true, deployed = true) =>
   }) as unknown as Props["setup"]; // the fields the cards read
 
 const addAgent = vi.fn<(agent: Address) => Promise<void>>(async () => {});
+const revokeEverything = vi.fn<() => Promise<void>>(async () => {});
 const declareLost = vi.fn<(remove: Address[]) => Promise<void>>(async () => {});
 
 const securityHook = (
@@ -99,7 +100,7 @@ const securityHook = (
     },
     isLoading: false,
     error: null,
-    revokeEverything: vi.fn<() => void>(),
+    revokeEverything,
     resignCandidates: async () => [],
     recover: vi.fn<() => void>(),
     declareLost,
@@ -179,6 +180,7 @@ const agentHook = (kind: "none" | "set-up" | "active"): AgentHook => {
   };
 };
 
+// the casts give a default its whole type
 const tree = ({
   ready = true,
   recovery = "healthy",
@@ -672,10 +674,17 @@ describe("ControlDashboard: every modal reads the same way (ADR 0087)", () => {
 
   it("offers “Revoke everything” while a manager link is live, though the app reads no delegation account (ADR 0197)", () => {
     render_({ ready: false, recovery: "not-set-up", revocable: true });
+    const note = within(card("Delegation account")).getByText(
+      "A manager link of your wallet is still live. Revoke everything, then set up again.",
+    );
+    // the card asks for attention
+    expect(note.className).toContain("warning");
+    // an account may stand behind the link: "Not set up" would say there is none
     expect(
-      within(card("Delegation account")).getByText(
-        "A manager link of your wallet is still live. Revoke everything, then set up again.",
-      ),
+      within(card("Delegation account")).queryByText("Not set up"),
+    ).toBeNull();
+    expect(
+      within(card("Delegation account")).getByText("None the app reads"),
     ).toBeTruthy();
     const dialog = manage("Delegation account");
     expect(
@@ -695,6 +704,122 @@ describe("ControlDashboard: every modal reads the same way (ADR 0087)", () => {
         name: "Revoke everything",
       }),
     ).toBeTruthy();
+  });
+
+  describe("“Revoke everything” keeps its place while the modal is open (ADR 0197)", () => {
+    const REVOKED =
+      "Revoked: your delegations and the voices entrusted to you no longer count.";
+
+    /** “Revoke everything” held until the test settles it, as the hook is between its sends. */
+    const held = () => {
+      const settle: { done: () => void; fail: (error: Error) => void } = {
+        done: () => {},
+        fail: () => {},
+      };
+      revokeEverything.mockClear();
+      revokeEverything.mockImplementationOnce(
+        () =>
+          new Promise<void>((resolve, reject) => {
+            settle.done = resolve;
+            settle.fail = reject;
+          }),
+      );
+      return settle;
+    };
+
+    /** Asks for “Revoke everything” in the delegation account’s modal, and confirms: the dialog, to query. */
+    const revokeInTheModal = async () => {
+      const dialog = manage("Delegation account");
+      fireEvent.click(
+        section(dialog, "Danger zone").getByRole("button", {
+          name: "Revoke everything",
+        }),
+      );
+      fireEvent.click(
+        dialog.getByRole("button", { name: "Yes, revoke everything" }),
+      );
+      await waitFor(() => expect(revokeEverything).toHaveBeenCalled());
+      return dialog;
+    };
+
+    it("says it revoked, in the modal, once the wallet’s only link is revoked", async () => {
+      const revocation = held();
+      const { rerender } = render_();
+      const dialog = await revokeInTheModal();
+      // the view is read again: no link is left, and the app reads no delegation account
+      rerender(
+        tree({ ready: false, recovery: "not-set-up", revocable: false }),
+      );
+      await act(async () => revocation.done());
+      const said = await dialog.findByText(REVOKED);
+      expect(document.activeElement).toBe(said);
+    });
+
+    it("keeps the failure in view when a link of an earlier version fails after the accepted one was revoked", async () => {
+      vi.spyOn(console, "error").mockImplementationOnce(() => {});
+      const revocation = held();
+      const { rerender } = render_();
+      const dialog = await revokeInTheModal();
+      // the accepted link is revoked and the view read again: the earlier one is left
+      rerender(tree({ ready: false, recovery: "not-set-up", revocable: true }));
+      await act(async () =>
+        revocation.fail(new Error("Revoking failed: the node did not answer")),
+      );
+      expect((await dialog.findByRole("alert")).textContent).toBe(
+        "Revoking failed: the node did not answer",
+      );
+      expect(
+        dialog.getByRole("button", { name: "Yes, revoke everything" }),
+      ).toBeTruthy();
+    });
+
+    it("keeps the failure in view when the second of two accepted links fails", async () => {
+      vi.spyOn(console, "error").mockImplementationOnce(() => {});
+      const revocation = held();
+      const { rerender } = render_({
+        ready: false,
+        recovery: "ambiguous-manager-link",
+      });
+      const dialog = await revokeInTheModal();
+      // one of the two is revoked and the view read again: the app reads the other's delegation account
+      rerender(tree());
+      await act(async () =>
+        revocation.fail(new Error("Revoking failed: the node did not answer")),
+      );
+      expect((await dialog.findByRole("alert")).textContent).toBe(
+        "Revoking failed: the node did not answer",
+      );
+      expect(section(dialog, "Details")).toBeTruthy();
+    });
+
+    it("gives focus to the card when the modal closes with nothing left to manage", async () => {
+      const revocation = held();
+      const { rerender } = render_({
+        ready: false,
+        recovery: "not-set-up",
+        revocable: true,
+      });
+      const dialog = await revokeInTheModal();
+      rerender(
+        tree({ ready: false, recovery: "not-set-up", revocable: false }),
+      );
+      await act(async () => revocation.done());
+      await dialog.findByText(REVOKED);
+      fireEvent.click(dialog.getByRole("button", { name: "Close" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      // the button that opened the modal went with the last link
+      expect(
+        within(card("Delegation account")).queryByRole("button", {
+          name: "Manage Delegation account",
+        }),
+      ).toBeNull();
+      await waitFor(() =>
+        expect(document.activeElement).toBe(card("Delegation account")),
+      );
+      // and stays there: nothing takes it back once the dialog is gone
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(document.activeElement).toBe(card("Delegation account"));
+    });
   });
 
   it("offers no settings on a delegation account not set up, with no live link", () => {
@@ -851,6 +976,17 @@ describe("ControlDashboard: the control band follows the pointer (ADR 0097)", ()
       screen.getByText(/needs 1 signature out of its 3 signers/),
     ).toBeTruthy();
     expect(screen.getByText(/it cannot withdraw/)).toBeTruthy();
+  });
+
+  it("says of a delegation account the app does not read that a manager link is still live (ADR 0197)", () => {
+    render_({ ready: false, recovery: "not-set-up", revocable: true });
+    point(card("Delegation account"), true);
+    expect(
+      screen.getByText(
+        "The app reads no delegation account for your wallet, and a manager link your wallet signed is still live. Your wallet can cut it by revoking everything.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Not created yet/)).toBeNull();
   });
 
   it("goes back to the general line when the pointer leaves, and follows the keyboard too", async () => {

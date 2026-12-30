@@ -85,12 +85,12 @@ export async function activeManager(
 /**
  * Every live link `wallet` signed from its voting account, whatever its
  * caveats (ADR 0197): what "revoke everything" disables. A candidate counts
- * when it is a root delegation of the wallet's voting account, carries the
- * wallet's signature and is not disabled. Its terms, its enforcer and its
- * delegate are not read: a link signed for an earlier version of the app
- * still lets its delegate vote, and `activeManager` does not read it. Each
- * comes back with its hash recomputed here, and the same link handed in twice
- * counts once.
+ * when it is a delegation with no parent (`ROOT_AUTHORITY`) whose delegator
+ * is the wallet's voting account, when it carries the wallet's signature and
+ * when it is not disabled. Its terms, its enforcer and its delegate are not
+ * read: a link signed for an earlier version of the app still lets its
+ * delegate vote, and `activeManager` does not read it. Each comes back with
+ * its hash recomputed here, and the same link handed in twice counts once.
  */
 export async function liveLinksOf(
   ctx: ActiveManagerContext,

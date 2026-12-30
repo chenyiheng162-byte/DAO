@@ -51,8 +51,16 @@ be undone.
   "delegate" arrow. Its copy says when to use it (the wallet no longer knows who controls the
   delegation account); a stolen browser key is answered by "Declare lost".
 - The card offers it whenever a manager link of the wallet is live, also when the app reads no
-  delegation account for the wallet: a link signed for an earlier version of the app, or two live
-  links. The card then asks for attention and says that a manager link is still live (ADR 0197).
+  delegation account for the wallet: a link signed for an earlier version of the app, two live
+  links the app accepts, or an accepted link whose delegation account is not deployed. The card
+  then asks for attention, says under its title that the app reads none, not that none exists,
+  and says that a manager link is still live, and its danger zone says
+  that every live manager link of the wallet is revoked, one wallet signature and one transaction
+  for each. With a delegation account the app reads, the danger zone adds that a link signed for
+  an earlier version is revoked too, when one is live (ADR 0197).
+- The control has one place in the modal, kept while the modal is open: a failure stays in view,
+  and once the last link is revoked the modal says so and that line takes the focus. When the
+  modal then closes and the card holds no button, the focus goes to the card (ADR 0197).
 
 ## A wallet not set up
 
@@ -67,9 +75,12 @@ the accounts not yet created drawn dashed, "Not set up"; each card fills as its 
 - An account that couldn't be read says "Couldn't be read". Nor is the setup offered then, since a
   wallet already set up would be asked to set up again.
 
-A wallet whose manager link was signed for an earlier version of the app reads as not set up. The
-setup then says that the earlier link no longer counts in the app and stays valid until the member
-revokes everything, and it stays open (ADR 0197).
+A wallet with a live manager link of an earlier version of the app, and no link the app accepts,
+reads as not set up. The setup then says that this link no longer counts in the app and stays live
+until the member revokes everything, and it stays open. A wallet whose own link counts is not
+shown that sentence. Nine choices around "Revoke everything" are open, for the user, from whether
+the setup is blocked until the earlier link is revoked to the order of the revocations: ADR 0197
+lists them, with what the app does until each is answered.
 
 ## Done when
 
@@ -82,3 +93,6 @@ revokes everything, and it stays open (ADR 0197).
   (ADR 0083), with a service test, then a testnet check.
 - A recovery from a removed key still held sends its gas back to the wallet first (ADR 0085), with
   a service and a hook test.
+- "Revoke everything" disables every live link the app finds for the wallet, those it accepts and
+  those of an earlier version, with service, hook and component tests, then a testnet check on
+  13579 with a test wallet whose link was signed for an earlier version (ADR 0197).
