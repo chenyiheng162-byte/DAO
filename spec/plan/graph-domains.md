@@ -1,8 +1,8 @@
 # Plan: every domain of the DAO, read from the graph (step 2 of ADR 0120)
 
-**Status:** plan, decided, being built (user, 2026-12-23; ADRs 0150 to 0169, 0186 to 0189, 0198
-and 0199, of which 0158 and 0165 are proposed). It lands on a new proxy on 1155, before the quests
-open (ADRs 0158, proposed, and 0163), with no deployment on 13579 (ADR 0161).
+**Status:** plan, decided, being built (user, 2026-12-23; ADRs 0150 to 0169, 0186 to 0189, 0198,
+0199 and 0201, of which 0158 and 0165 are proposed). It lands on a new proxy on 1155, before the
+quests open (ADRs 0158, proposed, and 0163), with no deployment on 13579 (ADR 0161).
 
 ## Goal
 
@@ -222,7 +222,8 @@ On 1155, before the quests open, each write signed by the lead developer. Nothin
    admin approves no account on the MultiVault but its own voting account, for deposits only, and
    the Safe approves none: the enforcer reads what an admin holds as the admin's decision, whoever
    deposited it. The scheduling script reads the Safe's approvals before each batch and stops while
-   an account other than that voting account may deposit or redeem for the Safe (ADR 0198).
+   the Safe approves an account, with any type but 0, other than that voting account for deposits
+   only (ADRs 0198, 0201).
 8. **The first window:** a delegated vote and a carrier's vote, live.
 
 Until the Safe's batch lands, the Safe holds none of the tree's links, so no vote passes (ADR

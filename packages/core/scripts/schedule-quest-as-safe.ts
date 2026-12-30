@@ -47,7 +47,7 @@ import {
 import { readDelegationWindow } from "../src/delegation/delegation-window";
 import { safeBatchFile } from "../src/delegation/enforcer-graph";
 import { questVoteEnforcerAbi } from "../src/delegation/quest-vote-enforcer";
-import { readApprovals } from "../src/delegation/voting-account";
+import { approvalLabel, readApprovals } from "../src/delegation/voting-account";
 import { multivaultV2Abi } from "../src/intuition/abi";
 import { gqlRequest } from "../src/intuition/graphql";
 import {
@@ -199,12 +199,15 @@ const foreign = foreignApprovals(approvals, safeVotingAccount);
 if (foreign.length)
   fail(
     `the Safe ${SAFE} lets ${foreign
-      .map(({ sender, approval }) => `${sender} (${approval})`)
+      .map(
+        ({ sender, approvalType }) =>
+          `${sender} (${approvalLabel(approvalType)})`,
+      )
       .join(
         ", ",
-      )} act for it on the MultiVault: an account approved for deposits may have scheduled or filed in the Safe's name, and one approved for redemptions may have withdrawn its schedule. The Safe takes each approval back with approve(account, 0), checks what it holds, then this script runs again`,
+      )} act for it on the MultiVault: an account that may deposit for the Safe may have scheduled or filed in its name, and one that may redeem for it may have withdrawn its schedule. The Safe takes each approval back with approve(account, 0), checks what it holds, then this script runs again`,
   );
-const takenBack = approvals.filter(({ approval }) => approval === "none");
+const takenBack = approvals.filter(({ approvalType }) => approvalType === 0);
 if (takenBack.length)
   console.log(
     `note: the Safe approved ${takenBack
