@@ -11,7 +11,6 @@ import {
   parseAbi,
   recoverTypedDataAddress,
   size,
-  sliceHex,
   zeroAddress,
   zeroHash,
   type Address,
@@ -23,6 +22,7 @@ import { FRAMEWORK } from "./framework";
 import { hasFrameworkCaveats, isManagerLinkLive } from "./manager-link";
 import {
   decodeEnforcerTerms,
+  hasCanonicalAddresses,
   TREE_TERMS_LENGTH,
   type EnforcerTerms,
   type QuestVoteEnforcerConfig,
@@ -85,9 +85,6 @@ export type ChainCheck =
 /** The framework's ANY_DELEGATE. */
 const ANY_DELEGATE = ANY_BENEFICIARY;
 const ERC1271_MAGIC = "0x1626ba7e";
-const WORD = 32;
-/** The address words of the 224-byte terms: `wallet` (word 0) and `manager` (word 3). */
-const ADDRESS_WORDS = [0, 3];
 
 const readAbi = parseAbi([
   "function isValidSignature(bytes32 hash, bytes signature) view returns (bytes4)",
@@ -140,13 +137,6 @@ type LinkedTermsOf = Extract<EnforcerTerms, { kind: "linked" }>;
 type LinkTerms =
   | { ok: true; terms: ManagerLinkTermsOf | LinkedTermsOf }
   | { ok: false; fault: ChainFault };
-
-/** Whether every address word of `terms` has zero upper 12 bytes, as Solidity's `abi.decode` requires. */
-function hasCanonicalAddresses(terms: Hex): boolean {
-  return ADDRESS_WORDS.every(
-    (word) => BigInt(sliceHex(terms, word * WORD, word * WORD + 12)) === 0n,
-  );
-}
 
 /**
  * The `QuestVoteEnforcer` terms of link `index`, when its caveats are the set

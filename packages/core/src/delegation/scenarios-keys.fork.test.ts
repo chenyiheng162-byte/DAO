@@ -123,7 +123,7 @@ import {
 } from "./published-delegations";
 import {
   decodeEnforcerTerms,
-  encodeLinkedTerms,
+  encodeTreeTerms,
   readEntryWitness,
   type QuestVoteEnforcerConfig,
 } from "./quest-vote-enforcer";
@@ -1417,7 +1417,7 @@ describe.skipIf(!RPC)(
           caveats: [
             {
               ...honest.caveats[0],
-              terms: encodeLinkedTerms({ ...terms, wallet: z.address }),
+              terms: encodeTreeTerms({ ...terms, wallet: z.address }),
             },
           ],
         },

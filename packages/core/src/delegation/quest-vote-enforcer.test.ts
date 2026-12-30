@@ -4,6 +4,7 @@ import {
   encodeAbiParameters,
   getAddress,
   size,
+  sliceHex,
   stringToHex,
   zeroAddress,
   zeroHash,
@@ -17,20 +18,13 @@ import { INTUITION_NETWORKS } from "../intuition/network";
 import { ENFORCER_MANIFESTS } from "./deployments";
 import {
   ARGS_ABI,
-  DEFAULT_MAX_DEPTH,
   DELEGATE_CLOSES,
   MAX_PATH_HOPS,
   DELEGATE_OPENS,
-  LINKED_TERMS_LENGTH,
-  MANAGER_TERMS_LENGTH,
   MAX_TERMS_PER_CALL,
-  TERMS_LENGTH,
   TREE_TERMS_LENGTH,
   decodeEnforcerTerms,
-  encodeLinkedTerms,
-  encodeManagerLinkTerms,
   encodeQuestVoteArgs,
-  encodeQuestVoteTerms,
   encodeTreeTerms,
   questVoteEnforcerAbi,
   questVoteEnforcerErrorsAbi,
@@ -349,150 +343,7 @@ describe("the window offsets", () => {
   });
 });
 
-describe("QuestVoteEnforcer terms (ADR 0008)", () => {
-  const terms = {
-    wallet: WALLET,
-    domainId: COLLECTION,
-    capPerQuest: 2n * 10n ** 18n,
-  };
-
-  it("are abi.encode(address wallet, bytes32 domainId, uint256 capPerQuest), 96 bytes", () => {
-    const encoded = encodeQuestVoteTerms(terms);
-    expect(size(encoded)).toBe(96);
-    expect(
-      decodeAbiParameters(
-        [{ type: "address" }, { type: "bytes32" }, { type: "uint256" }],
-        encoded,
-      ),
-    ).toEqual([WALLET, COLLECTION, terms.capPerQuest]);
-  });
-});
-
-describe("QuestVoteEnforcer terms of every layout (ADRs 0033, 0039)", () => {
-  const MANAGER: Address = "0x3333333333333333333333333333333333333333";
-  const LINK: Hex = `0x${"1e".repeat(32)}`;
-  const base = {
-    wallet: WALLET,
-    domainId: COLLECTION,
-    capPerQuest: 5n * 10n ** 18n,
-  };
-  /** What `getTermsInfo` reads on the three shorter layouts (ADR 0153). */
-  const SHORT_LAYOUT = { maxDepth: DEFAULT_MAX_DEPTH, snapshotRoot: zeroHash };
-
-  it("the lengths are the contract’s TERMS_LENGTH, MANAGER_TERMS_LENGTH, LINKED_TERMS_LENGTH, TREE_TERMS_LENGTH", () => {
-    expect([
-      TERMS_LENGTH,
-      MANAGER_TERMS_LENGTH,
-      LINKED_TERMS_LENGTH,
-      TREE_TERMS_LENGTH,
-    ]).toEqual([96, 128, 160, 224]);
-  });
-
-  it("a manager link is abi.encode(wallet, domainId, capPerQuest, manager), 128 bytes, and decodes back", () => {
-    const encoded = encodeManagerLinkTerms({ ...base, manager: MANAGER });
-    expect(size(encoded)).toBe(MANAGER_TERMS_LENGTH);
-    expect(
-      decodeAbiParameters(
-        [
-          { type: "address" },
-          { type: "bytes32" },
-          { type: "uint256" },
-          { type: "address" },
-        ],
-        encoded,
-      ),
-    ).toEqual([WALLET, COLLECTION, base.capPerQuest, MANAGER]);
-    expect(decodeEnforcerTerms(encoded)).toEqual({
-      kind: "manager-link",
-      ...base,
-      manager: MANAGER,
-      ...SHORT_LAYOUT,
-    });
-  });
-
-  it("a manager link names a delegation account: the enforcer reverts ZeroAddress on a zero one", () => {
-    expect(() =>
-      encodeManagerLinkTerms({ ...base, manager: zeroAddress }),
-    ).toThrow("A manager link names the owner’s delegation account");
-  });
-
-  it("linked terms are abi.encode(wallet, domainId, capPerQuest, manager, delegateLink), 160 bytes, and decode back", () => {
-    const encoded = encodeLinkedTerms({
-      ...base,
-      manager: zeroAddress,
-      delegateLink: LINK,
-    });
-    expect(size(encoded)).toBe(LINKED_TERMS_LENGTH);
-    expect(
-      decodeAbiParameters(
-        [
-          { type: "address" },
-          { type: "bytes32" },
-          { type: "uint256" },
-          { type: "address" },
-          { type: "bytes32" },
-        ],
-        encoded,
-      ),
-    ).toEqual([WALLET, COLLECTION, base.capPerQuest, zeroAddress, LINK]);
-    expect(decodeEnforcerTerms(encoded)).toEqual({
-      kind: "linked",
-      ...base,
-      manager: zeroAddress,
-      delegateLink: LINK,
-      ...SHORT_LAYOUT,
-    });
-  });
-
-  it("linked terms may name a delegation account (a manager link with the check) or a zero link (no check)", () => {
-    const withManager = encodeLinkedTerms({
-      ...base,
-      manager: MANAGER,
-      delegateLink: zeroHash,
-    });
-    expect(decodeEnforcerTerms(withManager)).toEqual({
-      kind: "linked",
-      ...base,
-      manager: MANAGER,
-      delegateLink: zeroHash,
-      ...SHORT_LAYOUT,
-    });
-  });
-
-  it("a delegation’s 96-byte terms decode as a delegation", () => {
-    expect(decodeEnforcerTerms(encodeQuestVoteTerms(base))).toEqual({
-      kind: "delegation",
-      ...base,
-      ...SHORT_LAYOUT,
-    });
-  });
-
-  it("128 bytes with a zero manager decode to null: the enforcer reverts ZeroAddress on them", () => {
-    const zeroManager = encodeAbiParameters(
-      [
-        { type: "address" },
-        { type: "bytes32" },
-        { type: "uint256" },
-        { type: "address" },
-      ],
-      [WALLET, COLLECTION, base.capPerQuest, zeroAddress],
-    );
-    expect(decodeEnforcerTerms(zeroManager)).toBeNull();
-  });
-
-  it.each([0, 32, 64, 95, 97, 127, 129, 159, 161, 192, 223, 225, 256])(
-    "%i bytes decode to null: the enforcer reverts InvalidTermsLength",
-    (n) => {
-      expect(decodeEnforcerTerms(`0x${"11".repeat(n)}`)).toBeNull();
-    },
-  );
-
-  it("a non-hex value decodes to null", () => {
-    expect(decodeEnforcerTerms("not hex" as Hex)).toBeNull();
-  });
-});
-
-describe("QuestVoteEnforcer terms on the domain tree (ADRs 0151, 0153, 0159)", () => {
+describe("QuestVoteEnforcer terms (ADRs 0151, 0153, 0186)", () => {
   const MANAGER: Address = "0x3333333333333333333333333333333333333333";
   const LINK: Hex = `0x${"1e".repeat(32)}`;
   const ROOT: Hex = `0x${"5a".repeat(32)}`;
@@ -528,10 +379,11 @@ describe("QuestVoteEnforcer terms on the domain tree (ADRs 0151, 0153, 0159)", (
     "5a".repeat(32),
   ].join("")}`;
 
-  it("are abi.encode(Terms) with every field, TREE_TERMS_LENGTH bytes", () => {
+  it("are abi.encode(Terms) with every field, TREE_TERMS_LENGTH = 224 bytes", () => {
     const encoded = encodeTreeTerms(tree);
     expect(encoded).toBe(CAST_TREE);
     expect(size(encoded)).toBe(TREE_TERMS_LENGTH);
+    expect(TREE_TERMS_LENGTH).toBe(224);
   });
 
   it("decode to a manager link when they name a manager and no delegate link", () => {
@@ -561,7 +413,7 @@ describe("QuestVoteEnforcer terms on the domain tree (ADRs 0151, 0153, 0159)", (
     }
   });
 
-  it("decode to linked terms when they name a manager and a delegate link, as the 160-byte layout does", () => {
+  it("decode to linked terms when they name a manager and a delegate link", () => {
     expect(decodeEnforcerTerms(CAST_TREE)).toEqual({ kind: "linked", ...tree });
   });
 
@@ -595,23 +447,44 @@ describe("QuestVoteEnforcer terms on the domain tree (ADRs 0151, 0153, 0159)", (
     );
   });
 
-  it("the three shorter layouts read DEFAULT_MAX_DEPTH and no snapshot root, as getTermsInfo reads them", () => {
-    expect(DEFAULT_MAX_DEPTH).toBe(5n);
-    const base = {
-      wallet: WALLET,
-      domainId: COLLECTION,
-      capPerQuest: tree.capPerQuest,
-    };
-    for (const terms of [
-      encodeQuestVoteTerms(base),
-      encodeManagerLinkTerms({ ...base, manager: MANAGER }),
-      encodeLinkedTerms({ ...base, manager: zeroAddress, delegateLink: LINK }),
-    ]) {
-      expect(decodeEnforcerTerms(terms)).toMatchObject({
-        maxDepth: DEFAULT_MAX_DEPTH,
-        snapshotRoot: zeroHash,
-      });
-    }
+  it.each([
+    0, 32, 64, 95, 96, 97, 127, 128, 129, 159, 160, 161, 192, 223, 225, 256,
+  ])(
+    "%i bytes decode to null: the enforcer reverts InvalidTermsLength",
+    (n) => {
+      expect(decodeEnforcerTerms(`0x${"00".repeat(n)}`)).toBeNull();
+    },
+  );
+
+  it.each([
+    ["the wallet, the domain and the cap", 96],
+    ["those and the manager", 128],
+    ["those and the delegate link", 160],
+  ])(
+    "decode to null in a shorter layout an older enforcer read, %s: v3 reads none (ADR 0186)",
+    (_fields, bytes) => {
+      const shorter = sliceHex(encodeTreeTerms(tree), 0, bytes);
+      expect(size(shorter)).toBe(bytes);
+      expect(decodeEnforcerTerms(shorter)).toBeNull();
+    },
+  );
+
+  it.each([
+    ["wallet", 0],
+    ["manager", 3],
+  ])(
+    "decode to null when the %s’s word has stray upper bytes: viem reads the address, Solidity’s abi.decode reverts",
+    (_field, word) => {
+      const clean = encodeTreeTerms({ ...tree, snapshotRoot: zeroHash });
+      const at = 2 + word * 64;
+      const stray = `${clean.slice(0, at)}ff${clean.slice(at + 2)}` as Hex; // same length, the word's first byte set
+      expect(decodeEnforcerTerms(clean)).not.toBeNull();
+      expect(decodeEnforcerTerms(stray)).toBeNull();
+    },
+  );
+
+  it("a non-hex value decodes to null", () => {
+    expect(decodeEnforcerTerms("not hex" as Hex)).toBeNull();
   });
 });
 
@@ -713,29 +586,30 @@ describe("questVoteEnforcerAbi: the manager-link surface", () => {
 });
 
 describe("questVoteCaveat", () => {
-  it("names the deployed enforcer and signs the wallet, domain and cap into its terms", () => {
-    const terms = { wallet: WALLET, domainId: QUEST, capPerQuest: 10n ** 18n };
+  const terms = {
+    wallet: WALLET,
+    domainId: QUEST,
+    capPerQuest: 10n ** 18n,
+    manager: zeroAddress,
+    delegateLink: zeroHash,
+    maxDepth: 0n,
+    snapshotRoot: zeroHash,
+  };
+
+  it("names the deployed enforcer and signs every field into its 224-byte terms", () => {
     expect(questVoteCaveat(config, terms)).toEqual({
       enforcer: ENFORCER,
-      terms: encodeQuestVoteTerms(terms),
+      terms: encodeTreeTerms(terms),
       args: "0x",
     });
   });
 
   it("refuses a zero wallet or a zero domain: nothing could ever pass", () => {
     expect(() =>
-      questVoteCaveat(config, {
-        wallet: zeroAddress,
-        domainId: QUEST,
-        capPerQuest: 1n,
-      }),
+      questVoteCaveat(config, { ...terms, wallet: zeroAddress }),
     ).toThrow("A Quest delegation names its owner’s wallet");
     expect(() =>
-      questVoteCaveat(config, {
-        wallet: WALLET,
-        domainId: `0x${"00".repeat(32)}`,
-        capPerQuest: 1n,
-      }),
+      questVoteCaveat(config, { ...terms, domainId: `0x${"00".repeat(32)}` }),
     ).toThrow("A Quest delegation names a domain atom");
   });
 });

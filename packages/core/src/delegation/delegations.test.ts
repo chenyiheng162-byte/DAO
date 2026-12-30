@@ -14,6 +14,7 @@ import {
 } from "viem";
 import { describe, expect, it } from "vitest";
 
+import { olderTerms } from "../test/older-terms";
 import { deriveDelegationAccount } from "./delegation-account";
 import {
   buildDelegation,
@@ -33,8 +34,6 @@ import {
 } from "./manager-link";
 import {
   decodeEnforcerTerms,
-  encodeLinkedTerms,
-  encodeQuestVoteTerms,
   encodeTreeTerms,
   TREE_TERMS_LENGTH,
   type QuestVoteEnforcerConfig,
@@ -261,10 +260,14 @@ describe('buildDelegation: the owner’s delegation account to the delegate’s 
       caveats: [
         {
           ...linkA.caveats[0],
-          terms: encodeQuestVoteTerms({
+          terms: encodeTreeTerms({
             wallet: A,
             domainId: CONFIG.collectionId,
             capPerQuest: TWO,
+            manager: zeroAddress,
+            delegateLink: zeroHash,
+            maxDepth: 8n,
+            snapshotRoot: zeroHash,
           }),
         },
       ],
@@ -528,60 +531,57 @@ describe("buildRelay: a carrier’s DA passes a voice on to the next DA (ADR 000
 });
 
 describe("delegationTerms", () => {
-  it("returns null on legacy 96-byte terms (ADR 0047)", () => {
-    const legacy = {
-      ...delegation(),
-      caveats: [
-        {
-          enforcer: CONFIG.enforcer,
-          terms: encodeQuestVoteTerms({
-            wallet: A,
-            domainId: QUEST,
-            capPerQuest: TWO,
-          }),
-          args: "0x" as Hex,
-        },
-      ],
-    };
-    expect(delegationTerms(legacy, CONFIG)).toBeNull();
+  /** A delegation whose terms are a layout the enforcer read before v3 (ADR 0186). */
+  const older = (bytes: 96 | 160) => ({
+    ...delegation(),
+    caveats: [
+      {
+        enforcer: CONFIG.enforcer,
+        terms: olderTerms(bytes, {
+          wallet: A,
+          domainId: QUEST,
+          capPerQuest: TWO,
+          delegateLink: linkHashB,
+        }),
+        args: "0x" as Hex,
+      },
+    ],
   });
 
-  it("buildRelay refuses a legacy 96-byte parent (ADR 0047)", () => {
-    const legacy = {
-      ...delegation(),
-      caveats: [
-        {
-          enforcer: CONFIG.enforcer,
-          terms: encodeQuestVoteTerms({
-            wallet: A,
-            domainId: QUEST,
-            capPerQuest: TWO,
-          }),
-          args: "0x" as Hex,
-        },
-      ],
-    };
-    expect(() =>
-      buildRelay({
-        config: CONFIG,
-        parent: legacy,
-        carrierManager: dmB.address,
-        nextManager: dmC.address,
-        delegateLink: null,
-      }),
-    ).toThrow(
-      "The parent carries no QuestVoteEnforcer delegation terms of this deployment",
-    );
-  });
+  it.each([96, 160] as const)(
+    "returns null on %i-byte terms: the enforcer reads none (ADR 0196)",
+    (bytes) => {
+      expect(delegationTerms(older(bytes), CONFIG)).toBeNull();
+    },
+  );
 
-  it("reads no delegation terms from a manager link, or from 160-byte terms naming a delegation account", () => {
+  it.each([96, 160] as const)(
+    "buildRelay refuses a parent of %i-byte terms (ADR 0196)",
+    (bytes) => {
+      expect(() =>
+        buildRelay({
+          config: CONFIG,
+          parent: older(bytes),
+          carrierManager: dmB.address,
+          nextManager: dmC.address,
+          delegateLink: null,
+        }),
+      ).toThrow(
+        "The parent carries no QuestVoteEnforcer delegation terms of this deployment",
+      );
+    },
+  );
+
+  it("reads no delegation terms from a manager link, or from terms naming both a delegation account and a delegate link", () => {
     expect(delegationTerms(linkA, CONFIG)).toBeNull();
-    const terms = encodeLinkedTerms({
+    const terms = encodeTreeTerms({
       wallet: A,
       domainId: QUEST,
       capPerQuest: TWO,
       manager: dmA.address,
       delegateLink: linkHashB,
+      maxDepth: 0n,
+      snapshotRoot: zeroHash,
     });
     expect(
       delegationTerms(

@@ -261,8 +261,8 @@ function rebuilderOf(
     );
   const known = [config.enforcer, FRAMEWORK.enforcers.timestamp];
   const { domainId, capPerQuest } = terms;
-  // the new delegation is signed in the 224-byte terms at the depth the old one reaches, in any
-  // layout, so it reaches what the old one did (ADR 0168); the app gives no snapshot proofs (ADR 0162)
+  // the new delegation is signed at the depth the old one signed, so it reaches what the old one
+  // did (ADR 0168); the app gives no snapshot proofs (ADR 0162)
   const questVote = delegation.caveats.find((c) =>
     isAddressEqual(c.enforcer, config.enforcer),
   );

@@ -20,6 +20,7 @@ import {
 import { privateKeyToAccount } from "viem/accounts";
 import { beforeAll, describe, expect, it } from "vitest";
 
+import { olderTerms } from "../test/older-terms";
 import {
   checkManagerChainShape,
   delegationHash,
@@ -34,12 +35,8 @@ import {
   signManagerLink,
 } from "./manager-link";
 import {
-  encodeLinkedTerms,
-  encodeManagerLinkTerms,
-  encodeQuestVoteTerms,
   encodeTreeTerms,
   MAX_PATH_HOPS,
-  type LinkedTerms,
   type QuestVoteEnforcerConfig,
   type TreeTerms,
 } from "./quest-vote-enforcer";
@@ -142,7 +139,9 @@ const KEY_B = privateKeyToAccount(
 const expiry: Caveat = expiryCaveat(1_900_000_000n);
 
 /** `QuestVoteEnforcer` with the 224-byte terms the app signs, at depth 8 on the live tree (ADR 0168). */
-const linkedCaveat = (terms: LinkedTerms): Caveat => ({
+const linkedCaveat = (
+  terms: Omit<TreeTerms, "maxDepth" | "snapshotRoot">,
+): Caveat => ({
   enforcer: CONFIG.enforcer,
   terms: encodeTreeTerms({
     ...terms,
@@ -346,7 +345,7 @@ describe('checkManagerChainShape (spec "Chains", ADRs 0033, 0039)', () => {
       [
         {
           ...caveat,
-          terms: encodeQuestVoteTerms({
+          terms: olderTerms(96, {
             wallet: A.address,
             domainId: CONFIG.collectionId,
             capPerQuest: 1n,
@@ -366,9 +365,9 @@ describe('checkManagerChainShape (spec "Chains", ADRs 0033, 0039)', () => {
         ...bounds,
       ],
       [...bounds, caveat],
-      // the shorter layouts: v3 reads them, the app signs only the 224-byte terms (ADR 0168)
+      // the shorter layouts an older enforcer read: v3 reads none (ADR 0186)
       shorter(
-        encodeManagerLinkTerms({
+        olderTerms(128, {
           wallet: A.address,
           domainId: CONFIG.collectionId,
           capPerQuest: 1n,
@@ -376,12 +375,11 @@ describe('checkManagerChainShape (spec "Chains", ADRs 0033, 0039)', () => {
         }),
       ),
       shorter(
-        encodeLinkedTerms({
+        olderTerms(160, {
           wallet: A.address,
           domainId: CONFIG.collectionId,
           capPerQuest: 1n,
           manager: DM_A,
-          delegateLink: zeroHash,
         }),
       ),
     ];
@@ -512,11 +510,11 @@ describe('checkManagerChainShape (spec "Chains", ADRs 0033, 0039)', () => {
       [{ ...caveat, enforcer: "0x6666666666666666666666666666666666666666" }],
       [{ ...caveat, terms: "0x1234" }],
       [caveat, { ...expiry, terms: "0x00" }],
-      // 96-byte terms: the app signs the delegate link on every delegation (ADR 0039)
+      // the 96-byte terms an older enforcer read: v3 reads none (ADR 0186)
       [
         {
           ...caveat,
-          terms: encodeQuestVoteTerms({
+          terms: olderTerms(96, {
             wallet: A.address,
             domainId: QUEST,
             capPerQuest: 1n,
@@ -533,15 +531,14 @@ describe('checkManagerChainShape (spec "Chains", ADRs 0033, 0039)', () => {
           delegateLink: zeroHash,
         }),
       ],
-      // the 160-byte terms: v3 reads them, the app signs only the 224-byte ones (ADR 0168)
+      // the 160-byte terms an older enforcer read
       [
         {
           ...caveat,
-          terms: encodeLinkedTerms({
+          terms: olderTerms(160, {
             wallet: A.address,
             domainId: CONFIG.collectionId,
             capPerQuest: parseEther("2"),
-            manager: zeroAddress,
             delegateLink: linkB.hash,
           }),
         },
@@ -845,10 +842,10 @@ describe("chains of the 224-byte terms, the only ones the app's checks accept (A
     });
   });
 
-  it("refuses the shorter layouts, alone or below and above the 224-byte terms: the app signs only those (ADR 0168)", () => {
+  it("refuses the shorter layouts, alone or below and above the 224-byte terms: the enforcer reads none (ADR 0186)", () => {
     const shortRoot = withRoot(treeLinkA, {
       enforcer: CONFIG.enforcer,
-      terms: encodeManagerLinkTerms({
+      terms: olderTerms(128, {
         ...owner,
         domainId: CONFIG.collectionId,
         manager: DM_A,
@@ -864,10 +861,9 @@ describe("chains of the 224-byte terms, the only ones the app's checks accept (A
       caveats: [
         {
           enforcer: CONFIG.enforcer,
-          terms: encodeLinkedTerms({
+          terms: olderTerms(160, {
             ...owner,
             domainId: CONFIG.collectionId,
-            manager: zeroAddress,
             delegateLink: linkB.hash,
           }),
           args: "0x",

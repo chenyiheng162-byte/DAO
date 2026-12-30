@@ -21,7 +21,6 @@ import { FRAMEWORK } from "./framework";
 import { managerLinkHash, type DelegateLink } from "./manager-link";
 import {
   decodeEnforcerTerms,
-  encodeTreeTerms,
   questVoteCaveat,
   type QuestVoteEnforcerConfig,
   type QuestVoteTerms,
@@ -96,10 +95,10 @@ export function validAfterOf(delegation: Delegation): bigint | null {
 }
 
 /**
- * The `QuestVoteEnforcer` terms a delegation or a relay signs (linked terms
- * with no manager, 160 or 224 bytes, ADR 0039), or null when it carries none
- * of this deployment, carries a manager link's (a non-zero manager), or
- * carries legacy 96-byte terms (ADR 0047).
+ * The `QuestVoteEnforcer` terms a delegation or a relay signs (terms with no
+ * manager, ADR 0039), or null when it carries none of this deployment,
+ * carries a manager link's (a non-zero manager), or carries terms the
+ * enforcer does not read (ADR 0196).
  */
 export type DelegationTerms = QuestVoteTerms & { delegateLink: Hex };
 
@@ -133,17 +132,13 @@ function caveatsOf(
   expiresAt: bigint | undefined,
   maxDepth: bigint | undefined,
 ): Caveat[] {
-  const base = questVoteCaveat(config, terms); // validates the wallet and the domain
-  const questVote = {
-    ...base,
-    terms: encodeTreeTerms({
-      ...terms,
-      manager: zeroAddress,
-      delegateLink: delegateLink ?? zeroHash,
-      maxDepth: maxDepth ?? maxDepthFor(config, terms.domainId),
-      snapshotRoot: zeroHash,
-    }),
-  };
+  const questVote = questVoteCaveat(config, {
+    ...terms,
+    manager: zeroAddress,
+    delegateLink: delegateLink ?? zeroHash,
+    maxDepth: maxDepth ?? maxDepthFor(config, terms.domainId),
+    snapshotRoot: zeroHash,
+  });
   return [
     questVote,
     ...(expiresAt === undefined ? [] : [expiryCaveat(expiresAt)]),

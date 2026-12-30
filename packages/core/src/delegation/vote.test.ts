@@ -29,12 +29,12 @@ import {
 import { describe, expect, it } from "vitest";
 
 import { multivaultV2Abi } from "../intuition/abi";
+import { olderTerms } from "../test/older-terms";
+import { maxDepthFor } from "./delegation-domain";
 import { buildDelegation, buildRelay, expiryCaveat } from "./delegations";
 import { FRAMEWORK } from "./framework";
 import { frameworkCaveats } from "./manager-link";
 import {
-  encodeLinkedTerms,
-  encodeManagerLinkTerms,
   encodeQuestVoteArgs,
   encodeTreeTerms,
   questVoteEnforcerErrorsAbi,
@@ -214,11 +214,14 @@ describe("buildVotesCall: one chain per voice the delegate carries (ADRs 0005, 0
         caveats: [
           {
             enforcer: CONFIG.enforcer,
-            terms: encodeManagerLinkTerms({
+            terms: encodeTreeTerms({
               wallet: owner,
               domainId: CONFIG.collectionId,
               capPerQuest: parseEther("100"),
               manager,
+              delegateLink: zeroHash,
+              maxDepth: maxDepthFor(CONFIG, CONFIG.collectionId),
+              snapshotRoot: zeroHash,
             }),
             args: "0x",
           },
@@ -512,11 +515,14 @@ describe('buildVotesCall: the delegation account redeems (spec/plan/delegation-a
       va,
       dm,
       ROOT,
-      encodeManagerLinkTerms({
+      encodeTreeTerms({
         wallet,
         domainId: CONFIG.collectionId,
         capPerQuest: cap,
         manager: dm,
+        delegateLink: zeroHash,
+        maxDepth: maxDepthFor(CONFIG, CONFIG.collectionId),
+        snapshotRoot: zeroHash,
       }),
       n,
     );
@@ -538,12 +544,14 @@ describe('buildVotesCall: the delegation account redeems (spec/plan/delegation-a
       delegator,
       delegate,
       getDelegationHashOffchain(from),
-      encodeLinkedTerms({
+      encodeTreeTerms({
         wallet: A,
         domainId,
         capPerQuest: cap,
         manager: zeroAddress,
         delegateLink,
+        maxDepth: maxDepthFor(CONFIG, domainId),
+        snapshotRoot: zeroHash,
       }),
       n,
     );
@@ -644,35 +652,41 @@ describe('buildVotesCall: the delegation account redeems (spec/plan/delegation-a
     ).not.toThrow();
   });
 
-  it("reads a manager link and a delegation of 224-byte terms as it reads the shorter ones (ADR 0159)", () => {
-    const tree = (manager: Address, delegateLink: Hex, maxDepth: bigint) =>
-      encodeTreeTerms({
-        wallet: A,
-        domainId: CONFIG.collectionId,
-        capPerQuest: parseEther("2"),
-        manager,
-        delegateLink,
-        maxDepth,
-        snapshotRoot: zeroHash,
-      });
-    const treeLink = {
+  it("reads a manager link and a delegation by their 224-byte terms (ADR 0159)", () => {
+    expect(isManagerLink(mlA, CONFIG)).toBe(true);
+    expect(isManagerLink(aToC, CONFIG)).toBe(false);
+    expect(isOwnVote([aToC, mlA], DM_C, CONFIG)).toBe(false);
+  });
+
+  it("reads no shorter layout, as the enforcer: 128 bytes naming the DA are no manager link, and 160 bytes carry no cap (ADR 0196)", () => {
+    const fields = {
+      wallet: A,
+      domainId: CONFIG.collectionId,
+      capPerQuest: parseEther("2"),
+    };
+    const olderLink = {
       ...mlA,
       caveats: [
-        { ...mlA.caveats[0], terms: tree(DM_A, zeroHash, 8n) },
+        {
+          ...mlA.caveats[0],
+          terms: olderTerms(128, { ...fields, manager: DM_A }),
+        },
         ...mlA.caveats.slice(1),
       ],
     };
-    const treeDelegation = link(
+    const olderDelegation = link(
       DM_A,
       DM_C,
-      getDelegationHashOffchain(treeLink),
-      tree(zeroAddress, getDelegationHashOffchain(mlC), 8n),
+      getDelegationHashOffchain(mlA),
+      olderTerms(160, {
+        ...fields,
+        delegateLink: getDelegationHashOffchain(mlC),
+      }),
       "17",
     );
-    expect(isManagerLink(treeLink, CONFIG)).toBe(true);
-    expect(isOwnVote([treeLink], DM_A, CONFIG)).toBe(true);
-    expect(isManagerLink(treeDelegation, CONFIG)).toBe(false);
-    expect(isOwnVote([treeDelegation, treeLink], DM_C, CONFIG)).toBe(false);
+    expect(isManagerLink(olderLink, CONFIG)).toBe(false);
+    expect(isOwnVote([olderLink], DM_A, CONFIG)).toBe(false);
+    expect(chainCap([olderDelegation, mlA], CONFIG)).toBe(0n);
   });
 
   it("a chain through a delegation is delegated, even when it ends on the owner’s manager link", () => {
@@ -769,7 +783,7 @@ describe('buildVotesCall: the delegation account redeems (spec/plan/delegation-a
     ]);
   });
 
-  it("reads the caps of 160-byte linked terms and of the manager link: the lowest binds a delegated vote", () => {
+  it("reads the caps of a delegation and of the manager link: the lowest binds a delegated vote", () => {
     expect(chainCap([aToC, mlA], CONFIG)).toBe(parseEther("1"));
     expect(chainCap([bToC, aToB, mlA], CONFIG)).toBe(parseEther("0.5"));
     expect(() =>

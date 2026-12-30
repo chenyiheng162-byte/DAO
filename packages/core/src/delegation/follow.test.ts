@@ -24,6 +24,7 @@ import { entryPoint07Abi } from "viem/account-abstraction";
 import { privateKeyToAccount, type PrivateKeyAccount } from "viem/accounts";
 import { describe, expect, it, vi } from "vitest";
 
+import { olderTerms } from "../test/older-terms";
 import type { ManagerLinkReader } from "./active-manager";
 import {
   deriveDelegationAccount,
@@ -56,8 +57,6 @@ import {
   type DelegateLink,
 } from "./manager-link";
 import {
-  DEFAULT_MAX_DEPTH,
-  encodeLinkedTerms,
   encodeTreeTerms,
   type QuestVoteEnforcerConfig,
 } from "./quest-vote-enforcer";
@@ -482,7 +481,7 @@ describe("planFollow", () => {
     ).rejects.toThrow(/parent/);
   });
 
-  describe("the follow signs the 224-byte terms again, at the depth it decodes (ADR 0168)", () => {
+  describe("the follow signs the terms again, at the depth it reads (ADR 0168)", () => {
     const onTree = async (domainId: Hex) =>
       signDelegationWithKey(
         KEY,
@@ -564,22 +563,16 @@ describe("planFollow", () => {
       );
     });
 
-    it("signs a 160-byte delegation again in 224 bytes, at the depth v3 reads it at, 5", async () => {
+    it("signs no 160-byte delegation again: the enforcer reads none, so the follow has no depth to keep (ADR 0196)", async () => {
       const signed = await withTerms(
         await onTree(CONFIG.collectionId),
-        encodeLinkedTerms({
+        olderTerms(160, {
           ...onCollection,
           delegateLink: managerLinkHash(delegateLinkV1),
         }),
       );
-      const [item] = await plan(signed);
-      expect(item.kind === "follow" && item.next.caveats[0].terms).toBe(
-        encodeTreeTerms({
-          ...onCollection,
-          delegateLink: managerLinkHash(delegateLinkV2),
-          maxDepth: DEFAULT_MAX_DEPTH,
-          snapshotRoot: zeroHash,
-        }),
+      await expect(plan(signed)).rejects.toThrow(
+        "The delegation carries no QuestVoteEnforcer delegation terms of this deployment",
       );
     });
 

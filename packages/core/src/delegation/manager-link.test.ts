@@ -19,6 +19,7 @@ import {
   size,
   slice,
   toHex,
+  zeroAddress,
   zeroHash,
   type Address,
   type Hex,
@@ -29,6 +30,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import { failedRead } from "../test/failed-read";
 import { fakeClient } from "../test/fake-network";
+import { olderTerms } from "../test/older-terms";
 import { deriveDelegationAccount } from "./delegation-account";
 import { expiryCaveat } from "./delegations";
 import { FRAMEWORK } from "./framework";
@@ -44,8 +46,6 @@ import {
 import {
   TREE_TERMS_LENGTH,
   decodeEnforcerTerms,
-  encodeManagerLinkTerms,
-  encodeQuestVoteTerms,
   encodeTreeTerms,
   questVoteEnforcerErrorsAbi,
   type QuestVoteEnforcerConfig,
@@ -111,7 +111,7 @@ const referenceLink: Delegation = {
   caveats: [
     {
       enforcer: CONFIG.enforcer,
-      terms: encodeManagerLinkTerms({
+      terms: olderTerms(128, {
         wallet: REFERENCE.wallet,
         domainId: CONFIG.collectionId,
         capPerQuest: REFERENCE.capPerQuest,
@@ -301,8 +301,9 @@ function withoutTheBounds(link: Delegation): [string, Delegation][] {
 }
 
 /**
- * The link's terms in the 128-byte layout, and in 224 bytes with a snapshot
- * root: v3 reads both, the app signs and accepts neither (ADRs 0162, 0168).
+ * The link's terms in the 128-byte layout, which the enforcer reads no more
+ * (ADR 0186), and in 224 bytes with a snapshot root, which it reads: the app
+ * signs and accepts neither (ADRs 0162, 0168).
  */
 function notTheAppsTerms(link: Delegation): Delegation[] {
   const [questVote, ...bounds] = link.caveats;
@@ -310,7 +311,7 @@ function notTheAppsTerms(link: Delegation): Delegation[] {
   if (read?.kind !== "manager-link") throw new Error("Not a manager link");
   const { wallet, domainId, capPerQuest, manager } = read;
   return [
-    encodeManagerLinkTerms({ wallet, domainId, capPerQuest, manager }),
+    olderTerms(128, { wallet, domainId, capPerQuest, manager }),
     encodeTreeTerms({
       wallet,
       domainId,
@@ -325,6 +326,17 @@ function notTheAppsTerms(link: Delegation): Delegation[] {
     caveats: [{ ...questVote, terms }, ...bounds],
   }));
 }
+
+/** The terms of a delegation on every quest: no manager, so no manager link (ADR 0039). */
+const aDelegationsTerms = encodeTreeTerms({
+  wallet: OWNER.address,
+  domainId: CONFIG.collectionId,
+  capPerQuest: 1n,
+  manager: zeroAddress,
+  delegateLink: zeroHash,
+  maxDepth: 8n,
+  snapshotRoot: zeroHash,
+});
 
 describe("buildManagerLink", () => {
   it("goes from the wallet’s voting account to its DA, the DA named by the terms (ADR 0033)", async () => {
@@ -570,11 +582,7 @@ describe("signManagerLink", () => {
         caveats: [
           {
             ...questVote,
-            terms: encodeQuestVoteTerms({
-              wallet: OWNER.address,
-              domainId: CONFIG.collectionId,
-              capPerQuest: 1n,
-            }),
+            terms: aDelegationsTerms,
           },
           ...bounds,
         ],
@@ -650,11 +658,6 @@ describe("delegateLinkOf", () => {
 
   it("rejects what is not a manager link of the 224-byte terms on the live tree (ADR 0168)", async () => {
     const [questVote, ...bounds] = link.caveats;
-    const delegationTerms = encodeQuestVoteTerms({
-      wallet: OWNER.address,
-      domainId: CONFIG.collectionId,
-      capPerQuest: 1n,
-    });
     const forged: Delegation[] = [
       { ...link, authority: `0x${"01".repeat(32)}` },
       { ...link, caveats: [] },
@@ -667,7 +670,7 @@ describe("delegateLinkOf", () => {
       },
       {
         ...link,
-        caveats: [{ ...questVote, terms: delegationTerms }, ...bounds],
+        caveats: [{ ...questVote, terms: aDelegationsTerms }, ...bounds],
       },
       { ...link, caveats: [...bounds, questVote] },
       ...notTheAppsTerms(link),
