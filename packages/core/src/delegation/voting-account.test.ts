@@ -17,6 +17,7 @@ import { accountAbi } from "./account-operation";
 import { FRAMEWORK } from "./framework";
 import {
   APPROVAL_DEPOSIT,
+  approvalLabel,
   buildApproveCall,
   buildDeployCall,
   buildFundCall,
@@ -290,15 +291,14 @@ describe("readApprovals", () => {
   const A: Address = "0xaAaAaAaaAaAaAaaAaAAAAAAAAaaaAaAaAaaAaaAa";
   const B: Address = "0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB";
   const C: Address = "0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC";
+  type ApprovalLog = [
+    sender: Address | undefined,
+    approvalType: number | undefined,
+    block: bigint,
+    index: number,
+  ];
   /** The vault's approval logs for one receiver, as a node returns them. */
-  const approvalLogs = (
-    logs: [
-      sender: Address,
-      approvalType: number,
-      block: bigint,
-      index: number,
-    ][],
-  ) => {
+  const approvalLogs = (logs: ApprovalLog[]) => {
     const getLogs = vi.fn<() => Promise<unknown[]>>(async () =>
       logs.map(([sender, approvalType, blockNumber, logIndex]) => ({
         blockNumber,
@@ -311,22 +311,37 @@ describe("readApprovals", () => {
       getLogs,
     };
   };
+  const read = (logs: ApprovalLog[]) =>
+    readApprovals(approvalLogs(logs).client, {
+      receiver: WALLET,
+      multivault: MULTIVAULT,
+    });
 
-  it("lists every account the receiver named, each with its approval in force", async () => {
-    const { client } = approvalLogs([
-      [A, 1, 10n, 0],
-      [B, 3, 11n, 0],
-      [A, 0, 12n, 0],
-      [C, 2, 12n, 1],
-    ]);
+  it("lists every account the receiver named, each with the type in force", async () => {
     expect(
-      await readApprovals(client, { receiver: WALLET, multivault: MULTIVAULT }),
+      await read([
+        [A, 1, 10n, 0],
+        [B, 3, 11n, 0],
+        [A, 0, 12n, 0],
+        [C, 2, 12n, 1],
+      ]),
     ).toEqual([
-      { sender: A, approval: "none" },
-      { sender: B, approval: "both" },
-      { sender: C, approval: "redemption" },
+      { sender: A, approvalType: 0 },
+      { sender: B, approvalType: 3 },
+      { sender: C, approvalType: 2 },
     ]);
   });
+
+  // The vault takes every type from 0 to 7 and the event carries it as given:
+  // a type the app never asks for is still an approval in force.
+  it.each([0, 1, 2, 3, 4, 5, 6, 7])(
+    "keeps type %i as the vault recorded it",
+    async (approvalType) => {
+      expect(await read([[A, approvalType, 10n, 0]])).toEqual([
+        { sender: A, approvalType },
+      ]);
+    },
+  );
 
   it("reads the vault from its first block, for this receiver and any sender", async () => {
     const { client, getLogs } = approvalLogs([]);
@@ -343,14 +358,45 @@ describe("readApprovals", () => {
     );
   });
 
-  it("takes the last log of a pair by its place in the chain, whatever order the node answers in", async () => {
-    const { client } = approvalLogs([
-      [A, 0, 12n, 3],
-      [A, 1, 12n, 7],
-      [A, 3, 9n, 0],
-    ]);
+  it("takes the later block over the higher log index, whatever order the node answers in", async () => {
     expect(
-      await readApprovals(client, { receiver: WALLET, multivault: MULTIVAULT }),
-    ).toEqual([{ sender: A, approval: "deposit" }]);
+      await read([
+        [A, 5, 12n, 0],
+        [A, 0, 9n, 8],
+      ]),
+    ).toEqual([{ sender: A, approvalType: 5 }]);
+  });
+
+  it("takes the higher log index within one block, whatever order the node answers in", async () => {
+    expect(
+      await read([
+        [A, 1, 12n, 7],
+        [A, 0, 12n, 3],
+      ]),
+    ).toEqual([{ sender: A, approvalType: 1 }]);
+  });
+
+  it("refuses a log it cannot read, which could hide an approval", async () => {
+    await expect(read([[undefined, 1, 10n, 0]])).rejects.toThrow(
+      /approval log .* could not be read/,
+    );
+    await expect(read([[A, undefined, 10n, 0]])).rejects.toThrow(
+      /approval log .* could not be read/,
+    );
+  });
+});
+
+describe("approvalLabel", () => {
+  it("names the types the app knows and gives the number of the others", () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 7].map(approvalLabel)).toEqual([
+      "none",
+      "deposit",
+      "redemption",
+      "both",
+      "type 4",
+      "type 5",
+      "type 6",
+      "type 7",
+    ]);
   });
 });
