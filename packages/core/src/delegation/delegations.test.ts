@@ -344,6 +344,12 @@ describe("the depth a delegation and a relay sign (ADRs 0159, 0168)", () => {
     expect(decodeEnforcerTerms(r.caveats[0].terms)?.maxDepth).toBe(3n);
   });
 
+  it("keeps a given depth of 0 on a wider domain", () => {
+    expect(onDao(CONFIG.collectionId, { maxDepth: 0n }).caveats[0].terms).toBe(
+      terms(CONFIG.collectionId, 0n, linkHashB),
+    );
+  });
+
   it("refuses a depth past MAX_PATH_HOPS: the enforcer would revert InvalidMaxDepth on every vote", () => {
     expect(() => onDao(CONFIG.collectionId, { maxDepth: 9n })).toThrow(
       "A link’s depth is 0 to 8, not 9",
