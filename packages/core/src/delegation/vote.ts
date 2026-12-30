@@ -277,9 +277,10 @@ const REDEEM_GAS_PER_ENTRY = 110_000n;
  * every entry, so an entry costs more on a longer chain, up to 4,300 more for
  * each such link when it is staked AGAINST. Without this term a voice of eight
  * links, all AGAINST, did not fit on 27 entries or more. With it the costliest
- * voice the launch's fork suite measures (eight links that each carry an
- * expiry, AGAINST on 32 entries, the vault's first deposit of an epoch) keeps
- * about 437,000 to spare, more than it keeps on one entry (ADR 0200).
+ * voice the launch's fork suite measures (eight links, the seven below the
+ * manager link with an expiry, AGAINST on 32 entries, the vault's first
+ * deposit of an epoch) keeps about 437,000 to spare, more than it keeps on one
+ * entry (ADR 0200).
  */
 const REDEEM_GAS_PER_LINK_AND_ENTRY = 5_000n;
 /**

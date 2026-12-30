@@ -1515,8 +1515,9 @@ contract MainnetLaunchForkTest is DelegationFork {
 
     /// So does a longer chain, on a quest of the launch: the app adds 200,000 for each link past the
     /// third (spec ADR 0190), and the longest chain it builds has `APP_LONGEST_CHAIN` links. Each
-    /// voice of these tests is one `depositBatch`, as the app sends it, and the first stake on its
-    /// entries, the costlier one. A stake AGAINST costs every link one more read of the vault.
+    /// voice of these tests is one `depositBatch`, as the app sends it, and the wallet's first stake
+    /// on each of its entries, the costlier one. A stake AGAINST costs every link one more read of
+    /// the vault.
     /// forge-config: default.isolate = true
     function test_Launch_ALongerChainFitsTheGasTheAppGivesIt() public {
         if (_isACoverageBuild()) return;
@@ -1587,9 +1588,9 @@ contract MainnetLaunchForkTest is DelegationFork {
     }
 
     /// So does a voice whose links expire. The app gives a delegation or a relay an expiry as a
-    /// second caveat, the framework's `TimestampEnforcer`, which a redemption calls once more for
-    /// that link. The formula does not count it: the margin of a voice's first 1,000,000 pays for
-    /// it, on the shortest chain a carrier passes on and on the longest.
+    /// second caveat, the framework's `TimestampEnforcer`, whose four hooks a redemption calls for
+    /// that link as it calls every caveat's. The formula does not count it: the margin of a voice's
+    /// first 1,000,000 pays for it, on the shortest chain a carrier passes on and on the longest.
     /// forge-config: default.isolate = true
     function test_Launch_LinksThatExpireFitTheGasTheAppGivesThem() public {
         if (_isACoverageBuild()) return;
@@ -1599,15 +1600,42 @@ contract MainnetLaunchForkTest is DelegationFork {
         linksExpireAt = end + 365 days;
         _assertVoicesFitTheAppsGas(on, 1, 3, 1);
         _assertVoicesFitTheAppsGas(on, 1, APP_LONGEST_CHAIN, 1);
+        _assertEveryLinkBelowTheManagerLinkExpires(on, 3);
+        _assertEveryLinkBelowTheManagerLinkExpires(on, APP_LONGEST_CHAIN);
     }
 
-    /// So does the costliest voice these tests found: staked AGAINST, through links that each
-    /// expire, as the vault's first deposit of an epoch from a wallet that deposited in an earlier
-    /// one. And a voice has no less gas to spare as it grows: the longest chain on the most entries
-    /// keeps at least what it keeps on one entry, and at least what the shortest chain a carrier
-    /// passes on keeps on as many. That is what the third term of the app's sum is sized for (spec
-    /// ADR 0200): with less for each link past the third on each entry past the first, the largest
-    /// voice would be the nearest to its limit.
+    /// The expiry the gas tests sign stops a voice: on two links, three and the longest chain, the
+    /// voice is cast a second before it and refused at it. The two tests with expiries check that
+    /// every link below the manager link carries it, so that they measure links that expire.
+    /// forge-config: default.isolate = true
+    function test_Launch_EveryLinkBelowTheManagerLinkStopsAtItsExpiry() public {
+        _launchForLargerVotes();
+        GasCase memory on = _gasCaseOnQuest1(1);
+        linksExpireAt = block.timestamp + 1 hours;
+        uint256[3] memory lengths = [uint256(2), 3, APP_LONGEST_CHAIN];
+        for (uint256 k; k < lengths.length; ++k) {
+            uint256 links = lengths[k];
+            Voices memory cast = _assertEveryLinkBelowTheManagerLinkExpires(on, links);
+            User storage redeemer = _redeemerOf(links);
+            uint256 state = vm.snapshotState();
+            vm.warp(linksExpireAt - 1);
+            assertTrue(_redeemOp(redeemer, cast.ctx, cast.exec), "a second before its expiry the voice is not cast");
+            vm.revertToState(state);
+            vm.warp(linksExpireAt);
+            vm.expectRevert(bytes("TimestampEnforcer:expired-delegation"));
+            _redeemAs(redeemer.dm, cast.ctx, cast.exec);
+            vm.revertToStateAndDelete(state);
+        }
+    }
+
+    /// So does the costliest voice these tests found: staked AGAINST, through links that expire
+    /// below the manager link, as the vault's first deposit of an epoch from a wallet that
+    /// deposited in an earlier one. And the largest voice keeps no less gas to spare than the two
+    /// it is compared with: the longest chain on one entry, and the shortest chain a carrier passes
+    /// on, on as many entries. That is what the third term of the app's sum is sized for (spec ADR
+    /// 0200): with less for each link past the third on each entry past the first, the largest
+    /// voice would be the nearest to its limit. Between other voices the spare need not grow: on
+    /// one entry, each link past the third leaves a little less.
     /// forge-config: default.isolate = true
     function test_Launch_TheCostliestVoiceFitsAndALargerVoiceKeepsNoLessGasToSpare() public {
         if (_isACoverageBuild()) return;
@@ -1622,6 +1650,8 @@ contract MainnetLaunchForkTest is DelegationFork {
         uint256 largest = _assertVoicesFitTheAppsGas(on, 1, APP_LONGEST_CHAIN, most);
         assertGe(largest, onOneEntry, "the longest chain keeps less gas to spare on more entries");
         assertGe(largest, throughThreeLinks, "the most entries keep less gas to spare through a longer chain");
+        _assertEveryLinkBelowTheManagerLinkExpires(on, 3);
+        _assertEveryLinkBelowTheManagerLinkExpires(on, APP_LONGEST_CHAIN);
     }
 
     /// Several owners' voices in one user operation, on a quest of the launch, are cast as the app
@@ -1893,6 +1923,31 @@ contract MainnetLaunchForkTest is DelegationFork {
         });
         for (uint256 i; i < on.terms.length; ++i) {
             against.terms[i] = vault.getCounterIdFromTripleId(on.terms[i]);
+        }
+    }
+
+    /// Fails unless a voice of `links` links on `on` carries the expiry `linksExpireAt` on every link
+    /// below the manager link, as its second caveat, and none on the manager link: a gas test with
+    /// expiries would otherwise measure links that do not expire. Returns the voice.
+    function _assertEveryLinkBelowTheManagerLinkExpires(GasCase memory on, uint256 links)
+        internal
+        view
+        returns (Voices memory cast)
+    {
+        cast = _voicesOn(on, 1, links, 1);
+        Delegation[] memory chain = abi.decode(cast.ctx[0], (Delegation[]));
+        assertEq(chain.length, links, "the chain's length");
+        for (uint256 i; i + 1 < links; ++i) {
+            assertEq(chain[i].caveats.length, 2, "a link's caveats");
+            assertEq(chain[i].caveats[0].enforcer, address(enforcer), "the first caveat");
+            assertEq(chain[i].caveats[1].enforcer, TIMESTAMP_ENFORCER, "the second caveat");
+            // forge-lint: disable-next-line(unsafe-typecast) - an expiry is a unix time, far below 2^128
+            assertEq(chain[i].caveats[1].terms, abi.encodePacked(uint128(0), uint128(linksExpireAt)), "its terms");
+            assertEq(chain[i].caveats[1].args.length, 0, "its args");
+        }
+        Delegation memory root = chain[links - 1];
+        for (uint256 j; j < root.caveats.length; ++j) {
+            assertTrue(root.caveats[j].enforcer != TIMESTAMP_ENFORCER, "the manager link expires");
         }
     }
 

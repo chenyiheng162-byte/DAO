@@ -7952,3 +7952,58 @@ section. That list is not edited: this one follows it.
       ADR 0202 on public nodes.
 - [ ] N-5 and N-6 stay open, as the passes above say.
 - [ ] Before the Safe signs, the conditions of the passes above stand.
+
+## After the reviewer's pass of the third term: the tests with expiries fail without them (2026-12-30, spec ADRs 0200 and 0202)
+
+**Commit:** on `feat/vote-args-path` after `62faac37` (pull request #111)
+**Author:** Claude
+**Scope:** `test/fork/MainnetLaunch.fork.t.sol`: a helper, a new test, two tests that call the
+helper, and three comments. No source, script or deploy path changes: the bytecode is the one the
+pass of `36d0f751` reviewed. In the app, a comment of `buildVotesCall`
+(`packages/core/src/delegation/vote.ts`), and the posting gas of ADR 0202, to which the senders
+now add a tenth (`postingGas` in `packages/core/src/delegation/user-operation.ts`).
+
+### What is done with the five findings
+
+| ID | What is done |
+| --- | --- |
+| S-1 | Fixed. `_assertEveryLinkBelowTheManagerLinkExpires` builds a voice as the gas tests do and fails unless every link below the manager link carries the `TimestampEnforcer` as its second caveat, with the terms `(0, linksExpireAt)` and no args, and the manager link none. The two tests with expiries call it on three links and on the longest chain, after their measures, so no figure changes. A new test, `test_Launch_EveryLinkBelowTheManagerLinkStopsAtItsExpiry`, casts a voice of two, three and eight links a second before the expiry, and expects `TimestampEnforcer:expired-delegation` at it. With the pass's mutant, `_caveatsOnTree` returning the enforcer's caveat alone, the three fail on "a link's caveats: 1 != 2" |
+| S-2 | Fixed: the comment at `:1518-1519` says "the wallet's first stake on each of its entries". The author's row of the section before is not edited |
+| S-3 | The costliest voice's test keeps its name. Its comment says what it compares: the largest voice keeps no less gas to spare than the longest chain on one entry and than three links on as many entries, and between other voices the spare need not grow. ADR 0200, not pushed yet, says it the same way in its Decision, its "Measures" and its alternatives, with the pass's figures from "The grid": on 32 entries the fourth link costs 310,035 and each past it 355,322 to 355,654, and the voice nearest its limit is the longest chain on one entry |
+| S-4 | Not changed, as the pass asks for nothing. No test holds the formula from above |
+| S-5 | Fixed in the suite's comment ("whose four hooks a redemption calls for that link as it calls every caveat's"), in the comment of `vote.ts` ("eight links, the seven below the manager link with an expiry") and in ADR 0200's Decision |
+
+### The posting gas
+
+`postingGas` returns the node's estimate and a tenth more, rounded up: `gas + (gas + 9) / 10`.
+`gasEstimateL1Component` does not pad its estimate, and the interface's documentation recommends a
+tenth before the value is used to submit a transaction (`src/node-interface/NodeInterface.sol` in
+`OffchainLabs/nitro-contracts`). Every sender of ADR 0202 adds the padded value. The figures of ADR
+0202's table are the estimates before the tenth. No test of this folder runs the senders.
+
+### Runs
+
+| Check | Result |
+| --- | --- |
+| `forge build --force --deny warnings` | 124 files, no warning |
+| `forge test`, with no node given | 13 suites: 362 pass, 0 fail, 6 skipped. Each of the six fork suites skips itself without its node |
+| The launch's fork suite, on the local fork of 1155 at block 13,158,143 | 54 pass, 0 fail, 2 skipped, the two the section before names |
+| `RaiseUpgradeDelay.fork.t.sol`, on the same fork | 4 pass |
+| The three tests with expiries, with the pass's "no expiry" mutant applied to the file, then taken out | 3 fail, on "a link's caveats: 1 != 2". The file's hash after is its hash before |
+| `forge coverage --report summary`, with no node given | 362 pass, 6 skipped. `src/QuestVoteEnforcer.sol` 100%: lines 246/246, statements 321/321, branches 54/54, functions 46/46 |
+| `forge fmt`, on a copy of the file before and after the change | No line this change adds would change. The two older lines (`:1103`, `:1105`) still would |
+| `bun run format:check`, `lint`, `typecheck`, `test`, `build` | Each exits 0: `packages/core` 1,339 pass and 67 skipped, `apps/web` 1,318 pass |
+
+Not run: `slither`, `storage-layout/check.sh` and the four fork suites of 13579, since no source
+changes. No transaction was sent to any chain.
+
+### Open
+
+- [ ] A `contract-reviewer` read of this fix of S-1.
+- [ ] Nothing holds the formula from above (S-4), and the 150,000, the 60,000 and the 10,000 of
+      the transaction's sum are still pinned by no case.
+- [ ] On a path deeper than a quest, eight links that expire need more than the app gives on one
+      entry, as the pass says. The app votes on quests only.
+- [ ] The suite's sum and the app's are still two texts kept by hand.
+- [ ] N-5 and N-6 stay open, as the passes above say.
+- [ ] Before the Safe signs, the conditions of the passes above stand.

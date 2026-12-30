@@ -48,10 +48,12 @@ adds 110,000.
   6,685,000 where it got 5,910,000.
 - **The 200,000 and the 110,000 of ADR 0190 stand.** A voice of three links or fewer, or on one
   entry, gets the gas it got.
-- **The term is sized on the costliest voice the suite measures:** eight links that each carry an
-  expiry, staked AGAINST on 32 entries, the wallet's first stake on each, as the vault's first
-  deposit of an epoch. 5,000 is the least round value with which a voice has no less gas to spare
-  as it grows, by more entries on the longest chain or by a longer chain on the most entries.
+- **The term is sized on the costliest voice the suite measures:** eight links, the seven below
+  the manager link each carrying an expiry, staked AGAINST on 32 entries, the wallet's first stake
+  on each, as the vault's first deposit of an epoch. 5,000 is the least round value with which
+  that voice keeps no less gas to spare than the longest chain keeps on one entry, and than the
+  shortest chain a carrier passes on keeps on as many entries. Between other voices the spare need
+  not grow: on one entry, each link past the third leaves a little less.
 - **An expiry gets no term of its own.** The margin of a voice's first 1,000,000 pays for it. The
   suite measures that it does on the shortest chain a carrier passes on and on the longest.
 - **A single voice on a quest is no longer refused for its size,** in any state the suite
@@ -88,11 +90,15 @@ entries, 4,124,023 on 16, and 4,825,194 for four links on 32. The app gives them
 
 - **In the costliest state an entry past the first costs about 132,600 on eight links and 111,300
   on three,** so each link past the third adds about 4,300 to each entry.
-- **A link past the third costs about 346,300 on 32 entries and 214,100 on one.**
+- **A link past the third costs about 346,300 on 32 entries and 214,100 on one,** as means: on
+  32 entries the fourth link costs 310,035 and each link past it 355,322 to 355,654 (the
+  reviewer's pass of the third term, "The grid", in `contracts/SECURITY_REVIEW.md`).
 - **The formula now adds 135,000 for an entry on eight links and 355,000 for a link on 32
-  entries,** both more than the vote needs. The gas to spare therefore grows with the voice:
-  364,259 on eight links and one entry, 394,375 on three links and 32 entries, 437,931 on eight
-  links and 32 entries.
+  entries.** The largest voice therefore keeps more gas to spare than the two it is compared
+  with: 437,931 on eight links and 32 entries, for 364,259 on eight links and one entry and
+  394,375 on three links and 32 entries. The spare does not grow with every link: on one entry
+  each link past the third leaves about 14,000 less, and on 32 entries each link past the fourth
+  leaves 322 to 654 less. The longest chain on one entry is the voice nearest to its limit.
 - **With 4,000 the largest voice would keep 282,931, and with 4,500, 360,431:** less than the
   364,259 it keeps on one entry. Run as changes of the suite's copy of the term, each fails the
   suite's comparison. With no third term the suite fails on the largest voice AGAINST, 6,027,343
@@ -110,8 +116,9 @@ entries, 4,124,023 on 16, and 4,825,194 for four links on 32. The app gives them
 - **A term for each link that expires:** exact, but the formula would have to read each link's
   caveats, and the margin already pays for an expiry with 364,259 to spare at the least. The pages
   sign no expiry today.
-- **4,000 or 4,500,** nearer the 4,300 measured: the costliest voice fits, but a voice then has
-  less gas to spare as it grows, and the largest voice is the nearest to its limit.
+- **4,000 or 4,500,** nearer the 4,300 measured: the costliest voice fits, but it then keeps
+  282,931 or 360,431 to spare, less than the longest chain keeps on one entry, and becomes the
+  voice nearest to its limit.
 - **Keep refusing the voice,** as ADR 0190 does: the voices refused were more than it recorded,
   from 21 entries once the links expire, and a carrier at the end of a long chain could not repeat
   its own lines on them.
