@@ -131,8 +131,8 @@ can still vote with the member's budget, from any software that builds the chain
 - "Revoke everything" sends one user operation per live link, each with its two wallet popups, as
   it already did for two links. When one fails after another landed, the security view is read
   again at once, so the member sees which link is left. The link this browser keeps is forgotten
-  only once every link is revoked. A failure to forget it goes to the app's logger and stops
-  nothing: the link is disabled, so no reader counts it.
+  only once every link is revoked. A failure to forget it goes to the app's logger, which prints
+  in development only, and stops nothing: the link is disabled, so no reader counts it.
 - After it, "your delegations and the voices entrusted to you no longer count" is true of the
   earlier links too.
 - A member who set up again over an earlier link is told of it only in the danger zone: the
@@ -140,9 +140,10 @@ can still vote with the member's budget, from any software that builds the chain
   attention. "Revoke everything" disables both links.
 - The earlier links are found under the `has delegation account` predicate the manifest names. A
   manifest that names another predicate hides the links published under the first one.
-- Two more live links are not found: one whose row was created by a publisher other than the one
-  the manifest names, and not by the wallet, and one the indexer does not serve that only another
-  browser keeps (ADR 0071).
+- Three more live links are not found: one whose row was created by a publisher other than the
+  one the manifest names, and not by the wallet; one whose row the Quest publisher created and no
+  longer holds a position on (ADR 0027), though the `DelegationManager` has not disabled it; and
+  one the indexer does not serve that only another browser keeps (ADR 0071).
 - For an accepted link whose delegation account is not deployed, the setup alone would do: it
   deploys the account and signs nothing again. The card still says to revoke first. The setup's
   own order signs the link last, so the app does not build that state.
