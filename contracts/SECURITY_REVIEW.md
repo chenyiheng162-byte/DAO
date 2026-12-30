@@ -7623,3 +7623,332 @@ the public nodes of 1155 and 13579 are `eth_call`s.
       votes on quests only, and ADR 0190 asks for new measures before a session is filed deeper.
 - [ ] The four items of "What no case pins".
 - [ ] N-5 and N-6 stay open, as the pass says.
+
+## Reviewer pass of the third term of a vote's call gas (2026-12-30, commit `e612f45a`, spec ADRs 0200 and 0202)
+
+**Reviewed:** 2026-12-30
+**Commit:** `e612f45a` on `feat/vote-args-path` (pull request #111); this section is uncommitted
+**Author of the range:** Claude, as the author's section says; the commits are Wieedze's, and
+`bb0c246a` is co-written with chenyiheng162-byte
+**Reviewer:** the `contract-reviewer` agent
+**Scope:** the `contracts/` changes of `d7ee91ea..e612f45a`, read whole:
+`test/fork/MainnetLaunch.fork.t.sol` (`bb0c246a`), the section "A third term in a vote's call gas,
+and the states the suite had not measured" (`bb0c246a`), and the three sections the merge
+`e612f45a` brings from `feat/graph-domains` at `3aab128e`, compared line by line with that
+branch's and not reviewed again. "The author's section" below is the first of those. No file under
+`contracts/src`, `contracts/script` or `contracts/storage-layout` differs from `d7ee91ea`'s, nor
+`foundry.toml`, `remappings.txt`, `soldeer.lock` or `.env.example`: the bytecode is the one the
+pass of `36d0f751` reviewed. Read through git, for what the suite copies or relies on: ADR 0200,
+`vote.ts` and `vote.test.ts` (`bb0c246a`), `expiryCaveat` and the caveats of a link in
+`delegations.ts`, and, for ADR 0202, `postingGas` and `keySubmitter` in `user-operation.ts`,
+`own-vote.ts` and the send of `use-delegation-env.ts` (`8e06263c`), which no test of this folder
+runs. The build, the suites, the coverage and the gas report ran in the worktree, the mutants and
+the probes on a copy of `contracts/` outside it. The fork suites ran against a local anvil the main
+session keeps, a fork of 1155 at block 13,158,143, with `--no-storage-caching`. Nothing was sent
+to a public node, no transaction was mined, no `bun` command ran, and the worktree's `contracts/`
+has no `.env`. The lines this section cites are numbered as at `e612f45a`
+**Toolchain:** forge 1.7.1, solc 0.8.23, node 26.7.0
+
+The thirteen gas tests assert what the author's section says, and every figure of that section I
+could run reproduces to the unit: the nine rows of "Measures", the several voices, the five points
+it gives of its probe, its three mutants with the messages they fail on, and its Runs table but for
+the app's checks and the reads of public nodes. The suite's copy of the formula is the app's, term
+by term, and gives what the app's own text gives for each of 768 shapes. In the costliest state
+every single voice the formula covers on a quest, 1 to 8 links on 1 to 32 entries, fits, the
+nearest with 364,259 to spare. Five findings, none on the contract. The two tests with expiries
+pass with the expiry dropped, as the author's section says (S-1, low). N-11's fix is half applied,
+where the section says it is whole (S-2, info). "A larger voice keeps no less gas to spare" holds
+for the two pairs the test compares, not as a rule (S-3, info). The change takes away the suite's
+only hold of the formula from above, as its section says (S-4, info). Two comments count an
+expiry's calls and links wrongly (S-5, info).
+
+### Runs
+
+```sh
+git diff --stat d7ee91ea..e612f45a -- contracts/
+forge build --force --deny warnings
+forge test
+export INTUITION_MAINNET_RPC=http://127.0.0.1:8611
+forge test --no-storage-caching --match-path test/fork/MainnetLaunch.fork.t.sol -vv
+forge test --no-storage-caching --match-path test/fork/RaiseUpgradeDelay.fork.t.sol
+GAS='TheGasTheAppGives|AreCastAsTheAppSendsThem|AVoteThatPassesTheAppsRun'
+GAS="$GAS|TheCostliestVoiceFits|AVoiceGivenLessCallGas"
+forge test --no-storage-caching --match-path test/fork/MainnetLaunch.fork.t.sol -vv \
+  --match-test "$GAS"
+unset INTUITION_MAINNET_RPC
+forge coverage --report summary
+forge test --gas-report
+```
+
+| Check | Result |
+| --- | --- |
+| `git diff d7ee91ea..e612f45a` under `contracts/` | `SECURITY_REVIEW.md` +569/-0 and `test/fork/MainnetLaunch.fork.t.sol` +110/-64, nothing else |
+| The log's 569 new lines, against each branch's | 412 are the three sections `feat/graph-domains` adds since `b6822ef3`, the same lines but for where one blank line falls, placed as that branch has them, before "A vote's gas in the launch's fork suite"; 157 are the author's section of `bb0c246a`, the same lines, at the end. No earlier line changes |
+| `forge build --force --deny warnings` | 124 files, no warning |
+| `forge test`, with no node given | 13 suites: 362 pass, 0 fail, 6 skipped, each fork suite skipping itself without its node; no warning |
+| The launch's fork suite, on the local fork of 1155 at block 13,158,143 | 53 pass, 0 fail, 2 skipped: the two the author's section names, for its reasons |
+| `RaiseUpgradeDelay.fork.t.sol`, on the same fork | 4 pass |
+| The thirteen gas tests alone, with `-vv` | 13 pass. They log 68 lines, 35 of least call gas and 33 of transaction gas, the same in the worktree, on the copy and in the run of the whole suite |
+| `forge coverage --report summary`, with no node given | 362 pass, 6 skipped. `src/QuestVoteEnforcer.sol` 100%: lines 246/246, statements 321/321, branches 54/54, functions 46/46. The one warning is forge's notice that a coverage build turns the optimizer off |
+| `forge test --gas-report`, with no node given | "Gas" |
+| The app's own text of the sum of `buildVotesCall`, its six constants and the lines of its loop cut from `vote.ts` at `e612f45a` and run by node, against `_appCallGas` as a probe on a copy logged it | 768 shapes, 1 to 3 voices of 1 to 8 links on 1 to 32 entries: 0 differ |
+| The author's three mutants and ten more, on a copy, each against the thirteen gas tests | "The mutants" |
+| Probes on a copy, with the suite's own helpers | "The tests" and "The state measured" |
+| `forge fmt --check`, on a copy of the suite | No line of the range would change. The two older lines still would (`:1103`, `:1105`) |
+| `git status`, after the runs | Clean |
+
+Not run: the app's five checks and its vitest suites, the four fork suites of 13579, for which no
+local fork was given, and the reads of ADR 0202 on public nodes. Slither and the storage layout
+check did not run again: no source changes.
+
+### The tests
+
+The gas tests go from eleven to thirteen. Each new or changed one, against its name and comment:
+
+- **`test_Launch_AVoiceOnMoreEntriesFitsTheGasTheAppGivesIt`** gains the largest voice AGAINST,
+  and fails on it for the reason it names: with no third term, "needs more call gas than the app
+  gives: 6027343 > 5910000".
+- **`test_Launch_LinksThatExpireFitTheGasTheAppGivesThem`** measures links that expire. A probe
+  read the chains `_voicesOn` builds once `linksExpireAt` is set, of 2, 3 and 8 links: each link
+  below the manager link carries the enforcer's caveat, then the `TimestampEnforcer` at
+  `0x1046bb45C8d673d4ea75321280DB34899413c069` with the terms `(0, linksExpireAt)` and no args,
+  and the manager link carries none. Each vote is cast one second before the expiry and reverts
+  with `TimestampEnforcer:expired-delegation` at it. That address is the one
+  `@metamask/delegation-deployments` 0.15.0 gives for v1.3.0, and the app builds the same caveat
+  in the same place (`delegations.ts:66-74`, `:139-142`). The test checks none of this: its first
+  assertion reads that the address has code, not which code, and with the expiry dropped it
+  passes (S-1). Its comment miscounts the calls an expiry adds (S-5).
+- **`test_Launch_TheCostliestVoiceFitsAndALargerVoiceKeepsNoLessGasToSpare`** builds the state it
+  names: the expiry as above, the stakes AGAINST, and an epoch that is new, which its helper
+  asserts, and on which the vault's books hold nothing yet, which a probe read
+  (`totalUtilization` of the epoch is 0). Its two comparisons hold the third term from below at
+  4,719: at 4,718 it fails on "the most entries keep less gas to spare through a longer chain:
+  394221 < 394375", and at 4,719 it passes. The comparison that binds is the one with three links
+  on 32 entries, not the one with one entry that the author's two mutants fail. Its name says more
+  than its comparisons (S-3), and it shares S-1.
+- **`test_Launch_TheVaultsFirstDepositOfAnEpochFitsTheGasTheAppGivesIt`** takes its state from
+  `_theFirstDepositOfAnEpochOnQuest1` (`:1708-1719`), which does what the test did before, and
+  logs the same figures, 1,019,531 and 5,718,750.
+- **`test_Launch_AVoiceGivenLessCallGasThanItNeedsLandsAndCastsNothing`** cannot pass vacuously:
+  the search's result is at most one step above a limit it saw fail, so one step less fails too.
+  Sent with the least call gas itself, the test fails on "a voice was cast under less call gas
+  than it needs"; sent 600,000 under the app's sum, on "handleOps reverts under the gas the app
+  sends". It does not read the formula (S-4).
+- **`test_Launch_ALongerChainFitsTheGasTheAppGivesIt`** does not change, and its comment still
+  says "the first stake on its entries, the costlier one" (`:1518-1519`, S-2).
+
+`_assertVoicesFitTheAppsGas` and `_assertFitsTheAppsGas` return `given - least` after
+`assertLe(least, given)`, and `_appCallGas` (`:2109-2115`) adds the third term as the app does.
+With `_assertFitsTheAppsGas` returning 0 the thirteen pass: nothing but the two comparisons reads
+the figure.
+
+### The app's sum
+
+| The suite (`:168-173`, `:2109-2115`) | The app, `vote.ts` at `e612f45a` | Equal |
+| --- | --- | --- |
+| `APP_CALL_GAS_BASE`, 500,000 | `REDEEM_BASE_GAS` (`:263`) | Yes |
+| `APP_CALL_GAS_PER_CHAIN`, 1,000,000 | `REDEEM_GAS_PER_CHAIN` (`:264`) | Yes |
+| `APP_CALL_GAS_PER_LINK`, 200,000 | `REDEEM_GAS_PER_LINK` (`:273`) | Yes |
+| `APP_CALL_GAS_PER_ENTRY`, 110,000 | `REDEEM_GAS_PER_ENTRY` (`:274`) | Yes |
+| `APP_CALL_GAS_PER_LINK_AND_ENTRY`, 5,000 | `REDEEM_GAS_PER_LINK_AND_ENTRY` (`:284`) | Yes |
+| `APP_LINKS_IN_CHAIN_GAS`, 3 | `LINKS_IN_CHAIN_GAS` (`:289`) | Yes |
+| `linksPastTheThird`: the links past the third, or 0 | `Math.max(0, voice.chain.length - LINKS_IN_CHAIN_GAS)` (`:331-333`) | Yes |
+| `entries - 1` | `voice.deposits.length - 1` (`:334`), after a voice with no deposit is skipped (`:325`) | Yes: every voice of the suite has deposits |
+| `voices` times the sum of one voice | The sum of each voice's own shape (`:335-339`) | Yes for voices of one shape, which is all the suite sends |
+
+Checked by a run as well as by reading: the 768 shapes of "Runs". The copies stay two texts kept
+by hand, as the author's section says: `vote.test.ts` pins the app's term, and a change of one
+side alone fails nothing on the other.
+
+### The section's figures
+
+- **"Measures".** The nine rows reproduce to the unit in "Least", "The app gives" and "To
+  spare", in the worktree and on the copy.
+- **The several voices** reproduce: 4,650,390 of 5,950,000, 10,274,413 of 12,870,000 and
+  14,911,132 of 19,055,000.
+- **The probe.** The five points the section gives reproduce: 1,065,429, 2,267,578, 4,124,023
+  and 4,825,194 in the costliest state, and 6,099,609 with no expiry. It gives five of its 22.
+- **The bullets under them.** The four costs are means: to the unit, an entry past the first
+  costs 132,638 on eight links and 111,297 on three, and a link past the third 346,397 on 32
+  entries and 214,086 on one. "Both are above the cost, so the gas to spare grows with the voice"
+  does not follow for a link (S-3). "The longest chain on one entry is the voice nearest to its
+  limit, with 364,259 to spare" holds over the whole grid.
+- **"What the cases pin".** The three mutants fail the tests the table names, on the messages it
+  gives. The paragraph under it says eight of the thirteen ran; I ran the thirteen against each,
+  and the five others pass, as it says they would.
+- **"What no case pins".** Each of its four items holds ("The mutants").
+- **Runs.** Each row I ran reproduces. "Their 35 logged lines" counts the lines of least call gas:
+  the thirteen log 33 more, of transaction gas, which are the same too.
+
+### The grid
+
+On a copy, every shape the formula covers on a quest, one voice of 1 to 8 links on 1 to 32
+entries, in the costliest state, searched as the suite searches. Every one fits. The gas to spare:
+
+| Links | On 1 entry | On 16 | On 24 | On 32 | The least |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 929,688 | 1,011,329 | 1,030,977 | 1,050,625 | 929,688, on 1 entry |
+| 2 | 648,438 | 713,477 | 700,899 | 688,321 | 648,438, on 1 entry |
+| 3 | 434,571 | 438,087 | 439,181 | 394,375 | 394,375, on 32 entries |
+| 4 | 420,704 | 430,860 | 435,821 | 439,806 | 420,704, on 1 entry |
+| 5 | 406,837 | 423,634 | 431,485 | 439,337 | 406,837, on 1 entry |
+| 6 | 392,969 | 416,407 | 428,125 | 438,868 | 392,969, on 1 entry |
+| 7 | 379,102 | 409,181 | 423,790 | 438,399 | 379,102, on 1 entry |
+| 8 | 364,259 | 400,977 | 419,454 | 437,931 | 364,259, on 1 entry |
+
+To the unit, in the same state, with the suite's search followed by halving down to one gas:
+
+| Links | Least on 1 entry | To spare | Least on 32 entries | To spare |
+| --- | --- | --- | --- | --- |
+| 3 | 1,064,564 | 435,436 | 4,514,783 | 395,217 |
+| 4 | 1,278,547 | 421,453 | 4,824,818 | 440,182 |
+| 5 | 1,492,582 | 407,418 | 5,180,140 | 439,860 |
+| 6 | 1,706,669 | 393,331 | 5,535,573 | 439,427 |
+| 7 | 1,920,806 | 379,194 | 5,891,115 | 438,885 |
+| 8 | 2,134,995 | 365,005 | 6,246,769 | 438,231 |
+
+On 32 entries the fourth link costs 310,035 and each link past it 355,322 to 355,654, where the
+app adds 355,000. On three links each entry past the 24th costs about 115,600, where the app adds
+110,000, and on two links each past the 15th about 111,600. Eight links cost 132,465 for their
+second entry and 132,784 for their 32nd.
+
+### The mutants
+
+Each on a copy of the suite, against the thirteen. The first three rows are the author's, and
+reproduce:
+
+| Mutant | Tests that fail |
+| --- | --- |
+| The third term 0 | 2: `test_Launch_AVoiceOnMoreEntriesFitsTheGasTheAppGivesIt`, 6,027,343 for 5,910,000, and `test_Launch_TheCostliestVoiceFitsAndALargerVoiceKeepsNoLessGasToSpare`, 6,247,069 for 5,910,000 |
+| The third term 4,000 | 1: the costliest voice's test, "the longest chain keeps less gas to spare on more entries: 282931 < 364259" |
+| The third term 4,500 | 1: the same test, 360,431 for 364,259 |
+| The third term 4,718 | 1: the same test, on its other comparison, "the most entries keep less gas to spare through a longer chain: 394221 < 394375" |
+| The third term 4,719 | None |
+| The third term 50,000 | None |
+| The third term counted on every link of a voice, not only past the third | None |
+| The third term counted on every entry, not only past the first | None |
+| No expiry: `_caveatsOnTree` returns the enforcer's caveat alone | None |
+| The less-call-gas test sends the least call gas | 1: "a voice was cast under less call gas than it needs" |
+| That test's transaction 600,000 under the app's sum | 1: "handleOps reverts under the gas the app sends" |
+| That test's transaction 400,000 under the app's sum | None: it still lands, as the last pass found of the sum less 300,000 |
+| `_assertFitsTheAppsGas` returns 0 | None: the two comparisons compare 0 with 0 |
+
+Six of the thirteen mutants are killed. Of the seven that survive, four are the gaps the author's
+section names (the formula from above, three ways, S-4, and the expiry, S-1), one is inside the
+bound, one inside the transaction's margin, and one leaves the comparisons nothing to compare.
+
+### The state measured
+
+The author's "The state measured" is right in what it says. On a copy, three states it does not
+measure:
+
+**The vault's epochs.** "The costliest state" is the costliest the suite found, not the costliest
+the vault's books allow. With the owner's own vote in each of one, two or three epochs in a row,
+then the measured voice as the first deposit of the next, at the four corners (3 or 8 links on 1
+or 32 entries): one epoch gives the suite's figures to the unit, two cost 2,930 more at each
+corner, and three about 15,000 less. With two, the voice nearest its limit is still eight links on
+one entry, 2,138,671 for 2,500,000, and the comparisons hold, 435,000 against 361,329 and 391,446.
+
+**The deepest path.** The author's Open list says the costliest state is not run deeper than a
+quest. With expiries alone, on the deepest path the suite builds, three links on one entry need
+1,231,444 of 1,500,000, and eight links on one entry 2,617,187 of 2,500,000, 117,187 short;
+without the expiries the second needs 2,479,491, ADR 0190's figure. The third term adds nothing on
+one entry, so this change neither causes nor cures it. The app votes on quests only, and ADR 0190
+asks for new measures before a session is filed deeper.
+
+**Several voices in the costliest state,** with the two other owners' own votes in the earlier
+epoch too, each fit: of 8 links on 32 entries, two need 11,411,132 of 12,870,000 and three
+16,585,693 of 19,055,000; of 8 links on one entry, two 3,937,682 of 4,500,000 and three 5,743,102
+of 6,500,000; of 3 links on 32 entries, two 7,914,733 of 9,320,000 and three 11,360,777 of
+13,730,000. Three of the largest need more than `CALL_GAS_CEILING`, 16,000,000, so the probe
+searched from a higher ceiling: a test of them in this state would stop on "the vote fails under
+the search's ceiling".
+
+Not looked at, as the author's section says: a chain a member's agent redeems (ADR 0102), and a
+link with more caveats than the app's two.
+
+### What the change makes worse
+
+- The suite no longer holds the formula from above (S-4).
+- A voice of more than three links on more than one entry gets more call gas, up to 775,000 more
+  for the largest, and its transaction a higher gas limit, which the browser key's float has to
+  cover at the node's price, as ADR 0200 says. The operation pays no fee, so the gas it leaves
+  unused costs nothing.
+
+### Threat model (security.md), for this change
+
+- **Reentrancy, access control, front-running and MEV, events, upgradeability:** unchanged. No
+  file under `src/`, `script/` or `storage-layout/` differs from `d7ee91ea`'s, so the bytecode,
+  the storage and the deploy path are those the pass of `36d0f751` reviewed, and each of these
+  items stands.
+- **Integer arithmetic:** in the suite, `given - least` follows `assertLe(least, given)`, and
+  every caller gives `_appCallGas` one entry or more, without which its `entries - 1` would
+  revert. In the app the sum is in `bigint`, `linksPastTheThird` is at least 0 by `Math.max`, and
+  `deposits.length - 1` runs after a voice with no deposit is skipped.
+- **Input validation:** unchanged on the contract. The app's sum reads the chain and the deposits
+  of each voice, which the app's own plan of the vote gives `buildVotesCall`.
+- **Signature replay:** the expiry is a caveat of the signed delegation, its terms signed and its
+  args empty, as the app builds it, and each delegation of the suite keeps its own salt. No new
+  signed payload.
+- **Oracles and external data:** the suite reads nothing new. ADR 0202's senders ask the node they
+  already use for the posting gas: an empty answer is 0, a read that fails throws and sends
+  nothing, and a wrong answer changes only the gas limit of the sender's own transaction. Read,
+  not run.
+- **DoS and unbounded loops:** the contract's two bounds, 32 entries a call and 8 hops a path, are
+  unchanged, and the gas tests measure at them. The suite's searches stop at `CALL_GAS_STEP` under
+  `CALL_GAS_CEILING`.
+- **Operational security:** the range adds no variable to `.env.example`, and commits no key and
+  no RPC URL. The suite reads its node from the environment.
+
+### Gas
+
+`forge test --gas-report`, the unit suites: the implementation's deployment costs 3,870,474 gas
+for 17,787 bytes, and `initialize` at most 403,121. `beforeHook` runs from 1,502 to 219,533,
+median 43,345 over 187,703 calls; `afterHook` from 1,603 to 6,503, median 3,703; `setAdmin` at
+most 26,793; `pause` at most 25,858. The deployment's figure and the bounds are those of the pass
+of `36d0f751`; the medians and the counts move with the campaigns' draws. A vote's gas: "The
+section's figures", "The grid" and "The state measured".
+
+### Code maturity
+
+Not scored again. Testing: the formula's third term is held from below by a comparison, at 4,719
+where 5,000 is set, and of the thirteen mutants of this pass six are killed ("The mutants").
+
+### Findings of this pass
+
+| ID | Severity | Location | Failure scenario | Fix |
+| --- | --- | --- | --- | --- |
+| S-1 | Low | `test/fork/MainnetLaunch.fork.t.sol:1594-1602` and `:1612-1625`, through `_caveatsOnTree` (`:564-572`); the author's section, "What no case pins" | The two tests with expiries pass with the expiry dropped: with `_caveatsOnTree` returning the enforcer's caveat alone, the thirteen pass. Today the links do carry a checked expiry (a probe read them and saw each vote refused at the expiry), so the figures stand. But a later change of the helper or of `linksExpireAt` would take the costliest state out of the suite without a failure, and the third term would then be held on a state cheaper than the one ADR 0200 sizes it on. The author's section names the gap | In `test_Launch_LinksThatExpireFitTheGasTheAppGivesThem`, after the fits, warp to `linksExpireAt` and expect `TimestampEnforcer:expired-delegation` from the longest chain; or assert in both tests that each link below the manager link carries the `TimestampEnforcer` with the terms `(0, linksExpireAt)`. Optionally compare the enforcer's code hash, not only its length |
+| S-2 | Info | `test/fork/MainnetLaunch.fork.t.sol:1518-1519`; `contracts/SECURITY_REVIEW.md:7484` | N-11 asked that the test's comment say "the wallet's first stake on each entry". The comment it named still says "the first stake on its entries, the costlier one", and no comment of the suite says "the wallet's first stake", where the author's row says the new tests' comments do. ADR 0200 and the author's section do say it | Reword that comment. The author's row is not edited: this row records it |
+| S-3 | Info | `test/fork/MainnetLaunch.fork.t.sol:1606-1612` (the costliest voice's test, its comment and its name); `contracts/SECURITY_REVIEW.md:7563-7564`; ADR 0200, its Decision and "Measures" | "A larger voice keeps no less gas to spare" and "the gas to spare grows with the voice" hold for the two pairs the test compares, not as a rule ("The grid"). On one entry each link lowers the spare, by about 14,000 a link past the third. On 32 entries each link past the fourth lowers it by 322 to 654, since such a link costs 355,322 to 355,654 where the app adds 355,000: the "about 346,300" is a mean that the fourth link's 310,035 pulls down. On three links each entry past the 24th lowers it by about 5,600, and on two links each past the 15th by about 1,600. Every shape fits, the nearest with 364,259 to spare. A reader who trusts the sentence when a term changes expects a margin the grid does not keep | The test's comment and the next section say what is measured: the largest voice keeps at least what the two voices it is compared with keep, and the voice nearest its limit is the longest chain on one entry. Renaming the test is optional. ADR 0200 is accepted and is not edited |
+| S-4 | Info | `test/fork/MainnetLaunch.fork.t.sol:1663-1680` and `_appCallGas` (`:2109-2115`); ADR 0200, "Consequences" | The test the change replaces held the formula from above: the last pass found it held the link's term under 223,469 and the entry's under 113,786. Nothing does now: the third term at 50,000, or counted on every link or on every entry, passes the thirteen. The author's section and ADR 0200 say so. Too much gas costs no fee, since the operation pays none, but raises the gas limit of the transaction that the browser key's float has to cover | None required. A bound from above on the largest voice's gas to spare, in the costliest state, would hold the formula from both sides |
+| S-5 | Info | `test/fork/MainnetLaunch.fork.t.sol:1589-1591`; `packages/core/src/delegation/vote.ts:280-281`; ADR 0200, its Decision | "A second caveat, the framework's `TimestampEnforcer`, which a redemption calls once more for that link": the `DelegationManager` calls four hooks of every caveat of every link (`dependencies/delegation-framework-1.3.0/src/DelegationManager.sol:215`, `:239`, `:261`, `:284`), so an expiry adds four calls a link. "Eight links that each carry an expiry": seven do, since the manager link carries none, as the suite builds it and as the author's section and ADR 0200's "Measures" say | Fix both comments at the next change of their lines. ADR 0200 is not edited |
+
+N-10 to N-12 are answered as the first table of the author's section says, but for the half of
+N-11 that S-2 records. The findings of earlier passes are untouched.
+
+### Verdict
+
+**PASS** for the `contracts/` changes of `d7ee91ea..e612f45a`. They change no source, no script
+and no deploy path: the bytecode, the storage and the Safe's batch are those of the pass of
+`36d0f751`. The thirteen gas tests assert what they name, the suite's copy of the formula is the
+app's, and every figure of the author's section that I ran is its own. S-1 should be fixed before
+the suite is relied on for the next change of the formula; S-2 to S-5 are optional. Before the
+Safe signs, the conditions of the passes above stand.
+
+### Open
+
+The first item of the author's Open list, a `contract-reviewer` pass of this change, is this
+section. That list is not edited: this one follows it.
+
+- [ ] S-1: make the two tests with expiries fail when a link carries none.
+- [ ] S-2 to S-5, optional.
+- [ ] Nothing holds the formula from above (S-4), and the 150,000, the 60,000 and the 10,000 of
+      the transaction's sum are still pinned by no case.
+- [ ] On a path deeper than a quest, eight links that expire need 117,187 more than the app gives
+      on one entry ("The state measured"). The app votes on quests only.
+- [ ] The suite's sum and the app's are still two texts kept by hand.
+- [ ] Not run in this pass: the app's five checks, the four fork suites of 13579 and the reads of
+      ADR 0202 on public nodes.
+- [ ] N-5 and N-6 stay open, as the passes above say.
+- [ ] Before the Safe signs, the conditions of the passes above stand.
