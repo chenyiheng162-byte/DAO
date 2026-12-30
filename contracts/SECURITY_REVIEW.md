@@ -6343,3 +6343,84 @@ informational and ask for no change of the source. The verdict is the contract's
 - [ ] P-1: the script refuses two equal ids, at the next change of the scripts.
 - [ ] The open items of the section above stand: N-5, the NatSpec's word, N-6, N-1 and N-2, N-8,
       and the conditions before the Safe signs.
+
+## After the reviewer's pass of `8d9b2bcd`: the deploy script refuses two settings with one term id, and the scheduling script reads the Safe's approvals (2026-12-30, spec ADRs 0198 and 0199)
+
+**Commit:** on `feat/graph-domains` after `ddd21f54` (pull request #110)
+**Author:** Claude
+**Scope:** `script/DeployQuestVoteEnforcer.s.sol` (one error, one private pure check, one call),
+its unit suite and its fork suite of 13579, one sentence of `.env.example`; in `packages/core`,
+`readApprovals`, `foreignApprovals` and the stop of `scripts/schedule-quest-as-safe.ts`. Nothing
+under `contracts/src` changes: the enforcer's bytecode is the one the pass above reviewed.
+
+### What is done with the two findings
+
+| ID | What is done |
+| --- | --- |
+| P-1 | Fixed in the deploy script: `deploy` reverts `SameTermId(first, second, termId)` when two of the seven term ids are equal, after the pins of 1155 and before any read of the chain (ADR 0199). `initialize` still accepts one id twice: a check there waits for the next change of the source |
+| P-2 | The rule is in the plan's launch, step 7: a listed admin approves no account on the MultiVault but its own voting account, for deposits only, and the Safe none. `schedule-quest-as-safe.ts` reads the Safe's approvals from the vault's logs before it builds a batch and stops on one (ADR 0198). The other listed admins' approvals are not read |
+
+### The deploy script (P-1)
+
+`_checkDistinctTermIds` compares the seven ids two by two, 21 comparisons, in the order of
+`Config`, and names the first equal pair by its two variables. It is private and pure, reads no
+state and calls nothing. It runs on every chain: on 1155 after `_checkMainnetSettings`, so a pin
+still names a wrong setting first.
+
+One behavior changes on a chain other than 1155. A setting that carries another setting's id of
+the wrong kind, the DAO's triple for a predicate or the collection's atom for the DAO, was refused
+as `NotAnAtom` or `NotATriple` and is now refused as `SameTermId`. Two tests of
+`test/fork/DeployQuestVoteEnforcer.fork.t.sol` took such ids. They now take a term that is no
+setting (the DAO's counter-triple, the fixture's DAO atom), and
+`test_RevertWhen_ASettingCarriesAnothersTermId` keeps the two cases under the new error.
+
+### The Safe's approvals (P-2)
+
+The MultiVault keeps approvals in a mapping with no getter, so `readApprovals` reads every
+`ApprovalTypeUpdated` that names the receiver, from block 0, and keeps the last one of each
+sender by block and log index. `foreignApprovals` keeps the senders whose approval in force is
+not "none", except the voting account approved for deposits only. The script stops on any of
+them, and prints the senders whose approval was taken back.
+
+What the check does not cover: the other listed admins of an enforcer, a batch built by hand in
+the Safe's interface, and what an approved account deposited before the approval was taken back.
+
+### Threat model (security.md), for this change
+
+| Item | Result |
+| --- | --- |
+| Reentrancy | Clean. The new Solidity is pure and makes no call |
+| Access control | Unchanged. `deploy` stays callable by anyone, and broadcasts only for the account the command line names |
+| Integer arithmetic | Clean. Two loop counters bounded by 7, no `unchecked` |
+| Input validation | Stricter: seven ids that passed with a repeated value are refused |
+| Front-running / MEV | Unchanged on chain. Off chain, an approval given after the script's read and before the Safe signs is not seen: the read is the script's, not the batch's |
+| Signature replay | Not concerned |
+| Oracles / external data | P-2 is this item: what an admin holds is the enforcer's only authority, and an approved account can make the admin hold a term. The rule and the read answer it for the Safe |
+| DoS via unbounded loops | Clean on chain: 21 iterations. Off chain, the read of the logs from block 0 fails if a node refuses the range, and the script then builds no batch |
+| Upgradeability | Not concerned: no storage, no source |
+| Events | Not concerned: no state is written |
+
+### Runs
+
+| Check | Result |
+| --- | --- |
+| The new tests before the code | `SameTermId` not found at compile; `readApprovals` and `foreignApprovals` "is not a function", 8 tests fail |
+| `forge build --force --deny warnings` | No warning |
+| `forge test`, no RPC | 13 suites: 362 pass, 0 fail, 6 skipped (the fork suites); `test/DeployQuestVoteEnforcer.t.sol` 21 pass, of which the fuzz test over every pair, 512 runs |
+| `forge coverage --no-match-path 'test/fork/*' --report summary` | `src/QuestVoteEnforcer.sol` 100%: lines 246/246, statements 321/321, branches 54/54, functions 46/46 |
+| `bash storage-layout/check.sh` | Both baselines match |
+| `node scripts/fork-suites.ts DeployQuestVoteEnforcer.fork` | 21 pass. Before the two tests changed their ids: 18 pass, 2 fail |
+| `node scripts/fork-suites.ts MainnetLaunch.fork` | 42 pass, 2 skipped (`LAUNCH_ENFORCER` not set; the graph already exists) |
+| `forge fmt`, on copies of the three Solidity files | The formatter would change no line this change adds |
+| `bun run lint`, `format:check`, `typecheck`, `test`, `build` | Each exits 0: `packages/core` 1,220 pass and 67 skipped, `apps/web` 1,297 pass |
+| `readApprovals` on the public RPCs, 2026-12-30 | 1155, the Safe: none, to block 13,190,015. 13579, the admin `0x0478…0F74`: its voting account `0xb638…3f96` for deposits, which `foreignApprovals` leaves out |
+| `schedule-quest-as-safe.ts` on 1155, dry, the v2 proxy and quest 1 | Prints the batch of 3 calls, sends nothing |
+| The same on an anvil fork of 1155, the Safe impersonated | Stops when the Safe approves a third account for deposits; goes on with the note once it is taken back; goes on when the Safe approves the address `votingAccountOf` gives it, for deposits; stops when that approval becomes one for deposits and redemptions |
+
+### Open
+
+- [ ] A `contract-reviewer` pass of this change.
+- [ ] P-1 in `initialize`, at the next change of the source.
+- [ ] P-2 for the other listed admins of an enforcer that has some, with the watch R-8 asks for.
+- [ ] Pull request #113 changes `schedule-quest-as-safe.ts` and `safe-schedule.ts` too: the two
+      changes meet when it merges.
