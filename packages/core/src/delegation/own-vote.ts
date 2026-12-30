@@ -28,6 +28,7 @@ import {
   buildHandleOpsCall,
   buildUserOp,
   floatCovers,
+  postingGas,
   type Submitter,
 } from "./user-operation";
 import {
@@ -132,6 +133,7 @@ export type OwnVoteContext = {
     | "getBalance"
     | "getCode"
     | "estimateFeesPerGas"
+    | "call"
   >;
   links: ManagerLinkReader;
   /** Where this browser keeps its key; IndexedDB when left out. */
@@ -412,9 +414,13 @@ async function hasDisabledLink(
  */
 const UNSIGNED: Hex = `0x${"ff".repeat(65)}`;
 
-/** The gas of the `handleOps` transaction the key will send for `call`, as `runUserOp` sends it. */
+/**
+ * The gas of the `handleOps` transaction the key will send for `call`: what
+ * `runUserOp` gives it to run, and what the key's node takes for posting its
+ * data, which the key adds when it sends (ADR 0202).
+ */
 export async function handleOpsGas(
-  client: Pick<PublicClient, "readContract">,
+  client: Pick<PublicClient, "readContract" | "call">,
   chainId: number,
   call: RedeemCall,
   key: Address,
@@ -425,5 +431,9 @@ export async function handleOpsGas(
     callData: call.data,
     callGasLimit: call.callGasLimit,
   });
-  return buildHandleOpsCall({ ...op, signature: UNSIGNED }, key).gas;
+  const { to, data, gas } = buildHandleOpsCall(
+    { ...op, signature: UNSIGNED },
+    key,
+  );
+  return gas + (await postingGas(client, { from: key, to, data }));
 }
