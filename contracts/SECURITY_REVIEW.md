@@ -6473,3 +6473,304 @@ an ADR in four comments.
       script reads first (ADRs 0161, 0168). `readApprovals` was read there.
 - [ ] The script's stop has no test of its own, as its other stops: `readApprovals` and
       `foreignApprovals` are tested.
+
+## Reviewer pass of the deploy script's check of distinct term ids and of the scheduling script's read of the Safe's approvals (2026-12-30, commit `b6822ef3`, spec ADRs 0198 and 0199)
+
+**Reviewed:** 2026-12-30, every run below on that day
+**Commit:** `b6822ef3` on `feat/graph-domains` (pull request #110), the range `ddd21f54..b6822ef3`;
+this section is uncommitted
+**Reviewer:** the `contract-reviewer` agent, a session that wrote none of the sections above
+**Scope:** `script/DeployQuestVoteEnforcer.s.sol` (`SameTermId`, `_checkDistinctTermIds`, its call),
+its unit suite and its fork suite of 13579; in `packages/core`, `readApprovals`, `foreignApprovals`
+and the stop of `scripts/schedule-quest-as-safe.ts`, with their tests; ADRs 0198 and 0199, step 7 of
+the plan's launch, and the two sections above. This pass started on `e55e20f4` and was stopped.
+The three commits were then rewritten for the ADRs' numbers and `b6822ef3` was added: I checked
+that `git diff refs/backup/graph-domains-before-renumber f2c5335d` is 19 lines that differ by
+0194 to 0198 and 0195 to 0199 and by nothing else, and every run below was made again on
+`b6822ef3`. The mutants ran on copies outside the worktree. The fork suites ran on fresh anvils
+the runner started and stopped; the scheduling script ran on anvil forks of 1155 I started, the
+Safe impersonated, and the fork mutants on an anvil fork of 13579 I started and stopped. Read-only
+calls went to the public nodes of 1155 and 13579. No
+transaction went to a chain, and no source, script, test, ADR or plan was edited
+**Toolchain:** forge and anvil 1.7.1, solc 0.8.23, Slither 0.11.5, node 26.7.0, bun, vitest 5.1.2
+
+The deploy script's half is sound: the check is correct and complete for P-1, every mutant that
+is not equivalent is killed, the two fork tests that changed their inputs still fail under the
+mutants their names call for, and the enforcer's bytecode is the one the pass of `8d9b2bcd`
+recorded. The scheduling script's half does not close P-2 as ADR 0198 says. The MultiVault takes
+eight approval types, 0 to 7, where the code names four. An account the Safe approved with type 5
+or 7 deposits for the Safe, one approved with type 6 or 7 redeems its shares, and for each of them
+the script prints that the Safe "took it back" and builds the batch (Q-1, medium). The fix is a
+few lines of `readApprovals` and its tests. Nothing here stands against deploying the contract:
+the finding is in the script that prepares the Safe's schedules.
+
+### Runs
+
+```sh
+forge build --force --deny warnings
+forge test
+forge coverage --no-match-path 'test/fork/*' --report summary
+forge test --no-match-path 'test/fork/*' --gas-report
+bash storage-layout/check.sh
+node scripts/fork-suites.ts DeployQuestVoteEnforcer.fork    # from packages/core
+node scripts/fork-suites.ts MainnetLaunch.fork
+npx vitest run src/delegation/voting-account.test.ts src/quests/safe-schedule.test.ts
+bun run lint && bun run format:check && bun run typecheck && bun run test && bun run build
+forge test --match-path test/DeployQuestVoteEnforcer.t.sol   # on a copy, under each of 41 mutants
+INTUITION_TESTNET_RPC=<my anvil fork of 13579> forge test --match-path test/fork/DeployQuestVoteEnforcer.fork.t.sol   # on the copy, 7 mutants
+bun scripts/schedule-quest-as-safe.ts --chain 1155 --enforcer 0x22AD…dDC6 --safe 0x73AA…9658 \
+  --quest 0xa933…dc6b --start 2027-01-04 --end 2027-01-10 --rpc <my anvil fork of 1155>
+slither . --ignore-compile --filter-paths "dependencies|test|script"   # on the copy
+```
+
+| Check | Result |
+| --- | --- |
+| `git diff ddd21f54 b6822ef3 -- contracts/src contracts/foundry.toml contracts/soldeer.lock contracts/remappings.txt contracts/storage-layout` | Empty |
+| `forge build --force --deny warnings` | 124 files, solc 0.8.23, no warning |
+| The worktree's build of `QuestVoteEnforcer` | Runtime `keccak256` `0x8e6331a4…4625f50`, init code `0xa2903895…49ae14`, 17,531 and 17,787 bytes: the four values of the pass of `8d9b2bcd` |
+| `forge test`, no RPC | 13 suites: 362 pass, 0 fail, 6 skipped (the fork suites). `test/DeployQuestVoteEnforcer.t.sol` 21 pass, its fuzz test 512 runs |
+| `forge coverage` | `src/QuestVoteEnforcer.sol` 100%: lines 246/246, statements 321/321, branches 54/54, functions 46/46. The deploy script reads 30% of its lines without a fork, as before: the rest is the vault's and the Safe's checks |
+| `forge test --gas-report`, the unit suites | The deployment 3,870,474 gas for 17,787 bytes; `initialize` at most 403,121; `beforeHook` 1,502 to 219,533; `afterHook` 1,603 to 6,503; `setAdmin` at most 26,793; `pause` at most 25,858. The figures of the pass of `8d9b2bcd`, as the same bytecode gives |
+| `bash storage-layout/check.sh` | Both baselines match |
+| `DeployQuestVoteEnforcer.fork`, a fresh fork of 13579 at block 10,591,253 | 21 pass, no request refused |
+| `MainnetLaunch.fork`, a fresh fork of 1155 at block 13,197,162 | 42 pass, 2 skipped: `test_Deployed_TheCodeIsTheBuildsAndTheSettingsThePins` (`LAUNCH_ENFORCER` is not set) and `test_RevertWhen_TheGraphIsNotCreatedYet` (the graph exists). No request refused |
+| The two vitest files | 30 pass |
+| `bun run lint`, `format:check`, `typecheck`, `build` | Each exits 0 |
+| `bun run test` | The first run exited 1: `apps/web` 1,294 pass and 3 fail, by a timeout or a `waitFor` that ran out, in `manager-security.test.tsx`, `choose-delegates.test.tsx` and `values.test.tsx`, while my mutants loaded the machine (load average 14 to 18). The second run, alone, exits 0: `packages/core` 1,220 pass and 67 skipped, `apps/web` 1,297 pass. None of the three files is in the change |
+| `forge fmt`, on copies of the three Solidity files | It would change `script/…s.sol:238-239` and the fork suite's lines 272 and 314, none of which the range adds |
+| Slither, on the copy, the source alone | 47 results in the six detectors of the pass of `8d9b2bcd`, none high or medium |
+| Slither, on the copy, the deploy script alone (`--filter-paths "dependencies\|test\|src\|RaiseUpgradeDelay"`) | 6 results, none on a line the range adds: `uninitialized-local` (`found`, `:386`), 2 `unused-return` (`:198`, `:376`), 2 `cyclomatic-complexity` (`deploy`, `_checkMainnetSettings`), 1 `low-level-calls` (`:372`) |
+| 41 mutants of `_checkDistinctTermIds` and of its call, on a copy | 39 killed, 2 equivalent ("The deploy script") |
+| 7 mutants on a fork of 13579 at block 10,591,328, on the copy | Each fails the tests it should ("The two fork tests") |
+| 13 mutants of `readApprovals` and `foreignApprovals`, on a copy | 9 killed, 4 survive, of which 1 equivalent (Q-1, Q-3) |
+| Read on 1155 at blocks 13,197,193 and 13,197,305 | No `ApprovalTypeUpdated` names the Safe as receiver or as sender (`eth_getLogs` from block 0; the topic alone returns 1,509 logs). `readApprovals` answers `[]` in 786 ms |
+| Read on 13579 at block 10,591,408 | `readApprovals` for the admin `0x0478…0F74`: its voting account `0xb638…3f96`, "deposit". The manifest's enforcer reverts on `SUBDOMAIN_OF_ID()`, as the section above says |
+
+### The deploy script (P-1)
+
+`_checkDistinctTermIds` (`:335-359`) fills two fixed arrays of seven, the variables' names and the
+ids, in the order of `Config` and of `run`'s reads of the environment, and compares each pair once,
+`j` from `i + 1`: 21 comparisons, no state, no call. It is called at `:209`, after the pins of
+1155 and before the first read of the vault. I checked the three orders against one another by
+hand: the names, the ids and the `vm.envBytes32` calls of `run` name the same setting at each
+place.
+
+**What 1155 deploys.** Nothing under `contracts/src` changed, nor the compiler's settings, the
+lock file or the remappings, and the build's hashes are those of the pass of `8d9b2bcd`. On 1155
+`_checkMainnetSettings` runs first and passes only for the seven pinned ids, which differ, so the
+new check can never revert there: the mutant that runs it on other chains only (D18) passes every
+test, which is that fact seen from the tests. The three transactions and their arguments are
+unchanged, and the launch suite passes as before, 42 and 2 skipped. v3 is not deployed on 1155 to
+this branch's knowledge, so there is no deployed code to compare: `0x22AD…dDC6` is the v2 proxy
+(it reverts on `IS_DOMAIN_OF_ID()`).
+
+**Mutants,** one change each, against `test/DeployQuestVoteEnforcer.t.sol` (21 tests):
+
+| Mutants | What they change | Killed by |
+| --- | --- | --- |
+| D1 | The call dropped | The fuzz test and `test_RevertWhen_BestOfAndSubdomainOfAreOneTerm` |
+| D2, D8 | `j` starts at `i`; `!=` for `==` | Those two, and the two tests that reach the vault's missing code |
+| D3 to D6 | `j` from `i + 2`; `ENDS_ON` never second; the DAO never first; neighbours only | The fuzz test; D3 also the `best of` test |
+| D7 | The names compared, not the ids | Both |
+| D9 to D11 | The two names swapped in the error; the first name twice; a zero id in the error | Both |
+| D12 to D15 | Two names swapped in the array; two ids swapped; an id left out; an id replaced | The fuzz test; D15 also the `best of` test |
+| D16 | The check before the pins | `test_RevertWhen_TwoTermIdsAreTheSameOnMainnet_NamesThePin` and three tests of the pins |
+| D17 | The check after the vault's code check | Both |
+| D19 | The check on 1155 only | Both |
+| S01 to S56 | One of the 21 pairs skipped, a mutant for each pair | The fuzz test, 21 of 21; S23 also the `best of` test |
+| D18, D20 | The check off 1155 only; the outer loop one short | Not killed: both equivalent, the first by the pins, the second since the last id has no later one |
+
+The fuzz test draws its pair at random, with no seed in `foundry.toml`. Each of the 21 pairs was
+drawn in every run I made, twice for each single-pair mutant. A loop over the 21 pairs would make
+that certain; I do not count it as a finding.
+
+**The two fork tests** whose inputs changed still prove what their names say:
+
+| Mutant, on the copy, the fork suite of 13579 | Result |
+| --- | --- |
+| F1: no `isAtom` check of `is domain of`. F2: any created term passes there | 20 pass, `test_RevertWhen_IsDomainOfIsNotAnAtom` fails: the call did not revert |
+| F3: any created term passes as the DAO | 19 pass, `test_RevertWhen_DaoIsAnAtom` and `test_RevertWhen_DaoIsACounterTriple` fail |
+| F4: a created atom passes as the DAO | 20 pass, `test_RevertWhen_DaoIsAnAtom` fails |
+| F5: `_checkDistinctTermIds` not called | 20 pass, `test_RevertWhen_ASettingCarriesAnothersTermId` fails with `NotAnAtom` for `SameTermId` |
+| F6: the two tests with their inputs of `ddd21f54` | 19 pass, the two fail with `SameTermId`: the section above counts 18 and 2, before the third test |
+| F7: F5 and F6 together, the script and the two tests of `ddd21f54` | 20 pass, the new test alone fails |
+
+Each test asserts that its term is created, so neither passes on an id nobody created. One nuance:
+`is domain of` is now tested with a counter-triple where it was with a positive triple. Both are
+created terms that are not atoms, the six atom checks are the same `isAtom` call, and
+`test_RevertWhen_StartsOnIsATriple` keeps a positive triple.
+
+The rules of `solidity.md`: the error has its NatSpec and its place among the errors, the function
+is private and pure among the private ones, the loop is bounded by 7, each revert has a test that
+gives `vm.expectRevert` the whole revert data.
+
+### The Safe's approvals (P-2)
+
+**The vault's approval is three bits, not four names.** On a fork of 1155 at block 13,197,671,
+with the Safe impersonated, `approve(X, t)` passes for `t` from 0 to 7 and reverts from 8, and the
+event carries `t` as given. The vault of 13579 answers `eth_call` the same way for the types I
+tried there: 3, 4, 5 and 7 pass, 8 reverts. With each type in force, X tried a deposit for the Safe
+on `(Quest #2, is subdomain of, Intuition.box Quest)` (`0xded1…a263`) and a redemption of the
+Safe's shares there. The script's column is a run of the script with that type in force, for 1 to
+3 on the fork of the cases below:
+
+| Type | X deposits for the Safe | X redeems the Safe's shares | `readApprovals` names it | The script |
+| --- | --- | --- | --- | --- |
+| 0 | Refused, `MultiVault_SenderNotApproved` | Refused, `MultiVault_RedeemerNotApproved` | "none" | Goes on, with the line "took it back" once X was named |
+| 1 | Passes | Refused | "deposit" | Stops |
+| 2 | Refused | Passes | "redemption" | Stops |
+| 3 | Passes | Passes | "both" | Stops |
+| 4 | Refused | Refused | "none" | Goes on, "took it back" |
+| 5 | **Passes** | Refused | "none" | **Goes on, "took it back"** |
+| 6 | Refused | **Passes** | "none" | **Goes on, "took it back"** |
+| 7 | **Passes** | **Passes** | "none" | **Goes on, "took it back"** |
+
+`approvalNamed` (`voting-account.ts:229-230`) reads `APPROVAL_NAMES[type] ?? "none"` over four
+names (`:42`). I do not know what the third bit allows: I did not read the vault's source, and
+type 4 alone allowed neither of the two calls I tried. This is Q-1.
+
+**The cases the brief asks about,** on a fork of 1155 at block 13,197,129:
+
+- **Types 1, 2 and 3** of a third account stop the script, with the message of `b6822ef3`. With no
+  approval, X's deposit for the Safe reverts `MultiVault_SenderNotApproved`.
+- **The voting account.** `votingAccountOf(Safe)` is `0xc1D2…b340`, which holds no code. Approved
+  for deposits, the script goes on and prints nothing about it; for redemptions or both, it stops.
+- **The order of the logs.** Six approvals of two accounts in one block, log indexes 0 to 5, the
+  last of each deciding: the script reads Y "none" and Z "deposit" and stops on Z. Through a local
+  proxy that reverses the node's answer, the result is the same.
+- **The case of an address.** Through a proxy that lower-cases the topics, the result is the same.
+  viem writes each decoded address with its checksum, and `foreignApprovals` compares with
+  `isAddressEqual`.
+- **A node that refuses.** A JSON-RPC error for the range, or HTTP 429: the script stops with
+  "could not read the Safe's approvals on the MultiVault" after viem's four tries, exit 1, no
+  batch. It fails closed.
+- **A node that answers less.** An empty answer, or the answer without its last log: the script
+  goes on, since nothing tells it a log is missing. Through an anvil fork the logs before the
+  fork's block come from the public node, complete (1,509 against 1,509); a fork taken before an
+  approval does not show it.
+- **After the approval is taken back.** While approved, X deposited for the Safe on the link above:
+  the Safe held 0.01975 shares of a link no signer filed. Once the Safe called `approve(X, 0)`, the
+  script printed its line and built the batch, and the Safe still held the shares. That is what ADR
+  0198 decides and says.
+
+**What the check does not cover.** ADR 0198 and the section above state: the other listed admins,
+a batch built by hand, what was deposited before an approval was taken back, a node that refuses
+the range, and (the section only) an approval given between the read and the signature. They do
+not state:
+
+- that types 5, 6 and 7 pass (Q-1);
+- that the read is a detection at the next batch and not a prevention: a session forged through an
+  approval counts on chain from its deposit, whether or not the script later stops, and no tool
+  lists the links and schedule triples the Safe holds for the "checks what it holds" of the stop
+  message (Q-2);
+- that an empty or shortened answer passes, and that with `--rpc` on a local fork the read is the
+  fork's block (Q-2);
+- that the read rests on the vault writing an approval only with this event: the vault is a proxy,
+  and I did not read its source (Q-2).
+
+### Threat model (security.md), for this change
+
+- **Reentrancy:** clean. The new Solidity is pure and calls nothing.
+- **Access control:** unchanged on chain. Off chain the read is the access-control check of P-2,
+  and it misses three of the seven approvals an account can hold (Q-1).
+- **Integer arithmetic:** clean. Two counters bounded by 7, no `unchecked`.
+- **Input validation:** stricter in the deploy script. In `readApprovals` an approval type the code
+  does not name, a log whose data does not decode and a log with no sender are read as no approval
+  instead of being refused (Q-1).
+- **Front-running / MEV:** nothing on chain. Off chain, the window between the read and the Safe's
+  signature, stated above.
+- **Signature replay:** not concerned.
+- **Oracles:** the admins' positions stay the enforcer's only authority. The rule of ADR 0198 is
+  right. The read that enforces it for the Safe is incomplete until Q-1 is fixed.
+- **DoS:** 21 iterations on chain. Off chain one `eth_getLogs` from block 0, which fails closed
+  when refused.
+- **Upgradeability:** not concerned: no source, no storage, both baselines match.
+- **Events:** not concerned: no state is written.
+
+### The two sections above and the two ADRs, against the code
+
+| Statement | Result |
+| --- | --- |
+| The enforcer's bytecode is the one the pass of `8d9b2bcd` reviewed | Confirmed by the build's hashes |
+| 21 comparisons in the order of `Config`, the first equal pair named | Confirmed by the 21 single-pair mutants |
+| The two fork tests take a term that is no setting; before the change 18 pass and 2 fail | Confirmed (F6, F7) |
+| Every run of the two sections | Each one I made again gives the same figures. The tests "before the code" are a past run I did not make again: 8 is the number of tests the two `describe` blocks add |
+| The public node of 1155 answers the logs in under a second | 786 ms |
+| The four cases of the fork run, and the stop on an approval for redemptions with the new message | Confirmed |
+| ADR 0198, the context: "deposit for it (type 1), redeem its shares (type 2) or both (type 3)", and `voting-account.ts:34-35` | Incomplete: the vault takes 0 to 7 (Q-1) |
+| ADR 0198, the decision: the script "stops and names each account that may deposit or redeem for the Safe" | Wrong for types 5, 6 and 7 (Q-1) |
+| The script's line "approved … earlier and took it back" (`:203-210`) | False when the approval in force is 4 to 7 (Q-1) |
+| The section above, the oracles' row: "The rule and the read answer it for the Safe" | Overstated: the read detects, at the next batch, an approval still in force of types 1 to 3 (Q-1, Q-2) |
+| `safe-schedule.ts:172-173` and ADR 0198: the voting account "deposits only where the enforcer and the manager link's caveats let a delegated vote land" | True of every key but the owner's. The wallet that owns a `HybridDeleGator` signs any user operation of it, so an admin's voting account deposits wherever the admin's own key says. That key is the admin, so the exception is sound; the sentence is wider than the fact. The Safe's own has no code, and `HybridDeleGator._isValidSignature` (`:369-373`) recovers an ECDSA signer, which a Safe is not (Q-4) |
+| The plan's step 7, as corrected: the script "stops while an account other than that voting account may deposit or redeem" | Close: it also stops when the voting account itself may redeem. ADR 0198 has it right (Q-4) |
+| The rule: "the Safe approves none" | The script lets the Safe approve `votingAccountOf(Safe)` for deposits and prints nothing. Harmless, by the row above (Q-4) |
+| The renumbering changed 19 lines and two file names; the Solidity changed by an ADR's number in four comments | Confirmed |
+
+### The secure workflow's steps, for this change
+
+- **Known issues:** Slither's 47 results on the source are those of the pass of `8d9b2bcd`. Its 6
+  on the deploy script are in code the range does not touch: a `bool` left at its default in
+  `_sameSigners`, two return values the script has no use for, the two long functions, and the
+  low-level read of the Safe's threshold, which is there on purpose.
+- **Special features:** the upgradeability checks do not apply to a change with no source; the
+  layout check passes. No token is held or moved.
+- **Inspection:** no new contract, state variable or external function. `SameTermId` is the one
+  addition to the script's ABI.
+- **Properties:** "no two of the seven settings carry one id" holds for every deployment through
+  `deploy`, and is not a property of `initialize` (ADR 0199 says so).
+- **Manual review:** the sections above. The off-chain read is where this change is weak.
+
+### Findings of this pass
+
+| ID | Severity | Where | Failure scenario | Fix |
+| --- | --- | --- | --- | --- |
+| Q-1 | Medium | `packages/core/src/delegation/voting-account.ts:42` and `:229-230` (`APPROVAL_NAMES`, `approvalNamed`), `:261-264` (`readApprovals`); `scripts/schedule-quest-as-safe.ts:193-210`; ADR 0198 | The vault accepts `approve(X, t)` for `t` from 0 to 7. The Safe signs `approve(X, 7)` for a script wallet or a service, which asks for every permission. X deposits the vault's minimum for the Safe on `(X', is subdomain of, Intuition.box Quest)`, `(X', starts_on, t)` and `(X', ends_on, t')`: the forged session of P-2. Before the next batch the script reads type 7 as "none", prints that the Safe approved X "earlier and took it back", and builds the batch, exit 0. The same for type 5, and for type 6 with a redemption of the Safe's schedule. Run on a fork of 1155 with the vault as it is: X's deposit and redemption pass under 5, 6 and 7 as the table says, and the script goes on each time. A log whose data does not decode is read the same way (through a proxy: exit 0), and one with no decoded sender is skipped (`:261`, read and not run). The app's `readVotingAccountState` shares the table and shows such an approval as "none", then asks for `approve(account, 1)`, which replaces it: no harm there | `readApprovals` reads the type as the vault does: deposits when bit 0 is set, redemptions when bit 1 is set, and it throws on a type above 7, on a log without a sender and on data that does not decode, so the script stops. `foreignApprovals` keeps every type but 0, except the voting account at exactly 1. A test for each type from 0 to 7, the comment of `:34-35` corrected, and the decision written where ADR 0198's sentence is read |
+| Q-2 | Info | ADR 0198, "Consequences"; the stop message, `schedule-quest-as-safe.ts:194-201` | Three limits are not written. The read is a detection at the next batch: a forged session counts from its deposit until someone redeems it, and nothing lists what the Safe holds on links and schedule triples. A node that answers an empty or shortened list passes (through a proxy: exit 0), and with `--rpc` on a fork the read is as old as the fork. The read rests on the vault's event, and the vault is a proxy | The limits written in the plan's step 7 or the runbook. Optional: the script requires that the same query with the topic alone returns logs, and prints the block it read at. A read of the Safe's positions on the tree's links and on schedule triples belongs with the watch R-8 asks for |
+| Q-3 | Info | `packages/core/src/delegation/voting-account.test.ts:289-356` | The order of the logs is half pinned: sorting by log index alone (T6) or by block alone (T7) passes the 30 tests, and so does an unknown type read as "deposit" (T12). On the fork the real order is right. The script's stop has no test, as the section above lists | One case where the block order and the log-index order disagree, one with two logs of one block answered out of order, and the tests of Q-1 |
+| Q-4 | Info | `packages/core/src/quests/safe-schedule.ts:172-173`; `spec/plan/graph-domains.md`, step 7; ADR 0198, "Context" | Three sentences wider or narrower than the code, in the table above: where a voting account deposits, when the script stops for the voting account, and the Safe's own voting account against "the Safe approves none" | The comment and the plan's sentence at the next change of either |
+
+### What this pass did not verify
+
+- The vault's source: the explorer answered a redirect. What the third approval bit allows, and
+  that no other function writes an approval, are not known. The table of types is the vault's
+  behavior on a fork at block 13,197,671.
+- The deployed mode of the launch suite: v3 is not deployed, and `LAUNCH_ENFORCER` is not set.
+- The script on 13579, and on an enforcer v3: no such enforcer exists on a chain. Every run of the
+  script here is against the v2 proxy of 1155 on a fork.
+- `--simulate` and `--out`, which the change does not touch.
+- The red phase of the tests, a past run.
+- The `ethskills` skill is not installed in this session; `secure-workflow-guide` and
+  `guidelines-advisor` were loaded. The milestone skills were not: the pass of `8d9b2bcd` holds the
+  maturity table, and no source changed since.
+- The public node of 1155 answered 429 ("Bandwidth limit exceeded") to my last read-only calls,
+  after both fork suites had passed with no request refused. One side question is left unread
+  because of it: who the v2 proxy lists as admin beside the Safe.
+
+### Verdict
+
+**FAIL** for the change as a whole, on Q-1 alone.
+
+- **The deploy script (ADR 0199): pass.** No finding. It deploys the bytecode the pass of
+  `8d9b2bcd` reviewed, and that pass's verdict for the deployment on 1155 stands.
+- **The scheduling script (ADR 0198): not yet.** The rule is right and the read catches types 1
+  to 3 in every case I tried. It reports an account approved with 5, 6 or 7 as taken back.
+
+Required before a pass:
+
+1. `readApprovals` and `foreignApprovals` treat every approval type the vault accepts, and stop on
+   one they cannot read, with a test for each type from 0 to 7 (Q-1).
+2. ADR 0198's sentence on the three types is corrected by the decision's own record, since an
+   accepted ADR is not edited.
+
+Until then the runbook's line holds by hand: before a scheduling batch, the Safe's
+`ApprovalTypeUpdated` logs are read and any type but 0 stops the batch. On 1155 at block
+13,197,193 there is none.
+
+### Open
+
+- [ ] Q-1: the eight approval types in `readApprovals`, `foreignApprovals` and their tests, then a
+      reviewer pass of that change.
+- [ ] Q-2: the three limits written; the optional control of the node's answer.
+- [ ] Q-3: the two cases of the logs' order.
+- [ ] Q-4: the three sentences.
+- [ ] The open items of the two sections above stand.
