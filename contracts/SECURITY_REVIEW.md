@@ -8226,3 +8226,12 @@ holds it can pause the enforcer, change its admins and upgrade it at once, on 13
 
 - [ ] No vote, delegation or relay has been sent to the new proxy yet. No delegation window is open
       on 13579: the last session an admin scheduled ended on 2026-12-18.
+
+## The credit of the third term and of the posting gas (2026-12-31, spec ADRs 0200 and 0202)
+
+The section of the reviewer's pass of the third term says that `bb0c246a` is co-written with
+chenyiheng162-byte, as its trailer says. The third term was not their proposal: it is one of the
+alternatives of spec ADR 0190, taken up for findings N-10 and N-11. What chenyiheng162-byte found,
+in their first review of #111, is the gas of posting a transaction's data, which `8e06263c` adds
+(spec ADR 0202) under a trailer that names only Claude. The history stays as it is: the commit that
+writes this section carries their credit, and `CONTRIBUTORS.md` says the same. No code changes.
