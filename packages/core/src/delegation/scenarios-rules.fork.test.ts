@@ -190,7 +190,6 @@ describe.skipIf(!RPC)(
     let client: PublicClient;
     let anvil: ReturnType<typeof createTestClient>;
     let config: QuestVoteEnforcerConfig;
-    let deployBlock: bigint;
     let curveId: bigint;
     let window: DelegationWindow & { kind: "scheduled" };
     let max: Party;
@@ -277,7 +276,6 @@ describe.skipIf(!RPC)(
         client,
         keys,
         links,
-        fromBlock: deployBlock,
       };
       const plan = planSetup(await readSetupState(ctx, address), {
         floatFirst: true,
@@ -584,7 +582,6 @@ describe.skipIf(!RPC)(
       if (deployment.kind !== "deployed")
         throw new Error(`No QuestVoteEnforcer on 13579: ${deployment.kind}`);
       config = deployment.config;
-      deployBlock = deployment.deployBlock;
       ({ defaultCurveId: curveId } = await client.readContract({
         address: config.multivault,
         abi: multivaultV2Abi,

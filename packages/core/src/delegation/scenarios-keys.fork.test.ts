@@ -255,7 +255,6 @@ describe.skipIf(!RPC)(
     let client: PublicClient;
     let anvil: ReturnType<typeof createTestClient>;
     let config: QuestVoteEnforcerConfig;
-    let deployBlock: bigint;
     let startBlock: bigint;
     let window: DelegationWindow & { kind: "scheduled" };
     let curveId: bigint;
@@ -399,7 +398,6 @@ describe.skipIf(!RPC)(
       client,
       keys,
       links,
-      fromBlock: deployBlock,
     });
 
     /** Runs `planSetup`'s steps as the app does, for `wallet` (a fresh one by default). */
@@ -706,7 +704,6 @@ describe.skipIf(!RPC)(
       if (deployment.kind !== "deployed")
         throw new Error(`No QuestVoteEnforcer on 13579: ${deployment.kind}`);
       config = deployment.config;
-      deployBlock = deployment.deployBlock;
       for (const quest of Object.values(QUESTS))
         await scheduleOnFork(client, anvil, {
           transport: transport(),
