@@ -8150,3 +8150,12 @@ source changes. No transaction was sent to any chain.
 - [ ] Nothing holds the formula from above (S-4), and the 150,000, the 60,000 and the 10,000 of
       the transaction's sum are still pinned by no case.
 - [ ] The other open items of the sections above stand.
+
+## The credit of the third term and of the posting gas (2026-12-31, spec ADRs 0200 and 0202)
+
+The section of the reviewer's pass of the third term says that `bb0c246a` is co-written with
+chenyiheng162-byte, as its trailer says. The third term was not their proposal: it is one of the
+alternatives of spec ADR 0190, taken up for findings N-10 and N-11. What chenyiheng162-byte found,
+in their first review of #111, is the gas of posting a transaction's data, which `8e06263c` adds
+(spec ADR 0202) under a trailer that names only Claude. The history stays as it is: the commit that
+writes this section carries their credit, and `CONTRIBUTORS.md` says the same. No code changes.
