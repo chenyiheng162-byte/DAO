@@ -9,8 +9,8 @@ vi.mock("@/lib/use-auth", () => ({
 
 type Props = Parameters<typeof AccountSetup>[0];
 
-// a browser with one step left, its key's
-const hook = (status: object = {}) =>
+// a browser with one step left, its key's, for a wallet with no manager link the app accepts
+const hook = (status: object = {}, state: object = {}) =>
   ({
     status: {
       kind: "read",
@@ -18,7 +18,7 @@ const hook = (status: object = {}) =>
         ready: false,
         blocked: null,
         popups: 2,
-        state: { budget: 1n },
+        state: { budget: 1n, managerLink: "missing", ...state },
         steps: [{ id: "create-key", by: "key" }],
       },
       ...status,
@@ -66,6 +66,47 @@ describe("AccountSetup", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "Your delegation account couldn’t be read: HTTP request failed. Refresh the page to retry.",
     );
+  });
+
+  it("says why it asks again when the wallet’s live manager link is one of an earlier version, and still offers the setup (ADR 0197)", () => {
+    render(
+      <AccountSetup
+        hook={hook()}
+        security={security({
+          data: {
+            recovery: { kind: "not-set-up" },
+            keys: [],
+            hasEarlierLink: true,
+          },
+        })}
+      />,
+    );
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Your manager link was signed for an earlier version of the app and no longer counts here. It stays live until you revoke everything: do that first, then set up again.",
+    );
+    expect(setUp()).toBeTruthy();
+  });
+
+  it("does not say so to a wallet whose own manager link counts, though an earlier one is live too", () => {
+    render(
+      <AccountSetup
+        hook={hook({}, { managerLink: "live" })}
+        security={security({
+          data: {
+            recovery: { kind: "healthy" },
+            keys: [],
+            hasEarlierLink: true,
+          },
+        })}
+      />,
+    );
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(setUp()).toBeTruthy();
+  });
+
+  it("says nothing of an earlier link to a wallet that has none", () => {
+    render(<AccountSetup hook={hook()} security={NEW} />);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("says why the voting account couldn’t be read", () => {

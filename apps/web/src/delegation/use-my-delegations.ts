@@ -24,7 +24,10 @@ import {
   type ManagerKey,
 } from "@intuition-box/core/delegation/manager-key";
 import { loadManagerKey } from "@intuition-box/core/delegation/manager-key-store";
-import type { DelegateLink } from "@intuition-box/core/delegation/manager-link";
+import {
+  requireReadableTerms,
+  type DelegateLink,
+} from "@intuition-box/core/delegation/manager-link";
 import {
   prepareManagerPublication,
   type ManagerPublication,
@@ -657,7 +660,20 @@ export function useMyDelegations() {
       if (own.kind === "invalid") throw new Error(own.reason);
       const ctx = await publishable();
       const side = await managerSide();
+      const voices = found?.voices ?? [];
+      const plan = planSave({
+        total,
+        rows,
+        current,
+        voices,
+        relays: found?.relays ?? [],
+        levels: ctx.config,
+      });
+      if (plan.kind === "invalid") throw new Error(plan.reason);
 
+      // before anything is sent or signed: a delegation and a relay have the layout of the link they stand on, so the enforcer reads all three or none (ADR 0195)
+      if (plan.sign.length + plan.signRelays.length > 0)
+        await requireReadableTerms(side.client, ctx.config, side.link);
       if (own.sign.length > 0) {
         const votingAccount = side.link.delegator;
         if ((await side.client.getBalance({ address: votingAccount })) === 0n) {
@@ -674,16 +690,6 @@ export function useMyDelegations() {
             );
         }
       }
-      const voices = found?.voices ?? [];
-      const plan = planSave({
-        total,
-        rows,
-        current,
-        voices,
-        relays: found?.relays ?? [],
-        levels: ctx.config,
-      });
-      if (plan.kind === "invalid") throw new Error(plan.reason);
       if (
         plan.revoke.length +
           plan.sign.length +
@@ -798,6 +804,9 @@ export function useMyDelegations() {
         throw new Error(skippedLine(plan.skipped[0]));
       const ctx = await publishable();
       const side = await managerSide();
+      // before a relay is signed, as a save asks (ADR 0195)
+      if (plan.sign.length > 0)
+        await requireReadableTerms(side.client, ctx.config, side.link);
       await requireFloat(side, plan.revoke.length);
       const voices = query.data?.kind === "found" ? query.data.voices : [];
       const hashes = await applyRelays(

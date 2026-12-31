@@ -56,6 +56,8 @@ import {
   parseEther,
   slice,
   toHex,
+  zeroAddress,
+  zeroHash,
   type Address,
   type Hex,
 } from "viem";
@@ -105,6 +107,7 @@ import {
   removeSignerCallData,
   type DelegationAccount,
 } from "../src/delegation/delegation-account";
+import { maxDepthFor } from "../src/delegation/delegation-domain";
 import {
   buildDelegation,
   buildRelay,
@@ -166,7 +169,7 @@ import {
 import { askPublisher, askUnpublish } from "../src/delegation/publisher-client";
 import {
   decodeEnforcerTerms,
-  encodeLinkedTerms,
+  encodeTreeTerms,
   readUsedFlags,
 } from "../src/delegation/quest-vote-enforcer";
 import {
@@ -2332,12 +2335,14 @@ async function main(): Promise<void> {
             isAddressEqual(c.enforcer, config.enforcer)
               ? {
                   ...c,
-                  terms: encodeLinkedTerms({
+                  terms: encodeTreeTerms({
                     wallet: max.wallet,
                     domainId: config.collectionId,
                     capPerQuest: 3n * VOTE,
-                    manager: "0x0000000000000000000000000000000000000000",
-                    delegateLink: `0x${"00".repeat(32)}`,
+                    manager: zeroAddress,
+                    delegateLink: zeroHash,
+                    maxDepth: maxDepthFor(config, config.collectionId),
+                    snapshotRoot: zeroHash,
                   }),
                 }
               : c,
@@ -3632,7 +3637,7 @@ async function main(): Promise<void> {
           caveats: [
             {
               ...honest.caveats[0],
-              terms: encodeLinkedTerms({ ...terms, wallet: zet.wallet }),
+              terms: encodeTreeTerms({ ...terms, wallet: zet.wallet }),
             },
           ],
         },

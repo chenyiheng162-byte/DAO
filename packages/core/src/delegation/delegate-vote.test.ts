@@ -29,14 +29,14 @@ import {
   type CarriedChain,
   type DelegateVoteInput,
 } from "./delegate-vote";
+import { maxDepthFor } from "./delegation-domain";
 import type { DelegationWindow } from "./delegation-window";
 import { buildDelegation, buildRelay } from "./delegations";
 import { FRAMEWORK } from "./framework";
 import { frameworkCaveats } from "./manager-link";
 import {
   ARGS_ABI,
-  encodeLinkedTerms,
-  encodeManagerLinkTerms,
+  encodeTreeTerms,
   type DomainPath,
   type QuestVoteEnforcerConfig,
 } from "./quest-vote-enforcer";
@@ -115,11 +115,14 @@ const managerLinkOf = (owner: Address): Delegation =>
       caveats: [
         {
           enforcer: CONFIG.enforcer,
-          terms: encodeManagerLinkTerms({
+          terms: encodeTreeTerms({
             wallet: owner,
             domainId: CONFIG.collectionId,
             capPerQuest: parseEther("100"),
             manager: dm(owner),
+            delegateLink: zeroHash,
+            maxDepth: maxDepthFor(CONFIG, CONFIG.collectionId),
+            snapshotRoot: zeroHash,
           }),
           args: "0x",
         },
@@ -897,11 +900,14 @@ describe('planDelegateVote: chains through delegation accounts (spec/plan/delega
       va(w),
       dm(w),
       ROOT,
-      encodeManagerLinkTerms({
+      encodeTreeTerms({
         wallet: w,
         domainId: CONFIG.collectionId,
         capPerQuest: cap,
         manager: dm(w),
+        delegateLink: zeroHash,
+        maxDepth: maxDepthFor(CONFIG, CONFIG.collectionId),
+        snapshotRoot: zeroHash,
       }),
       n,
     );
@@ -910,27 +916,37 @@ describe('planDelegateVote: chains through delegation accounts (spec/plan/delega
       caveats: [...root.caveats, ...frameworkCaveats(CONFIG, w)],
     };
   };
+  /** A delegation or a relay, at the depth the app signs on its domain unless one is given (ADR 0159). */
   const linked = (
     owner: Address,
     parent: Delegation,
     from: Address,
     to: Address,
     n: string,
-    over: { domainId?: Hex; cap?: bigint; delegateLink?: Hex } = {},
-  ) =>
-    link(
+    over: {
+      domainId?: Hex;
+      cap?: bigint;
+      delegateLink?: Hex;
+      maxDepth?: bigint;
+    } = {},
+  ) => {
+    const domainId = over.domainId ?? CONFIG.collectionId;
+    return link(
       dm(from),
       dm(to),
       getDelegationHashOffchain(parent),
-      encodeLinkedTerms({
+      encodeTreeTerms({
         wallet: owner,
-        domainId: over.domainId ?? CONFIG.collectionId,
+        domainId,
         capPerQuest: over.cap ?? parseEther("1"),
         manager: zeroAddress,
         delegateLink: over.delegateLink ?? zeroHash,
+        maxDepth: over.maxDepth ?? maxDepthFor(CONFIG, domainId),
+        snapshotRoot: zeroHash,
       }),
       n,
     );
+  };
 
   const mlA = managerLink(A);
   const mlC = managerLink(C, parseEther("5"), "22");
@@ -966,7 +982,7 @@ describe('planDelegateVote: chains through delegation accounts (spec/plan/delega
       [va(A), A],
       [va(D), D],
     ]);
-    // 160-byte terms: the delegation's cap binds A (1 under the manager link's 5), the relay's 0.5 and D's balance bind D
+    // the delegation's cap binds A (1 under the manager link's 5), the relay's 0.5 and D's balance bind D
     expect(plan.casts.map((c) => c.cap)).toEqual([
       parseEther("1"),
       parseEther("0.5"),
@@ -993,7 +1009,7 @@ describe('planDelegateVote: chains through delegation accounts (spec/plan/delega
     expect(flagged).not.toContain(hash(mlA));
   });
 
-  it("reads the domain of 160-byte terms: a quest-scoped delegation stays out of another quest", async () => {
+  it("reads the domain of a delegation's terms: a quest-scoped delegation stays out of another quest", async () => {
     const other = linked(A, mlA, A, C, "28", {
       domainId: OTHER_QUEST,
       delegateLink: cLink,
@@ -1023,16 +1039,19 @@ describe('planDelegateVote: chains through delegation accounts (spec/plan/delega
     const aOnDao = linked(A, mlA, A, C, "2a", {
       domainId: DAO,
       delegateLink: cLink,
+      maxDepth: maxDepthFor(WITH_DAO, DAO),
     });
     const dOnDao = linked(D, mlD, D, B, "2b", {
       domainId: DAO,
       cap: parseEther("2"),
+      maxDepth: maxDepthFor(WITH_DAO, DAO),
     });
     const relayed = (domainId: Hex, n: string) =>
       linked(D, dOnDao, B, C, n, {
         domainId,
         cap: parseEther("0.5"),
         delegateLink: cLink,
+        maxDepth: maxDepthFor(WITH_DAO, domainId),
       });
 
     it("casts a delegation on the DAO, on a deployment with the DAO level", async () => {
@@ -1070,20 +1089,60 @@ describe('planDelegateVote: chains through delegation accounts (spec/plan/delega
       ]);
     });
 
-    it("leaves a delegation on the DAO’s id out of domain on a deployment with no DAO level", async () => {
+    it("casts a delegation on the DAO’s id where the manifest names no DAO level: the path, read on the enforcer, decides", async () => {
       const plan = await planDelegateVote(
         chainReads(),
         input({ carried: [{ chain: [aOnDao, mlA], owner: A }] }),
       );
-      expect(plan.notCast).toEqual([
-        {
-          owner: A,
-          delegationHash: getDelegationHashOffchain(aOnDao),
-          reason: "out-of-domain",
-        },
-      ]);
-      expect(plan.call).toBeNull();
+      expect(plan.casts.map((c) => c.owner)).toEqual([A]);
+      expect(plan.notCast).toEqual([]);
     });
+
+    // one refused link reverts the whole call, the honest voices and the carrier's own vote with it
+    it.each([
+      ["every quest at depth 0", CONFIG.collectionId, 0n],
+      ["the DAO at depth 1", DAO, 1n],
+    ])(
+      "leaves out a delegation on %s, which stops above the quest, and casts the others (SessionTooDeep, ADR 0153)",
+      async (_label, domainId, maxDepth) => {
+        const [questVote] = aOnDao.caveats;
+        const shallow: Delegation = {
+          ...aOnDao,
+          caveats: [
+            {
+              ...questVote,
+              terms: encodeTreeTerms({
+                wallet: A,
+                domainId,
+                capPerQuest: parseEther("1"),
+                manager: zeroAddress,
+                delegateLink: cLink,
+                maxDepth,
+                snapshotRoot: zeroHash,
+              }),
+            },
+          ],
+        };
+        const plan = await planDelegateVote(
+          chainReads(),
+          input({
+            config: WITH_DAO,
+            carried: [
+              { chain: [shallow, mlA], owner: A },
+              { chain: [relayed(DAO, "2f"), dOnDao, mlD], owner: D },
+            ],
+          }),
+        );
+        expect(plan.casts.map((c) => c.owner)).toEqual([D]);
+        expect(plan.notCast).toEqual([
+          {
+            owner: A,
+            delegationHash: getDelegationHashOffchain(shallow),
+            reason: "out-of-domain",
+          },
+        ]);
+      },
+    );
 
     it("refuses any other domain, whatever triple links it to the quest or the DAO (ADR 0031)", async () => {
       const topic = linked(A, mlA, A, C, "2e", {

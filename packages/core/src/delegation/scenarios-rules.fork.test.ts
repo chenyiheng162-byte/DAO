@@ -36,6 +36,8 @@ import {
   parseAbi,
   parseEther,
   slice,
+  zeroAddress,
+  zeroHash,
   type Address,
   type Hex,
   type PrivateKeyAccount,
@@ -65,6 +67,7 @@ import {
 } from "./delegate-vote";
 import { readRedemptions, signalCast } from "./delegated-votes";
 import type { DelegationAccount } from "./delegation-account";
+import { maxDepthFor } from "./delegation-domain";
 import {
   readDelegationWindow,
   type DelegationWindow,
@@ -86,7 +89,7 @@ import {
 } from "./manager-link";
 import { castOwnVote, planOwnVote, type OwnVoteEntry } from "./own-vote";
 import {
-  encodeLinkedTerms,
+  encodeTreeTerms,
   readEntryWitness,
   readUsedFlags,
   type QuestVoteEnforcerConfig,
@@ -843,13 +846,14 @@ describe.skipIf(!RPC)(
             c.enforcer.toLowerCase() === config.enforcer.toLowerCase()
               ? {
                   ...c,
-                  terms: encodeLinkedTerms({
+                  terms: encodeTreeTerms({
                     wallet: max.address,
                     domainId: config.collectionId,
                     capPerQuest: DELEGATION_CAP,
-                    manager: "0x0000000000000000000000000000000000000000",
-                    delegateLink:
-                      "0x0000000000000000000000000000000000000000000000000000000000000000",
+                    manager: zeroAddress,
+                    delegateLink: zeroHash,
+                    maxDepth: maxDepthFor(config, config.collectionId),
+                    snapshotRoot: zeroHash,
                   }),
                 }
               : c,

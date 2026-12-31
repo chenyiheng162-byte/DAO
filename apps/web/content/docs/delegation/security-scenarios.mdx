@@ -16,6 +16,7 @@ Each scenario says what your profile shows, what you press, what changes on chai
 | Delegation account | Manager link revoked                                           | "Revoke everything", then set up again                                    | Tested (D2, D3)                   | To test                                                     |
 | Delegation account | Taken over: the wallet no longer signs for it                  | "Revoke everything"                                                       | Tested (D7)                       | To test; the move to a new delegation account has no screen |
 | Delegation account | Two live manager links                                         | "Revoke everything", then set up again                                    | Tested (D8)                       | To test                                                     |
+| Delegation account | A manager link signed for an earlier version of the app        | "Revoke everything", then set up again                                    | To test                           | To test                                                     |
 | Wallet             | Lost                                                           | Nothing in the app                                                        | Not tested                        | Not tested                                                  |
 | Wallet             | Stolen                                                         | Nothing in the app                                                        | Not tested                        | Not tested                                                  |
 | Voting account     | A key spends the budget                                        | "Withdraw", then answer the key                                           | Tested (stress test, C7, C9, E2)  | To test                                                     |
@@ -156,6 +157,12 @@ A copied browser key removed your wallet from the delegation account's signers. 
 The setup stops: "Two live manager links name your wallet. Revoke everything, then set up again." "Revoke everything" disables each live link.
 
 **Status:** tested on 13579: the setup blocked, and the follow acted on nothing (D8).
+
+### A manager link signed for an earlier version of the app
+
+The app no longer accepts it, so your account reads as not set up, and the setup says: "Your manager link was signed for an earlier version of the app and no longer counts here. It stays live until you revoke everything: do that first, then set up again." Until you revoke it, the delegations you signed under it still count wherever that version of the contract runs. While such a link is live, the delegation account card says so in its warning color and offers "Revoke everything", which disables every live manager link your wallet signed, with one wallet signature and one transaction for each.
+
+**Status:** not tested on 13579. **Test:** a test wallet whose manager link was signed for the earlier version, as most of 13579's test wallets are.
 
 ## Wallet
 

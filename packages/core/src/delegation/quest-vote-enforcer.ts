@@ -8,6 +8,7 @@ import {
   isHex,
   parseAbi,
   size,
+  sliceHex,
   stringToHex,
   zeroAddress,
   zeroHash,
@@ -192,132 +193,128 @@ export function questVoteEnforcerDeployment(
   };
 }
 
-/** The signed terms: the owner's wallet, the domain atom, the cap per quest in wei (ADR 0005). */
+/** What a delegation or a relay chooses: the owner's wallet, the domain atom, the cap per quest in wei (ADR 0005). */
 export type QuestVoteTerms = {
   wallet: Address;
   domainId: Hex;
   capPerQuest: bigint;
 };
 
-/** A manager link's terms: the owner's delegation account added (ADR 0033). */
+/** What a manager link names: the owner's delegation account added (ADR 0033). */
 export type ManagerLinkTerms = QuestVoteTerms & { manager: Address };
 
 /**
- * Terms naming the delegate's manager link (ADR 0039): `manager` is zero on a
- * delegation or a relay, `delegateLink` zero checks nothing.
+ * How many levels below its domain a link reaches, and the snapshot root,
+ * zero for the live tree (ADRs 0151, 0153).
  */
-export type LinkedTerms = QuestVoteTerms & {
-  manager: Address;
+type DepthAndRoot = { maxDepth: bigint; snapshotRoot: Hex };
+
+/**
+ * Every field of `QuestVoteEnforcer.Terms`: the 224 bytes a link signs and
+ * the enforcer reads (ADRs 0168, 0186). `manager` is zero on a delegation or
+ * a relay; `delegateLink` names the delegate's manager link, and zero checks
+ * nothing (ADR 0039).
+ */
+export type TreeTerms = ManagerLinkTerms & {
   delegateLink: Hex;
-};
+} & DepthAndRoot;
 
-/** The terms of any Quest link, by the layout `QuestVoteEnforcer.getTermsInfo` reads. */
+/**
+ * The terms of a Quest link, as `QuestVoteEnforcer.getTermsInfo` reads them:
+ * a manager link when they name a manager and no delegate link, linked terms
+ * otherwise (ADR 0162).
+ */
 export type EnforcerTerms =
-  | ({ kind: "delegation" } & QuestVoteTerms)
-  | ({ kind: "manager-link" } & ManagerLinkTerms)
-  | ({ kind: "linked" } & LinkedTerms);
+  | ({ kind: "manager-link" } & ManagerLinkTerms & DepthAndRoot)
+  | ({ kind: "linked" } & TreeTerms);
 
-const TERMS_ABI = [
+const TREE_TERMS_ABI = [
   { type: "address" },
   { type: "bytes32" },
   { type: "uint256" },
+  { type: "address" },
+  { type: "bytes32" },
+  { type: "uint256" },
+  { type: "bytes32" },
 ] as const;
-const MANAGER_TERMS_ABI = [...TERMS_ABI, { type: "address" }] as const;
-const LINKED_TERMS_ABI = [...MANAGER_TERMS_ABI, { type: "bytes32" }] as const;
 
-/** `QuestVoteEnforcer.TERMS_LENGTH`: a delegation's or a relay's terms. */
-export const TERMS_LENGTH = 96;
-/** `QuestVoteEnforcer.MANAGER_TERMS_LENGTH`: a manager link's terms (ADR 0033). */
-export const MANAGER_TERMS_LENGTH = 128;
-/** `QuestVoteEnforcer.LINKED_TERMS_LENGTH`: terms naming the delegate's manager link (ADR 0039). Any other length reverts `InvalidTermsLength`. */
-export const LINKED_TERMS_LENGTH = 160;
+/**
+ * `QuestVoteEnforcer.TREE_TERMS_LENGTH`: every field, the only terms the app
+ * signs and the enforcer reads (ADRs 0168, 0186). Any other length reverts
+ * `InvalidTermsLength`.
+ */
+export const TREE_TERMS_LENGTH = 224;
 
-export function encodeQuestVoteTerms({
-  wallet,
-  domainId,
-  capPerQuest,
-}: QuestVoteTerms): Hex {
-  return encodeAbiParameters(TERMS_ABI, [wallet, domainId, capPerQuest]);
+const WORD = 32;
+/** The words of the terms that hold an address: `wallet` (word 0) and `manager` (word 3). */
+const ADDRESS_WORDS = [0, 3];
+
+/**
+ * Whether every address word of `terms` has zero upper 12 bytes. Solidity's
+ * `abi.decode` reverts on a word that has others, where viem reads the
+ * address in its lower 20 bytes.
+ */
+export function hasCanonicalAddresses(terms: Hex): boolean {
+  return ADDRESS_WORDS.every(
+    (word) => BigInt(sliceHex(terms, word * WORD, word * WORD + 12)) === 0n,
+  );
 }
 
-/** A manager link's 128-byte terms; a zero manager would revert `ZeroAddress`, so it is a programming error here. */
-export function encodeManagerLinkTerms({
-  wallet,
-  domainId,
-  capPerQuest,
-  manager,
-}: ManagerLinkTerms): Hex {
-  if (isAddressEqual(manager, zeroAddress))
-    throw new Error("A manager link names the owner’s delegation account");
-  return encodeAbiParameters(MANAGER_TERMS_ABI, [
-    wallet,
-    domainId,
-    capPerQuest,
-    manager,
-  ]);
-}
-
-/** The 160-byte terms naming the delegate's manager link (ADR 0039). */
-export function encodeLinkedTerms({
+/**
+ * The 224-byte terms of a link (ADRs 0151, 0153), the only ones the app signs
+ * (ADR 0168). A depth past `MAX_PATH_HOPS` would revert `InvalidMaxDepth` on
+ * every vote, so it is a programming error here.
+ */
+export function encodeTreeTerms({
   wallet,
   domainId,
   capPerQuest,
   manager,
   delegateLink,
-}: LinkedTerms): Hex {
-  return encodeAbiParameters(LINKED_TERMS_ABI, [
+  maxDepth,
+  snapshotRoot,
+}: TreeTerms): Hex {
+  if (maxDepth < 0n || maxDepth > BigInt(MAX_PATH_HOPS))
+    throw new Error(`A link’s depth is 0 to ${MAX_PATH_HOPS}, not ${maxDepth}`);
+  return encodeAbiParameters(TREE_TERMS_ABI, [
     wallet,
     domainId,
     capPerQuest,
     manager,
     delegateLink,
+    maxDepth,
+    snapshotRoot,
   ]);
 }
 
 /**
- * The terms of any Quest link, as `QuestVoteEnforcer.getTermsInfo` reads them,
- * or null where it reverts: a length other than 96, 128 or 160 bytes, or a
- * 128-byte manager link naming a zero manager.
+ * The terms of a Quest link, as `QuestVoteEnforcer.getTermsInfo` reads them,
+ * or null where it reverts (ADR 0196): a length other than 224 bytes, an
+ * address word with stray upper bytes, or a depth past `MAX_PATH_HOPS`.
  */
 export function decodeEnforcerTerms(terms: Hex): EnforcerTerms | null {
-  if (!isHex(terms)) return null;
-  switch (size(terms)) {
-    case TERMS_LENGTH: {
-      const [wallet, domainId, capPerQuest] = decodeAbiParameters(
-        TERMS_ABI,
-        terms,
-      );
-      return { kind: "delegation", wallet, domainId, capPerQuest };
-    }
-    case MANAGER_TERMS_LENGTH: {
-      const [wallet, domainId, capPerQuest, manager] = decodeAbiParameters(
-        MANAGER_TERMS_ABI,
-        terms,
-      );
-      if (isAddressEqual(manager, zeroAddress)) return null;
-      return { kind: "manager-link", wallet, domainId, capPerQuest, manager };
-    }
-    case LINKED_TERMS_LENGTH: {
-      const [wallet, domainId, capPerQuest, manager, delegateLink] =
-        decodeAbiParameters(LINKED_TERMS_ABI, terms);
-      return {
-        kind: "linked",
-        wallet,
-        domainId,
-        capPerQuest,
-        manager,
-        delegateLink,
-      };
-    }
-    default:
-      return null;
-  }
+  if (!isHex(terms) || size(terms) !== TREE_TERMS_LENGTH) return null;
+  if (!hasCanonicalAddresses(terms)) return null;
+  const [
+    wallet,
+    domainId,
+    capPerQuest,
+    manager,
+    delegateLink,
+    maxDepth,
+    snapshotRoot,
+  ] = decodeAbiParameters(TREE_TERMS_ABI, terms);
+  if (maxDepth > BigInt(MAX_PATH_HOPS)) return null;
+  const fields = { wallet, domainId, capPerQuest, manager };
+  return !isAddressEqual(manager, zeroAddress) && delegateLink === zeroHash
+    ? { kind: "manager-link", ...fields, maxDepth, snapshotRoot }
+    : { kind: "linked", ...fields, delegateLink, maxDepth, snapshotRoot };
 }
 
 /** The `QuestVoteEnforcer` caveat with these terms; args are set at redemption. */
 export function questVoteCaveat(
   config: QuestVoteEnforcerConfig,
-  terms: QuestVoteTerms,
+  terms: TreeTerms,
 ): Caveat {
   if (isAddressEqual(terms.wallet, zeroAddress))
     throw new Error("A Quest delegation names its owner’s wallet");
@@ -325,7 +322,7 @@ export function questVoteCaveat(
     throw new Error("A Quest delegation names a domain atom");
   return {
     enforcer: config.enforcer,
-    terms: encodeQuestVoteTerms(terms),
+    terms: encodeTreeTerms(terms),
     args: "0x",
   };
 }
@@ -455,6 +452,7 @@ export const questVoteEnforcerAbi = parseAbi([
   "function isUsed(address delegationManager, bytes32 delegationHash, bytes32 questId) view returns (bool)",
   "function votingAccountOf(address wallet) pure returns (address)",
   "function votingAccountInitCode(address wallet) pure returns (bytes)",
+  "function getTermsInfo(bytes terms) pure returns ((address wallet, bytes32 domainId, uint256 capPerSession, address manager, bytes32 delegateLink, uint256 maxDepth, bytes32 snapshotRoot))",
   "event DelegationUsed(address indexed delegationManager, bytes32 indexed delegationHash, bytes32 indexed questId, address wallet, address redeemer)",
   "event AdminSet(address indexed admin, bool listed)",
 ]);

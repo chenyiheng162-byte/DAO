@@ -107,7 +107,7 @@ export type VotesPlan = {
   quest: QuestVoteArgs;
 };
 
-/** The `QuestVoteEnforcer` terms a link signs, any layout (96, 128 or 160 bytes); null when it carries none that decode. */
+/** The `QuestVoteEnforcer` terms a link signs; null when it carries none the enforcer reads (ADR 0196). */
 export function linkTerms(
   link: Delegation,
   config: QuestVoteEnforcerConfig,

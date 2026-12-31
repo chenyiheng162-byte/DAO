@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react";
+import { useEffect, useId, useRef, type ReactNode } from "react";
 
 import { AccountAvatar } from "@intuition-box/ui/account-avatar";
 import { Badge } from "@waveso/ui/badge";
@@ -128,10 +128,17 @@ export function AccountCard({
 }: AccountCardProps) {
   const titleId = useId();
   const frame = usePoint<HTMLElement>(onPoint);
+  // the modal closed and the button that opened it went with what it managed: focus goes to the card
+  const hasButton = !loading && !!(action ?? children);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !open && !hasButton) frame.current?.focus();
+    wasOpen.current = !!open;
+  }, [open, hasButton, frame]);
   return (
     <section
       id={id}
-      tabIndex={id ? -1 : undefined}
+      tabIndex={id || !hasButton ? -1 : undefined}
       aria-labelledby={titleId}
       aria-busy={loading || undefined}
       data-emphasis={emphasis}

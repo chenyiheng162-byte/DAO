@@ -53,7 +53,7 @@ Holds only as long as people use the app as intended.
 | The delegation framework                        | Revoked delegations and their relays                                                              |
 | The Quest contract and the delegation framework | "Revoke everything"                                                                               |
 
-The window's two offsets are fixed and the same on every network. The dates are those an admin set on Intuition. The Quest contract cannot be upgraded. Its owner keeps the list of admins whose quest dates it accepts. See [how it works](/docs/how-it-works).
+The window's two offsets are set at deployment and the same on every network. The dates are those an admin set on Intuition. The Quest contract can be upgraded, only through a Timelock the DAO's Safe controls: once the Safe raises the Timelock's delay to 7 days, an upgrade is visible 7 days before it runs. Whatever the version, your manager link only lets a chain deposit on the vault for your wallet. The Safe can also pause the contract, which stops every vote through it at once. Its owner, the Safe, keeps the list of admins whose dates and domain links it accepts. See [how it works](/docs/how-it-works).
 
 </Accordion>
 </Accordions>

@@ -22,6 +22,7 @@ import {
 import { loadManagerKey } from "@intuition-box/core/delegation/manager-key-store";
 import {
   buildManagerLink,
+  requireReadableTerms,
   signManagerLink,
 } from "@intuition-box/core/delegation/manager-link";
 import {
@@ -285,11 +286,8 @@ export function useAccountSetup() {
     async ({ amounts }: SetupInput, onProgress?: SetupProgress) => {
       const { wallet: owner, walletClient } = await ready();
       const ctx = await context();
-      const plan = planSetup(
-        await readSetupState(ctx, owner),
-        DEFAULT_SETUP_OPTIONS,
-        amounts,
-      );
+      const before = await readSetupState(ctx, owner);
+      const plan = planSetup(before, DEFAULT_SETUP_OPTIONS, amounts);
       if (plan.kind === "blocked") {
         throw new Error(
           plan.reason === "manager-taken-over"
@@ -301,6 +299,18 @@ export function useAccountSetup() {
         plan,
         await loadKeptManagerLink(DELEGATION_CHAIN_ID, owner, keys),
       );
+      // before the first step, whatever it sends or signs: the enforcer reads the terms the wallet signs (ADR 0195)
+      if (steps.length > 0)
+        await requireReadableTerms(
+          ctx.client,
+          ctx.config,
+          await buildManagerLink({
+            config: ctx.config,
+            wallet: owner,
+            capPerQuest: MANAGER_LINK_CAP,
+            manager: before.manager,
+          }),
+        );
       let signedOp: PackedUserOp | null = null;
       let current: SetupSequenceStepId | null = null;
       const on = (id: SetupSequenceStepId): TxProgress => ({

@@ -17,6 +17,7 @@ import { indexedDbKeyStorage } from "@intuition-box/core/delegation/manager-key-
 import { keptLinkReader } from "@intuition-box/core/delegation/manager-link-store";
 import { resolveDelegatesTo } from "@intuition-box/core/delegation/publication";
 import {
+  everyManagerLinkReader,
   managerLinkReader,
   type PublishedContext,
 } from "@intuition-box/core/delegation/published-delegations";
@@ -128,22 +129,44 @@ export function useDelegationEnv() {
     };
   }, [client, deployment]);
 
+  /** The published manager links `read` gives, plus the one this browser keeps until the indexer serves it (ADR 0071). */
+  const withKeptLink = useCallback(
+    async (
+      read: (ctx: PublishedContext) => ManagerLinkReader,
+    ): Promise<ManagerLinkReader> => {
+      const reads = await published();
+      const indexed: ManagerLinkReader =
+        reads.kind === "found"
+          ? read(reads.ctx)
+          : { managerLinksOf: async () => [] };
+      return keptLinkReader(indexed, {
+        chainId: DELEGATION_CHAIN_ID,
+        storage: keys,
+      });
+    },
+    [published, keys],
+  );
+
   /**
    * A wallet's manager links as `activeManager` reads them: those published
-   * under `has delegation account` (ADR 0053), plus the one this browser keeps
-   * until the indexer serves it (ADR 0071).
+   * under `has delegation account` that the app accepts (ADR 0053), plus the
+   * one this browser keeps.
    */
-  const managerLinks = useCallback(async (): Promise<ManagerLinkReader> => {
-    const reads = await published();
-    const indexed: ManagerLinkReader =
-      reads.kind === "found"
-        ? managerLinkReader(reads.ctx)
-        : { managerLinksOf: async () => [] };
-    return keptLinkReader(indexed, {
-      chainId: DELEGATION_CHAIN_ID,
-      storage: keys,
-    });
-  }, [published, keys]);
+  const managerLinks = useCallback(
+    () => withKeptLink(managerLinkReader),
+    [withKeptLink],
+  );
+
+  /**
+   * Every manager link of a wallet, as "revoke everything" looks through
+   * them (ADR 0197): those published whatever their terms, so one signed for
+   * an earlier version of the app is among them, plus the one this browser
+   * keeps.
+   */
+  const everyManagerLink = useCallback(
+    () => withKeptLink(everyManagerLinkReader),
+    [withKeptLink],
+  );
 
   /**
    * Re-authorizes the site and moves the wallet to the Intuition chain, as
@@ -273,6 +296,7 @@ export function useDelegationEnv() {
     keys,
     published,
     managerLinks,
+    everyManagerLink,
     ready,
     send,
     runAccountOp,
