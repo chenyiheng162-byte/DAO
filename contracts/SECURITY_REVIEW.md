@@ -8159,3 +8159,13 @@ alternatives of spec ADR 0190, taken up for findings N-10 and N-11. What chenyih
 in their first review of #111, is the gas of posting a transaction's data, which `8e06263c` adds
 (spec ADR 0202) under a trailer that names only Claude. The history stays as it is: the commit that
 writes this section carries their credit, and `CONTRIBUTORS.md` says the same. No code changes.
+
+## Two names of the review of the deploy script's check that the repository does not hold (2026-12-31, spec ADRs 0198 and 0199)
+
+The section "After the task-verifier's pass of the change above: the ADRs' numbers, and four
+corrections" and the reviewer's pass of the deploy script's check of distinct term ids, both of
+2026-12-30, name the commit a `contract-reviewer` pass started on and a backup ref of
+`feat/graph-domains` from before ADRs 0194 and 0195 were renumbered 0198 and 0199. Both were local
+and neither was pushed. That commit is `f2c5335d` with the ADRs' old numbers: from one to the other,
+`git diff` changes 19 lines, and each only by those numbers, as the reviewer's pass checked and as
+this section checked again. Read `f2c5335d` where they are named. No code changes.
