@@ -65,6 +65,7 @@ contract QuestVoteEnforcerUpgradeTest is Test {
     bytes32 internal collection = keccak256("Intuition.box Quest");
     bytes32 internal bestOf = keccak256("best of");
     bytes32 internal subdomainOf = keccak256("is subdomain of");
+    bytes32 internal isDomainOf = keccak256("is domain of");
     bytes32 internal startsOn = keccak256("starts_on");
     bytes32 internal endsOn = keccak256("ends_on");
     bytes32 internal quest = keccak256("quest fixture");
@@ -75,7 +76,14 @@ contract QuestVoteEnforcerUpgradeTest is Test {
         vault = new MockMultiVault();
         vault.setTermCreated(dao, true);
         vault.setTermCreated(collection, true);
-        vault.setTermCreated(vault.calculateTripleId(quest, subdomainOf, collection), true);
+        vault.setTermCreated(isDomainOf, true);
+        vault.setTermCreated(bestOf, true);
+        vault.setTermCreated(subdomainOf, true);
+        vault.setTermCreated(startsOn, true);
+        vault.setTermCreated(endsOn, true);
+        // The quest's path to the DAO, both links held by the admin (spec ADRs 0150, 0154).
+        _hold(vault.calculateTripleId(quest, subdomainOf, collection));
+        _hold(vault.calculateTripleId(collection, isDomainOf, dao));
         entryTriple = vault.calculateTripleId(entry, bestOf, quest);
         _date(startsOn, START);
         _date(endsOn, END);
@@ -103,11 +111,19 @@ contract QuestVoteEnforcerUpgradeTest is Test {
             collectionId: collection,
             bestOfId: bestOf,
             subdomainOfId: subdomainOf,
+            isDomainOfId: isDomainOf,
             startsOnId: startsOn,
             endsOnId: endsOn,
             delegateOpens: OPENS,
             delegateCloses: CLOSES
         });
+    }
+
+    /// A link of the tree, created as a positive triple and held by the admin on the default curve.
+    function _hold(bytes32 link) internal {
+        vault.setTermCreated(link, true);
+        vault.setVaultType(link, 1);
+        vault.setShares(admin, link, CURVE_ID, 1);
     }
 
     /// `(quest, predicate, "<timestamp>")`, created and held by the admin on the default curve.
@@ -120,15 +136,25 @@ contract QuestVoteEnforcerUpgradeTest is Test {
         vault.setShares(admin, triple, CURVE_ID, 1);
     }
 
+    /// The args of a vote on `quest`, with its path up to the DAO, each hop the admin's (spec ADR 0154).
     function _args() internal view returns (bytes memory) {
         bytes32[] memory entries = new bytes32[](1);
         entries[0] = entry;
+        bytes32[] memory path = new bytes32[](2);
+        path[0] = collection;
+        path[1] = dao;
+        address[] memory hopAdmins = new address[](2);
+        hopAdmins[0] = admin;
+        hopAdmins[1] = admin;
         return abi.encode(
             QuestVoteEnforcer.Args({
-                questId: quest,
+                sessionId: quest,
                 entryIds: entries,
                 startsOn: QuestVoteEnforcer.ScheduleWitness({timestamp: bytes(vm.toString(START)), admin: admin}),
-                endsOn: QuestVoteEnforcer.ScheduleWitness({timestamp: bytes(vm.toString(END)), admin: admin})
+                endsOn: QuestVoteEnforcer.ScheduleWitness({timestamp: bytes(vm.toString(END)), admin: admin}),
+                path: path,
+                hopAdmins: hopAdmins,
+                proofs: new bytes32[][](0)
             })
         );
     }
@@ -137,18 +163,18 @@ contract QuestVoteEnforcerUpgradeTest is Test {
         return abi.encodePacked(target, STAKE, abi.encodeCall(IMultiVault.deposit, (wallet, entryTriple, CURVE_ID, 0)));
     }
 
+    /// A delegation's terms on the collection, in the only layout the enforcer reads, at depth 5
+    /// (spec ADR 0186).
+    function _terms() internal view returns (bytes memory) {
+        return abi.encode(wallet, collection, CAP, address(0), bytes32(0), uint256(5), bytes32(0));
+    }
+
     /// A delegate's vote on `quest` under the collection delegation `hash`, run on `target` as the
     /// DelegationManager runs it.
     function _voteOn(QuestVoteEnforcer target, bytes32 hash) internal {
         vm.prank(manager);
         target.beforeHook(
-            abi.encode(wallet, collection, CAP),
-            _args(),
-            ModeLib.encodeSimpleSingle(),
-            _deposit(address(vault)),
-            hash,
-            address(0),
-            delegate
+            _terms(), _args(), ModeLib.encodeSimpleSingle(), _deposit(address(vault)), hash, address(0), delegate
         );
     }
 
@@ -464,7 +490,7 @@ contract QuestVoteEnforcerUpgradeTest is Test {
         vm.expectRevert(abi.encodeWithSelector(QuestVoteEnforcer.NotDelegationManager.selector, caller));
         vm.prank(caller);
         implementation.beforeHook(
-            abi.encode(wallet, collection, CAP), _args(), ModeLib.encodeSimpleSingle(), _deposit(target), HASH, address(0), delegate
+            _terms(), _args(), ModeLib.encodeSimpleSingle(), _deposit(target), HASH, address(0), delegate
         );
     }
 
@@ -476,6 +502,6 @@ contract QuestVoteEnforcerUpgradeTest is Test {
         bytes memory args = _args();
         vm.expectRevert(abi.encodeWithSelector(QuestVoteEnforcer.NotDelegationManager.selector, manager));
         vm.prank(manager);
-        implementation.beforeHook(abi.encode(wallet, collection, CAP), args, mode, exec, HASH, address(0), delegate);
+        implementation.beforeHook(_terms(), args, mode, exec, HASH, address(0), delegate);
     }
 }

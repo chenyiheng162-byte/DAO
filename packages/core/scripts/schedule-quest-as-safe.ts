@@ -1,10 +1,14 @@
 /**
  * Prepares the batch with which the DAO's Safe, the enforcer's only admin
  * (ADR 0139), schedules a quest (ADRs 0002, 0011, 0134): the timestamp atoms
- * and schedule triples its dates need, the quest's claim
- * `(quest, is subdomain of, Intuition.box Quest)` when it is missing, the
- * vault's minimum FOR deposit on both schedule triples for the Safe, and the
- * redemption of the Safe's earlier schedule of the quest, so that one stays.
+ * and schedule triples its dates need, each link of the quest's path nobody
+ * created, the vault's minimum FOR deposit for the Safe on both schedule
+ * triples and on each link of the path the Safe holds none of, since the
+ * enforcer on the domain tree refuses a link no listed admin holds (ADRs
+ * 0154, 0189), and the redemption of the Safe's earlier schedule of the
+ * quest, so that one stays. The path is the quest's claim
+ * `(quest, is subdomain of, Intuition.box Quest)`, then
+ * `(Intuition.box Quest, is domain of, DAO)` on an enforcer that reads it.
  *
  *   cd packages/core && bun scripts/schedule-quest-as-safe.ts --chain 1155|13579
  *     --enforcer address --safe address --quest id --start YYYY-MM-DD
@@ -13,7 +17,9 @@
  * Every id comes from the deployed enforcer's getters, so the batch schedules
  * what the enforcer reads. The script stops unless the enforcer runs against
  * the network's MultiVault, lists the Safe as an admin, and the quest is a
- * proposal of its collection, `(quest, best of, Intuition.box Quest)`. The
+ * proposal of its collection, `(quest, best of, Intuition.box Quest)`. It
+ * also stops while the Safe lets another account deposit or redeem for it on
+ * the MultiVault, since that account schedules in its name (ADR 0198). The
  * Safe's earlier schedule comes from the indexer and is checked on chain;
  * other admins' schedules are not looked for, since the Safe is the only one.
  * The quest's reward is not part of the batch: the enforcer does not read it.
@@ -22,8 +28,8 @@
  * Transaction Builder's format; it sends nothing. With `--simulate` and the
  * `--rpc` of a local anvil fork, it first runs the calls from the Safe's
  * address, then reads the schedule as the enforcer reads it: both dates held
- * by the Safe on the default curve, the claim created, the earlier schedule
- * redeemed.
+ * by the Safe on the default curve, every link of the path created and held
+ * by the Safe, the earlier schedule redeemed. It fails if one is not.
  */
 import { writeFileSync } from "node:fs";
 import {
@@ -41,13 +47,18 @@ import {
 import { readDelegationWindow } from "../src/delegation/delegation-window";
 import { safeBatchFile } from "../src/delegation/enforcer-graph";
 import { questVoteEnforcerAbi } from "../src/delegation/quest-vote-enforcer";
+import { approvalLabel, readApprovals } from "../src/delegation/voting-account";
 import { multivaultV2Abi } from "../src/intuition/abi";
 import { gqlRequest } from "../src/intuition/graphql";
 import {
   INTUITION_NETWORKS,
   setNetworkResolver,
 } from "../src/intuition/network";
-import { safeScheduleCalls } from "../src/quests/safe-schedule";
+import { readDaoLink } from "../src/quests/dao-link";
+import {
+  foreignApprovals,
+  safeScheduleCalls,
+} from "../src/quests/safe-schedule";
 import {
   findHeldScheduleTriples,
   planDateSchedule,
@@ -170,6 +181,42 @@ if (!isSafeListed)
     `the enforcer does not list the Safe ${SAFE} as an admin: its schedule would not count`,
   );
 
+// The enforcer reads what an admin holds as the admin's decision, whoever
+// deposited it (ADR 0198).
+const [approvals, safeVotingAccount] = await Promise.all([
+  readApprovals(client, { receiver: SAFE, multivault: MV }),
+  client.readContract({
+    ...enforcer,
+    functionName: "votingAccountOf",
+    args: [SAFE],
+  }),
+]).catch((error: unknown) =>
+  fail(
+    `could not read the Safe's approvals on the MultiVault: ${messageOf(error)}`,
+  ),
+);
+const foreign = foreignApprovals(approvals, safeVotingAccount);
+if (foreign.length)
+  fail(
+    `the Safe ${SAFE} lets ${foreign
+      .map(
+        ({ sender, approvalType }) =>
+          `${sender} (${approvalLabel(approvalType)})`,
+      )
+      .join(
+        ", ",
+      )} act for it on the MultiVault: an account that may deposit for the Safe may have scheduled or filed in its name, and one that may redeem for it may have withdrawn its schedule. The Safe takes each approval back with approve(account, 0), checks what it holds, then this script runs again`,
+  );
+const takenBack = approvals.filter(({ approvalType }) => approvalType === 0);
+if (takenBack.length)
+  console.log(
+    `note: the Safe approved ${takenBack
+      .map(({ sender }) => sender)
+      .join(
+        ", ",
+      )} on the MultiVault earlier and took it back; what was deposited for it then is still held`,
+  );
+
 const vault = { address: MV, abi: multivaultV2Abi } as const;
 const tripleIdOf = (subject: Hex, predicate: Hex, object: Hex) =>
   client.readContract({
@@ -234,6 +281,20 @@ const redeemShares = await Promise.all(
     }),
   })),
 );
+const [isClaimCreated, claimShares, daoLink] = await Promise.all([
+  isCreated(claimId),
+  sharesOf(claimId),
+  readDaoLink(client, {
+    enforcer: ENFORCER,
+    multivault: MV,
+    daoId,
+    collectionId,
+    safe: SAFE,
+    curveId,
+  }).catch((error: unknown) =>
+    fail(`the link from the quests to the DAO: ${messageOf(error)}`),
+  ),
+]);
 const calls = safeScheduleCalls({
   multivault: MV,
   safe: SAFE,
@@ -245,10 +306,29 @@ const calls = safeScheduleCalls({
   atomCost,
   tripleCost,
   redeemShares,
-  claim: (await isCreated(claimId))
-    ? null
-    : { id: claimId, subdomainOfId, collectionId },
+  claim: {
+    id: claimId,
+    subdomainOfId,
+    collectionId,
+    status: !isClaimCreated ? "missing" : claimShares > 0n ? "held" : "created",
+  },
+  daoLink:
+    daoLink.kind === "not-read"
+      ? undefined
+      : {
+          id: daoLink.id,
+          isDomainOfId: daoLink.isDomainOfId,
+          daoId,
+          status: daoLink.kind,
+        },
 });
+/** The links the Safe must hold once the batch has run, as the batch's lines name them. */
+const path = [
+  { id: claimId, label: "(quest, is subdomain of, Intuition.box Quest)" },
+  ...(daoLink.kind === "not-read"
+    ? []
+    : [{ id: daoLink.id, label: "(Intuition.box Quest, is domain of, DAO)" }]),
+];
 const total = calls.reduce((sum, { value }) => sum + value, 0n);
 
 // ------------------------------------------------------------------ the report
@@ -343,11 +423,17 @@ async function simulate() {
       fail(
         `after the batch on the fork, the Safe still holds shares on the earlier schedule triple ${id}`,
       );
-  if (!(await isCreated(claimId)))
-    fail(
-      "after the batch on the fork, the quest has no (quest, is subdomain of, Intuition.box Quest) claim",
-    );
+  for (const { id, label } of path) {
+    if (!(await isCreated(id)))
+      fail(
+        `after the batch on the fork, nobody created the link ${label} ${id}: the enforcer on the domain tree would refuse every vote (LinkMissing)`,
+      );
+    if ((await sharesOf(id)) === 0n)
+      fail(
+        `after the batch on the fork, the Safe holds no shares on the link ${label} ${id}: the enforcer on the domain tree would refuse every vote (LinkNotHeld)`,
+      );
+  }
   console.log(
-    "Simulated as the Safe on the fork: the enforcer reads the Safe's schedule, the claim exists and no earlier schedule is held.",
+    `Simulated as the Safe on the fork: the enforcer reads the Safe's schedule, the Safe holds ${path.length === 1 ? "the quest's claim" : "every link of the quest's path"} and no earlier schedule.`,
   );
 }

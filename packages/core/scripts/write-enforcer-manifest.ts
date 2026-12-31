@@ -8,9 +8,10 @@
  *
  * Read only on chain: no key, no transaction. Without `--write` it prints the
  * manifest it would write. It stops, writing nothing, when the deployment
- * differs from what the deploy script makes. The publisher and the account
- * predicates, which the deployment does not set, are kept from the manifest
- * it replaces, or found on the graph by their labels.
+ * differs from what the deploy script makes, or when its enforcer is not a v3
+ * (ADR 0163). The publisher and the account predicates, which the deployment
+ * does not set, are kept from the manifest it replaces, or found on the graph
+ * by their labels.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -90,7 +91,10 @@ const previous = existsSync(manifestPath) ? readJson(manifestPath) : undefined;
 console.log(
   `${network.chain.name} (${chainId}): proxy ${broadcast.proxy}, implementation ${broadcast.implementation}, Timelock ${broadcast.timelock}, commit ${broadcast.commit}`,
 );
-const deployed = await readDeployedEnforcer(client, broadcast);
+const deployed = await readDeployedEnforcer(client, broadcast).catch(
+  (error: unknown) =>
+    fail(error instanceof Error ? error.message : String(error)),
+);
 const problems = deploymentProblems(broadcast, deployed, {
   multivault: network.multivault,
 });
