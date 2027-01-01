@@ -1472,6 +1472,14 @@ describe.skipIf(!RPC)(
       expect(refusal).toMatchObject({ ok: false });
       // Saulo's key signed the forged terms: the enforcer refuses them, not the signature check
       expect(refusal).not.toMatchObject({ reason: "InvalidERC1271Signature" });
+      // the same vote on the honest terms passes: only the dirty word is refused
+      const signed = await signDelegationWithKey(s.key, honest, CHAIN);
+      expect(
+        await simulateRedemption(
+          client,
+          await forcedCall(m.address, [signed, mToS, m.link], quest),
+        ),
+      ).toEqual({ ok: true });
 
       // forgery: Max's key signs a delegation to ANY_DELEGATE (buildDelegation refuses no delegate, the app never names it)
       const open = await signDelegationWithKey(
