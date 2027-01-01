@@ -70,5 +70,9 @@ describe("the voting suites' fork", () => {
     expect(() => voteForkSettings({ FORK_V3_PROXY: "0x01" })).toThrow(
       "FORK_CHAIN_ID=1155",
     );
+    // the default block may be older than the proxy
+    expect(() =>
+      voteForkSettings({ FORK_CHAIN_ID: "1155", FORK_V3_PROXY: "0x01" }),
+    ).toThrow("FORK_VOTE_BLOCK");
   });
 });

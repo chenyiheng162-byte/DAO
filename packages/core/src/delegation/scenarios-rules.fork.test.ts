@@ -53,6 +53,7 @@ import {
   checkVoteFork,
   prepareVoteFork,
   voteChain,
+  VOTE_SETUP_TIMEOUT,
   type VoteQuests,
 } from "../test/vote-fork";
 import {
@@ -588,7 +589,7 @@ describe.skipIf(!RPC)(
       max = await setUp();
       saulo = await setUp();
       zet = await setUp();
-    }, 600_000);
+    }, VOTE_SETUP_TIMEOUT);
 
     it("C1. the same delegation voted twice on one quest: the second is refused by the use flag", async () => {
       const quest = QUESTS.E2E;

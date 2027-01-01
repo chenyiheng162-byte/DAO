@@ -10,6 +10,10 @@ export function voteForkSettings(env: NodeJS.ProcessEnv): VoteForkSettings {
     throw new Error("FORK_CHAIN_ID must be 13579 or 1155");
   if (env.FORK_V3_PROXY && chain !== "1155")
     throw new Error("FORK_V3_PROXY needs FORK_CHAIN_ID=1155");
+  if (env.FORK_V3_PROXY && !env.FORK_VOTE_BLOCK)
+    throw new Error(
+      "FORK_V3_PROXY needs FORK_VOTE_BLOCK, a block after its deployment",
+    );
 
   // After v3 on 13579, or the 1155 fork used for the votes of ADR 0190.
   const block = Number(

@@ -9,7 +9,7 @@
  * contracts/. No key: every suite writes only to its fork.
  * FORK_UPSTREAM_URL and FORK_MAINNET_UPSTREAM_URL fork another 13579 or 1155
  * RPC; FORK_LOG_DIR keeps the logs there. FORK_CHAIN_ID=1155 runs the voting
- * suites against v3 on 1155, after `forge build` in contracts/.
+ * suites against v3 on 1155, built first with `forge build`.
  *
  * A suite that fails is reported as TEST or RPC. Anvil reaches the chain through
  * a local proxy that waits and retries when the public RPC throttles, and counts
@@ -450,6 +450,17 @@ mkdirSync(LOGS, { recursive: true });
 console.log(`logs: ${LOGS}`);
 await new Promise<void>((done) => proxy.listen(0, "127.0.0.1", done));
 const proxyUrl = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
+
+// Those suites deploy v3 from contracts/out, which must match the sources.
+if (
+  voteFork.chainId === MAINNET.id &&
+  !process.env.FORK_V3_PROXY &&
+  suites.some((path) => SETUP[basename(path)] === voteFork)
+) {
+  const log = join(LOGS, "forge-build.log");
+  const { code } = await run("forge", ["build"], CONTRACTS, {}, log);
+  if (code !== 0) throw new Error(`forge build failed: see ${log}`);
+}
 
 const verdicts: Verdict[] = [];
 for (const path of suites) {
